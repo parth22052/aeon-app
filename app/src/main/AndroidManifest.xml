@@ -10,7 +10,7 @@
     <uses-permission android:name="android.permission.health.READ_EXERCISE"/>
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"/>
     <queries><package android:name="com.google.android.apps.healthdata"/></queries>
-    <application android:label="Aeon" android:theme="@android:style/Theme.Material.NoActionBar">
+    <application android:name=".AeonApp" android:label="Aeon" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".ui.MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

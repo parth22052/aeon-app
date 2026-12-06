@@ -27,7 +27,9 @@ private fun Page(title: String, right: String? = null, body: @Composable ColumnS
             Text(title, color = C.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             if (right != null) Text(right, color = C.Dim, fontSize = 14.sp)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp), content = body)
+        androidx.compose.runtime.CompositionLocalProvider(LocalReveal provides intArrayOf(0)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp), content = body)
+        }
         Spacer(Modifier.height(130.dp))
     }
 }
@@ -47,25 +49,29 @@ private fun stateText(n: Night?): Pair<String, Color> = when {
 private fun nights(days: List<DailyMetrics>) = Illness.evaluate(days.reversed())
 
 @Composable
-fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?) {
+fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, go: (Tab) -> Unit) {
     val t = days.firstOrNull()
     val r = ReadinessModel.compute(days)
     val age = BodyAge.estimate(days)
     val (hText, hColor) = stateText(nights(days).lastOrNull())
     Page("Today", "Sync: ${status?.state?.lowercase() ?: "never"}") {
+        if (sample) AeonCard(onClick = { go(Tab.You) }) {
+            Label("No data yet")
+            Text("Showing sample numbers. Tap to connect Health Connect so Zepp data shows up here.", color = C.Text, modifier = Modifier.padding(top = 6.dp))
+        }
         AeonCard {
             Label("Today"); Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Ring(t?.sleepMinutes?.let { (it / 480f).coerceAtMost(1f) }, C.Blue, fmtSleep(t?.sleepMinutes), "Sleep")
+                Ring(t?.sleepMinutes?.let { (it / 480f).coerceAtMost(1f) }, C.Blue, fmtSleep(t?.sleepMinutes), "Sleep", onClick = { go(Tab.Sleep) })
                 val sc = r as? Readiness.Scored
-                Ring(sc?.score?.div(100f), C.Teal, sc?.let { "${it.score}%" } ?: "—", "Readiness")
-                Ring(t?.strain?.let { (it / 21.0).toFloat() }, C.Amber, t?.strain?.let { "%.1f".format(it) } ?: "—", "Strain")
+                Ring(sc?.score?.div(100f), C.Teal, sc?.let { "${it.score}%" } ?: "—", "Readiness", onClick = { go(Tab.Health) })
+                Ring(t?.strain?.let { (it / 21.0).toFloat() }, C.Amber, t?.strain?.let { "%.1f".format(it) } ?: "—", "Strain", onClick = { go(Tab.Health) })
             }
             (r as? Readiness.NotEnoughData)?.let { Text(it.reason, color = C.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
             (r as? Readiness.Scored)?.let { if (it.phase == "learning") Text("Still learning your baseline", color = C.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
         }
         AeonCard { Label("Insight"); Text(Insights.insightLine(days) ?: "Nothing stands out today.", color = C.Text, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp)) }
-        AeonCard {
+        AeonCard(onClick = { go(Tab.Age) }) {
             Label("Body age (estimate)")
             when (age) {
                 is BodyAge.Out.Ok -> {
@@ -75,7 +81,7 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?) 
                 is BodyAge.Out.Withheld -> Text(age.reason, color = C.Dim, modifier = Modifier.padding(top = 8.dp))
             }
         }
-        AeonCard {
+        AeonCard(onClick = { go(Tab.Health) }) {
             Label("Health check")
             Text(hText, color = hColor, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
             Text("Signs of strain, not a diagnosis.", color = C.Dim, fontSize = 13.sp)
@@ -154,7 +160,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean) {
 }
 
 @Composable
-fun YouScreen(status: SyncStatus?, hasPermission: Boolean, onGrant: () -> Unit, onSync: () -> Unit, sample: Boolean) {
+fun YouScreen(status: SyncStatus?, hasPermission: Boolean, onGrant: () -> Unit, onSync: () -> Unit, onSettings: () -> Unit, sample: Boolean) {
     Page("You") {
         AeonCard {
             Label("Health Connect")
@@ -166,6 +172,7 @@ fun YouScreen(status: SyncStatus?, hasPermission: Boolean, onGrant: () -> Unit, 
             Spacer(Modifier.height(8.dp))
             if (!hasPermission) Button(onGrant) { Text("Grant access") } else Button(onSync) { Text("Sync now") }
         }
+        AeonCard(onClick = onSettings) { Row2("Settings and error log", "Open") }
         Footer(sample)
     }
 }

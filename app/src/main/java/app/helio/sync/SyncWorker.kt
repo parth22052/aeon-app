@@ -21,6 +21,7 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
             dao.setStatus(st("IDLE", null, System.currentTimeMillis()))
             Result.success()
         } catch (e: Exception) {
+            app.helio.AppLog.e("sync", "Health Connect read failed", e)
             dao.setStatus(st("ERROR", e.message?.take(200)))
             Result.retry()
         }

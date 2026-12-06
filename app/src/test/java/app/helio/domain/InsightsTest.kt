@@ -27,7 +27,7 @@ class InsightsTest {
         assertTrue(Insights.insightLine(days)!!.contains("short on sleep"))
     }
     @Test fun quietWhenNothingStandsOut() {
-        val days = (0..29).map { d(it, 1380 + (it % 2), 420) }
+        val days = (0..29).map { d(it, 1380 + (it % 2), 420, sleep = 500) }
         assertNull(Insights.insightLine(days))
     }
     @Test fun illnessBeatsOtherInsights() {
