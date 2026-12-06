@@ -20,6 +20,17 @@ import java.util.*
 
 private const val NP = "not provided by Zepp"
 
+fun syncLabel(state: String?): String = when (state) {
+    null -> "Not synced yet"
+    "IDLE" -> "Up to date"
+    "SYNCING" -> "Syncing"
+    "NO_PERMISSION" -> "Access needed"
+    "HC_UNAVAILABLE" -> "Health Connect missing"
+    "HC_EMPTY" -> "No data from Zepp yet"
+    "ERROR" -> "Last sync failed"
+    else -> "Unknown"
+}
+
 @Composable
 private fun Page(title: String, right: String? = null, body: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 16.dp)) {
@@ -54,7 +65,7 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, 
     val r = ReadinessModel.compute(days)
     val age = BodyAge.estimate(days)
     val (hText, hColor) = stateText(nights(days).lastOrNull())
-    Page("Today", "Sync: ${status?.state?.lowercase() ?: "never"}") {
+    Page("Today", syncLabel(status?.state)) {
         val problem = when (status?.state) {
             "HC_UNAVAILABLE" -> "Health Connect is not available. Install or update it, then tap to retry."
             "NO_PERMISSION" -> "Aeon has no access to Health Connect (never granted or turned off). Tap to fix."
@@ -168,17 +179,21 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean) {
 }
 
 @Composable
-fun YouScreen(status: SyncStatus?, hasPermission: Boolean, onGrant: () -> Unit, onSync: () -> Unit, onSettings: () -> Unit, sample: Boolean) {
+fun YouScreen(status: SyncStatus?, hasPermission: Boolean, onGrant: () -> Unit, onSync: () -> Unit, onSettings: () -> Unit, onOpenHc: () -> Unit, message: String?, sample: Boolean) {
     Page("You") {
         AeonCard {
             Label("Health Connect")
             Text("Aeon reads data that Zepp writes to Health Connect. Nothing leaves your phone.", color = C.Dim, modifier = Modifier.padding(vertical = 8.dp))
             Row2("Permissions", if (hasPermission) "granted" else "needed")
-            Row2("Sync", status?.state ?: "never")
+            Row2("Sync", syncLabel(status?.state))
             status?.lastGoodSyncMs?.let { Row2("Last good sync", SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(it))) }
             status?.lastError?.let { Text(it, color = C.Red, fontSize = 13.sp) }
             Spacer(Modifier.height(8.dp))
-            if (!hasPermission) Button(onGrant) { Text("Grant access") } else Button(onSync) { Text("Sync now") }
+            message?.let { Text(it, color = C.Amber, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!hasPermission) Button(onGrant) { Text("Grant access") } else Button(onSync) { Text("Sync now") }
+                androidx.compose.material3.OutlinedButton(onOpenHc) { Text("Open Health Connect settings") }
+            }
         }
         AeonCard(onClick = onSettings) { Row2("Settings and error log", "Open") }
         Footer(sample)
