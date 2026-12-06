@@ -55,6 +55,14 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, 
     val age = BodyAge.estimate(days)
     val (hText, hColor) = stateText(nights(days).lastOrNull())
     Page("Today", "Sync: ${status?.state?.lowercase() ?: "never"}") {
+        val problem = when (status?.state) {
+            "HC_UNAVAILABLE" -> "Health Connect is not available. Install or update it, then tap to retry."
+            "NO_PERMISSION" -> "Aeon has no access to Health Connect (never granted or turned off). Tap to fix."
+            "HC_EMPTY" -> "Health Connect has no data from Zepp yet. Open Zepp, sync your watch, then refresh."
+            "ERROR" -> "The last sync failed. Your numbers may be out of date. Tap for details."
+            else -> null
+        }
+        if (problem != null) AeonCard(onClick = { go(Tab.You) }) { Label("Needs attention"); Text(problem, color = C.Amber, modifier = Modifier.padding(top = 6.dp)) }
         if (sample) AeonCard(onClick = { go(Tab.You) }) {
             Label("No data yet")
             Text("Showing sample numbers. Tap to connect Health Connect so Zepp data shows up here.", color = C.Text, modifier = Modifier.padding(top = 6.dp))

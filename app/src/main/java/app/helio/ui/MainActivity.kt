@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,25 +17,25 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.health.connect.client.PermissionController
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.helio.AppLog
 import app.helio.data.*
-import app.helio.sync.SyncWorker
-import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         enableEdgeToEdge()
-        SyncWorker.schedule(this)
-        val dao = AppDb.get(this).dao()
-        val reader = HealthConnectReader(this)
-        val syncNow = { WorkManager.getInstance(this).enqueue(OneTimeWorkRequestBuilder<SyncWorker>().build()); Unit }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                val realOrNull by remember { dao.recent(200).map<List<DailyMetrics>, List<DailyMetrics>?> { it } }.collectAsState(null)
-                val status by dao.status().collectAsState(null)
+                val vm: AeonViewModel = viewModel()
+                val reader = vm.reader
+                val realOrNull by vm.days.collectAsState()
+                val status by vm.status.collectAsState()
+                val syncNow = { vm.syncNow() }
+                // Sync on app open and when returning to the app (this also catches permission revoked in settings).
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.syncNow() }
                 var tab by remember { mutableStateOf(Tab.Today) }
                 var settings by remember { mutableStateOf(false) }
                 var granted by remember { mutableStateOf(false) }
