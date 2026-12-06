@@ -17,7 +17,7 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         return try {
             if (!reader.hasPermissions()) { dao.setStatus(st("NO_PERMISSION")); return Result.success() }
             dao.setStatus(st("SYNCING"))
-            dao.upsert(reader.readDays(30))
+            dao.upsert(reader.readDays(if (prev?.lastGoodSyncMs == null) 180 else 14))
             dao.setStatus(st("IDLE", null, System.currentTimeMillis()))
             Result.success()
         } catch (e: Exception) {

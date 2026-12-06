@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -17,7 +18,7 @@ import app.helio.domain.*
 import java.text.SimpleDateFormat
 import java.util.*
 
-private const val CHRONO_AGE = 24.0 // from profile birthday; make a setting later
+private const val NP = "not provided by Zepp"
 
 @Composable
 private fun Page(title: String, right: String? = null, body: @Composable ColumnScope.() -> Unit) {
@@ -27,40 +28,54 @@ private fun Page(title: String, right: String? = null, body: @Composable ColumnS
             if (right != null) Text(right, color = C.Dim, fontSize = 14.sp)
         }
         Column(verticalArrangement = Arrangement.spacedBy(14.dp), content = body)
-        Spacer(Modifier.height(130.dp)) // room for floating bar
+        Spacer(Modifier.height(130.dp))
     }
 }
 
 private fun fmtSleep(m: Int?) = if (m == null) "—" else "${m / 60}h ${m % 60}"
-private fun ringText(s: Score) = (s as? Score.Value)?.v?.let { "$it%" } ?: "—"
+
+private fun stateText(n: Night?): Pair<String, Color> = when {
+    n == null -> "No data yet" to C.Dim
+    !n.hasData -> "No resting HR last night" to C.Dim
+    n.state == IllnessState.Learning -> "Learning your baseline" to C.Dim
+    n.state == IllnessState.Normal -> "Normal" to C.Teal
+    n.state == IllnessState.Watch -> "Watch" to C.Amber
+    else -> "Alert" to C.Red
+}
+
+private fun nights(days: List<DailyMetrics>) = Illness.evaluate(days.reversed())
 
 @Composable
 fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?) {
     val t = days.firstOrNull()
-    val rec = Scores.recovery(days)
-    val (age, ageWhy) = BodyAge.estimate(days, CHRONO_AGE)
-    val ill = Scores.illnessSignals(days)
+    val r = ReadinessModel.compute(days)
+    val age = BodyAge.estimate(days)
+    val (hText, hColor) = stateText(nights(days).lastOrNull())
     Page("Today", "Sync: ${status?.state?.lowercase() ?: "never"}") {
         AeonCard {
             Label("Today"); Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Ring(t?.sleepMinutes?.let { (it / 480f).coerceAtMost(1f) }, C.Blue, fmtSleep(t?.sleepMinutes), "Sleep")
-                Ring((rec as? Score.Value)?.v?.div(100f), C.Teal, ringText(rec), "Recovery")
-                Ring(null, C.Amber, "—", "Strain") // strain needs workouts/HR zones, not built yet
+                val sc = r as? Readiness.Scored
+                Ring(sc?.score?.div(100f), C.Teal, sc?.let { "${it.score}%" } ?: "—", "Readiness")
             }
+            (r as? Readiness.NotEnoughData)?.let { Text(it.reason, color = C.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
+            (r as? Readiness.Scored)?.let { if (it.phase == "learning") Text("Still learning your baseline", color = C.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
         }
         AeonCard {
             Label("Body age (estimate)")
-            if (age != null) {
-                Text("%.1f yrs".format(age.years), color = C.Text, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-                Text("%.1f yrs %s".format(Math.abs(age.yearsDiff), if (age.yearsDiff <= 0) "younger" else "older"), color = if (age.yearsDiff <= 0) C.Teal else C.Amber)
-            } else Text(ageWhy ?: "Not enough data", color = C.Dim, modifier = Modifier.padding(top = 8.dp))
+            when (age) {
+                is BodyAge.Out.Ok -> {
+                    Text("${age.r.years} yrs", color = C.Text, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+                    Text("Likely ${age.r.low} to ${age.r.high}" + if (age.r.early) " (early)" else "", color = C.Dim)
+                }
+                is BodyAge.Out.Withheld -> Text(age.reason, color = C.Dim, modifier = Modifier.padding(top = 8.dp))
+            }
         }
         AeonCard {
             Label("Health check")
-            val msg = when { ill == null -> "Not enough data yet"; ill.first == 0 -> "All normal"; ill.first == 1 -> "Signs of strain"; else -> "Strong signs of strain" }
-            Text(msg, color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-            ill?.second?.forEach { Text(it, color = C.Dim) }
+            Text(hText, color = hColor, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+            Text("Signs of strain, not a diagnosis.", color = C.Dim, fontSize = 13.sp)
         }
         AeonCard {
             Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: "not provided")
@@ -73,22 +88,25 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?) 
 
 @Composable
 fun AgeScreen(days: List<DailyMetrics>, sample: Boolean) {
-    val (age, why) = BodyAge.estimate(days, CHRONO_AGE)
+    val age = BodyAge.estimate(days)
     Page("Body age", "Updated " + SimpleDateFormat("EEEE", Locale.getDefault()).format(Date())) {
         AeonCard {
-            Label("Your body age")
-            if (age != null) {
-                Text("%.1f".format(age.years), color = C.Teal, fontSize = 64.sp, fontWeight = FontWeight.Bold)
-                Text("%.1f years %s than %.1f".format(Math.abs(age.yearsDiff), if (age.yearsDiff <= 0) "younger" else "older", CHRONO_AGE), color = C.Dim)
-            } else Text(why ?: "Not enough data", color = C.Dim)
+            Label("Your body age (estimate)")
+            when (age) {
+                is BodyAge.Out.Ok -> {
+                    Text("${age.r.years}", color = C.Teal, fontSize = 64.sp, fontWeight = FontWeight.Bold)
+                    Text("Likely ${age.r.low} to ${age.r.high}" + if (age.r.early) ", early estimate" else "", color = C.Dim)
+                }
+                is BodyAge.Out.Withheld -> Text(age.reason, color = C.Dim)
+            }
         }
         AeonCard {
             Label("What moves it")
-            val w = days.take(14)
-            Row2("Resting HR", w.mapNotNull { it.restingHr }.takeIf { it.isNotEmpty() }?.let { "%.0f bpm".format(it.average()) } ?: "not provided")
-            Row2("HRV", w.mapNotNull { it.hrvMs }.takeIf { it.isNotEmpty() }?.let { "%.0f ms".format(it.average()) } ?: "not provided")
-            Row2("Sleep duration", w.mapNotNull { it.sleepMinutes }.takeIf { it.isNotEmpty() }?.let { fmtSleep(it.average().toInt()) } ?: "not provided")
-            Text("Pace of aging, sleep consistency, Zone 1-3 and VO₂max come later, once their data is confirmed.", color = C.Dim, fontSize = 13.sp)
+            if (age is BodyAge.Out.Ok) age.r.terms.forEach {
+                val txt = if (kotlin.math.abs(it.years) < 0.25) "About typical" else if (it.years < 0) "Takes off %.1f yr".format(-it.years) else "Adds %.1f yr".format(it.years)
+                Row2(it.name + " (${it.detail})", txt, if (it.years <= 0) C.Teal else C.Amber)
+            }
+            Text("Pace of aging, sleep regularity, steps and VO₂max are not used yet. An estimate from habits, not a medical measure.", color = C.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         }
         Footer(sample)
     }
@@ -96,18 +114,20 @@ fun AgeScreen(days: List<DailyMetrics>, sample: Boolean) {
 
 @Composable
 fun HealthScreen(days: List<DailyMetrics>, sample: Boolean) {
-    val ill = Scores.illnessSignals(days)
-    Page("Health check", "Baseline ${days.drop(1).size} nights") {
-        val (title, color) = when { ill == null -> "Not enough data yet" to C.Dim; ill.first == 0 -> "All normal" to C.Teal; ill.first == 1 -> "Signs of strain" to C.Amber; else -> "Strong signs of strain" to C.Red }
+    val ns = nights(days)
+    val n = ns.lastOrNull()
+    val (title, color) = stateText(n)
+    val t = days.firstOrNull()
+    Page("Health check", "Baseline ${n?.baselineNights ?: 0} nights") {
         AeonCard {
-            Text(title, color = color, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text(if (ill == null) "Needs 7+ nights of resting HR and HRV" else "${ill.first} signal(s) off vs your baseline", color = C.Dim)
+            Text(title, color = color, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            if (n?.flags.isNullOrEmpty()) Text(if (n?.state == IllnessState.Learning) "Needs 14 nights of resting HR before it can warn" else "All signals within your range", color = C.Dim)
+            n?.flags?.forEach { Text(it, color = color) }
             Spacer(Modifier.height(8.dp))
-            val t = days.firstOrNull()
             Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: "not provided")
             Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: "not provided")
-            Row2("Skin temp", t?.skinTempDeltaC?.let { "%+.1f °C".format(it) } ?: "not provided")
-            Row2("Breathing", t?.respRate?.let { "%.1f/min".format(it) } ?: "not provided")
+            Row2("Skin temp", t?.skinTempDeltaC?.let { "%+.1f °C".format(it) } ?: NP)
+            Row2("Breathing", t?.respRate?.let { "%.1f/min".format(it) } ?: NP)
         }
         Text("Signs of strain, not a diagnosis. Not a medical device.", color = C.Dim, fontSize = 13.sp)
         Footer(sample)
@@ -120,7 +140,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean) {
         AeonCard {
             Label("Last 7 nights")
             days.take(7).forEach { Row2(it.day, fmtSleep(it.sleepMinutes)) }
-            Scores.sleepDebtMinutes(days)?.let { Text("Sleep debt (7d, 8h need): ${fmtSleep(it)}", color = C.Amber) }
+            Scores.sleepDebtMinutes(days)?.let { Text("Sleep debt (7 nights, 8h need): ${fmtSleep(it)}", color = C.Amber) }
         }
         Footer(sample)
     }
@@ -144,4 +164,4 @@ fun YouScreen(status: SyncStatus?, hasPermission: Boolean, onGrant: () -> Unit, 
 }
 
 @Composable private fun Footer(sample: Boolean) =
-    Text(if (sample) "Sample data. Nothing verified from Helio yet." else "Values come from Health Connect. Missing = not provided by Zepp.", color = C.Dim, fontSize = 12.sp)
+    Text(if (sample) "Sample data. Nothing verified from Helio yet." else "Values come from Health Connect. Missing means Zepp did not provide it.", color = C.Dim, fontSize = 12.sp)

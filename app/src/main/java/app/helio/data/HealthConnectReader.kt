@@ -25,26 +25,34 @@ class HealthConnectReader(private val ctx: Context) {
     suspend fun hasPermissions(): Boolean =
         HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions().containsAll(permissions)
 
+    private suspend fun <T : Record> all(hc: HealthConnectClient, cls: kotlin.reflect.KClass<T>, range: TimeRangeFilter): List<T> {
+        val out = mutableListOf<T>(); var tok: String? = null
+        do {
+            val r = hc.readRecords(ReadRecordsRequest(recordType = cls, timeRangeFilter = range, pageToken = tok))
+            out += r.records; tok = r.pageToken
+        } while (!tok.isNullOrEmpty())
+        return out
+    }
+
     suspend fun readDays(days: Int, zone: ZoneId = ZoneId.systemDefault()): List<DailyMetrics> {
         val hc = HealthConnectClient.getOrCreate(ctx)
         val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
         val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
-        fun <T : Record> list(cls: kotlin.reflect.KClass<T>) = ReadRecordsRequest(cls, range)
 
-        val rhr = hc.readRecords(list(RestingHeartRateRecord::class)).records
+        val rhr = all(hc, RestingHeartRateRecord::class, range)
             .groupBy { it.time.atZone(zone).toLocalDate() }.mapValues { e -> e.value.map { it.beatsPerMinute }.average() }
-        val hrv = hc.readRecords(list(HeartRateVariabilityRmssdRecord::class)).records
+        val hrv = all(hc, HeartRateVariabilityRmssdRecord::class, range)
             .groupBy { it.time.atZone(zone).toLocalDate() }.mapValues { e -> e.value.map { it.heartRateVariabilityMillis }.average() }
-        val spo2 = hc.readRecords(list(OxygenSaturationRecord::class)).records
+        val spo2 = all(hc, OxygenSaturationRecord::class, range)
             .groupBy { it.time.atZone(zone).toLocalDate() }.mapValues { e -> e.value.map { it.percentage.value }.average() }
-        val resp = hc.readRecords(list(RespiratoryRateRecord::class)).records
+        val resp = all(hc, RespiratoryRateRecord::class, range)
             .groupBy { it.time.atZone(zone).toLocalDate() }.mapValues { e -> e.value.map { it.rate }.average() }
         // Sleep is attributed to the day the session ends.
-        val sleep = hc.readRecords(list(SleepSessionRecord::class)).records
+        val sleep = all(hc, SleepSessionRecord::class, range)
             .groupBy { it.endTime.atZone(zone).toLocalDate() }
             .mapValues { e -> e.value.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }.toInt() }
         val steps = hc.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
-            setOf(StepsRecord.COUNT_TOTAL), range.let { TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay()) },
+            setOf(StepsRecord.COUNT_TOTAL), range,
             Period.ofDays(1))).associate { it.startTime.toLocalDate() to it.result[StepsRecord.COUNT_TOTAL]?.toInt() }
 
         return (0 until days).map { i ->

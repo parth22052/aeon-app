@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
         val reader = HealthConnectReader(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                val real by dao.recent(30).collectAsState(emptyList())
+                val real by dao.recent(200).collectAsState(emptyList())
                 val status by dao.status().collectAsState(null)
                 var tab by remember { mutableStateOf(Tab.Today) }
                 var granted by remember { mutableStateOf(false) }
