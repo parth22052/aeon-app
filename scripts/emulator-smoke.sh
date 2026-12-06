@@ -7,8 +7,10 @@ tap_text() { # tap the first node whose text contains $1
   python3 - "$1" <<'PY' > /tmp/xy
 import sys,re,xml.etree.ElementTree as E
 t=sys.argv[1].lower()
-for n in E.parse('shots/u.xml').iter('node'):
-    if t in (n.get('text') or '').lower() or t in (n.get('content-desc') or '').lower():
+nodes=list(E.parse('shots/u.xml').iter('node'))
+exact=[n for n in nodes if t in ((n.get('text') or '').lower(), (n.get('content-desc') or '').lower())]
+for n in (exact or nodes):
+    if exact or t in (n.get('text') or '').lower() or t in (n.get('content-desc') or '').lower():
         a=list(map(int,re.findall(r'\d+',n.get('bounds')))); print((a[0]+a[2])//2,(a[1]+a[3])//2); break
 PY
   if [ -s /tmp/xy ]; then adb shell input tap $(cat /tmp/xy); echo "tapped $1"; sleep 2; else echo "NOT FOUND: $1"; fi

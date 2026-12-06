@@ -34,6 +34,12 @@ class SeedHealthConnectTest {
             val ds = d.atTime(9, 0).atZone(zone).toInstant()
             if (i > 0) recs += StepsRecord(ds, off, ds.plus(Duration.ofHours(10)), off, 6000L + wiggle * 900)
             val hr = (0 until 8).map { HeartRateRecord.Sample(d.atTime(10 + it, 0).atZone(zone).toInstant(), (62 + it * 4 + wiggle).toLong()) }
+            if (i == 0) {
+                val now = Instant.now()
+                val s = (1..5).map { HeartRateRecord.Sample(now.minus(Duration.ofMinutes(60L * (6 - it))), (95 + it * 8).toLong()) }
+                recs += HeartRateRecord(s.first().time, off, s.last().time.plusSeconds(60), off, s)
+                recs += StepsRecord(now.minus(Duration.ofHours(6)), off, now.minus(Duration.ofMinutes(10)), off, 4200)
+            }
             if (i > 0) recs += HeartRateRecord(hr.first().time, off, hr.last().time.plusSeconds(60), off, hr)
         }
         hc.insertRecords(recs)

@@ -174,7 +174,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean) {
             days.take(7).forEach { Row2(it.day, fmtSleep(it.sleepMinutes)) }
             Scores.sleepDebtMinutes(days, LocalProfile.current.sleepNeedMin)?.let { Text("Sleep debt (7 nights, ${LocalProfile.current.sleepNeedMin / 60.0}h need): ${fmtSleep(it)}", color = C.Amber) }
             val c = Insights.sleepConsistency(days)
-            Row2("Sleep consistency", c?.let { "bed ±${it.bedDriftMin}, wake ±${it.wakeDriftMin} min" } ?: "needs 5 nights", if (c?.good == false) C.Amber else C.Text)
+            Row2("Consistency", c?.let { "bed ±${it.bedDriftMin}, wake ±${it.wakeDriftMin} min" } ?: "needs 5 nights", if (c?.good == false) C.Amber else C.Text)
         }
         Footer(sample)
     }
