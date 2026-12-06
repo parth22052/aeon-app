@@ -73,8 +73,8 @@ fun Ring(fraction: Float?, color: Color, centerText: String, caption: String, mo
 @Composable
 fun Row2(label: String, value: String, valueColor: Color = C.Text) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = C.Text, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false)); Spacer(Modifier.width(12.dp))
-        Text(value, color = valueColor, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = C.Text, fontSize = 16.sp); Spacer(Modifier.width(12.dp))
+        Text(value, color = valueColor, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f, fill = false))
     }
 }
 

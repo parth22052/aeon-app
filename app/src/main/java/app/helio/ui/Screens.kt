@@ -37,8 +37,8 @@ fun syncLabel(state: String?): String = when (state) {
 private fun Page(title: String, right: String? = null, body: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = C.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            if (right != null) Text(right, color = C.Dim, fontSize = 14.sp)
+            Text(title, color = C.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
+            if (right != null) { Spacer(Modifier.width(12.dp)); Text(right, color = C.Dim, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End) }
         }
         androidx.compose.runtime.CompositionLocalProvider(LocalReveal provides intArrayOf(0)) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp), content = body)
