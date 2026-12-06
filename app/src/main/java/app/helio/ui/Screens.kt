@@ -186,6 +186,7 @@ fun YouScreen(status: SyncStatus?, hasPermission: Boolean, onGrant: () -> Unit, 
         AeonCard {
             Label("Health Connect")
             Text("Aeon reads data that Zepp writes to Health Connect. Nothing leaves your phone.", color = C.Dim, modifier = Modifier.padding(vertical = 8.dp))
+            Row2("Build", "#${app.helio.BuildConfig.VERSION_CODE} ${app.helio.BuildConfig.COMMIT}")
             Row2("Permissions", if (hasPermission) "granted" else "needed")
             Row2("Sync", syncLabel(status?.state))
             status?.lastGoodSyncMs?.let { Row2("Last good sync", SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(it))) }

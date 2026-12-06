@@ -9,9 +9,12 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "app.helio.aeon"
-        minSdk = 28; targetSdk = 35; versionCode = 1; versionName = "0.1"
+        minSdk = 28; targetSdk = 35; versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+        versionName = "0.1+" + (System.getenv("GITHUB_SHA")?.take(7) ?: "local")
+        buildConfigField("String", "COMMIT", "\"" + (System.getenv("GITHUB_SHA")?.take(7) ?: "local") + "\"")
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
+    signingConfigs { getByName("debug") { storeFile = rootProject.file("aeon-debug.keystore"); storePassword = "aeonaeon"; keyAlias = "aeon"; keyPassword = "aeonaeon" } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
