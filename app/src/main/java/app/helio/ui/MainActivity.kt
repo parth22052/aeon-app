@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.helio.AppLog
 import app.helio.data.*
@@ -34,8 +35,9 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 val vm: AeonViewModel = viewModel()
                 val reader = vm.reader
-                val realOrNull by vm.days.collectAsState()
-                val status by vm.status.collectAsState()
+                val realOrNull by vm.days.collectAsStateWithLifecycle()
+                val profile by vm.profile.collectAsStateWithLifecycle()
+                val status by vm.status.collectAsStateWithLifecycle()
                 val syncNow = { vm.syncNow() }
                 // Sync on app open and when returning to the app (this also catches permission revoked in settings).
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.syncNow() }
@@ -84,6 +86,7 @@ class MainActivity : ComponentActivity() {
                 // Back: Settings -> You; any other tab -> Today; Today -> leave the app.
                 BackHandler(enabled = settings || tab != Tab.Today) { if (settings) settings = false else tab = Tab.Today }
 
+                CompositionLocalProvider(LocalProfile provides profile) {
                 Box(Modifier.fillMaxSize().background(C.Bg)) {
                     val real = realOrNull
                     if (real == null) SkeletonPage() else {
@@ -108,8 +111,9 @@ class MainActivity : ComponentActivity() {
                         FloatingTabBar(tab, { tab = it })
                     }
                     AnimatedVisibility(settings, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
-                        SettingsScreen { settings = false }
+                        SettingsScreen(vm.birthYear(), profile, { b, m, h, s -> vm.saveProfile(b, m, h, s) }) { settings = false }
                     }
+                }
                 }
             }
         }

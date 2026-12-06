@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.first
 /** Reads Room only. Shows "not enough data" instead of numbers when nothing real is stored. */
 class BodyAgeWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val out = BodyAge.estimate(AppDb.get(context).dao().recent(200).first())
+        val out = BodyAge.estimate(AppDb.get(context).dao().recent(200).first(), app.helio.data.ProfileStore(context).load())
         val big = (out as? BodyAge.Out.Ok)?.r?.years?.toString() ?: "—"
         val small = when (out) { is BodyAge.Out.Ok -> "Likely ${out.r.low} to ${out.r.high}"; is BodyAge.Out.Withheld -> "Not enough data yet" }
         provideContent {
@@ -66,7 +66,7 @@ class RingsWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val days = AppDb.get(context).dao().recent(200).first()
         val t = days.firstOrNull()
-        val r = ReadinessModel.compute(days) as? Readiness.Scored
+        val r = ReadinessModel.compute(days, app.helio.data.ProfileStore(context).load()) as? Readiness.Scored
         val items = listOf(
             Triple("Sleep", t?.sleepMinutes?.let { (it / 480f).coerceAtMost(1f) } to (t?.sleepMinutes?.let { "${it / 60}h${it % 60}" } ?: "—"), 0xFF5AA7FF.toInt()),
             Triple("Readiness", r?.score?.div(100f) to (r?.let { "${it.score}%" } ?: "—"), 0xFF4DF0B0.toInt()),

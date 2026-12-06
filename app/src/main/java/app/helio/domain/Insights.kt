@@ -21,8 +21,8 @@ object Insights {
     enum class Balance { PushingOnLowRecovery, RoomToPush, Balanced }
 
     /** Last 3 days: average readiness (each day against its own history) vs average strain. Needs 2 of each. */
-    fun balance(days: List<DailyMetrics>): Balance? {
-        val rec = (0..2).mapNotNull { (ReadinessModel.compute(days.drop(it)) as? Readiness.Scored)?.score?.toDouble() }
+    fun balance(days: List<DailyMetrics>, profile: Profile = Profile()): Balance? {
+        val rec = (0..2).mapNotNull { (ReadinessModel.compute(days.drop(it), profile) as? Readiness.Scored)?.score?.toDouble() }
         val str = days.take(3).mapNotNull { it.strain }
         if (rec.size < 2 || str.size < 2) return null
         val r = rec.average(); val s = str.average()
@@ -42,15 +42,15 @@ object Insights {
     }
 
     /** One line for the Today screen. First rule that applies wins. Null = nothing stands out. */
-    fun insightLine(days: List<DailyMetrics>): String? {
+    fun insightLine(days: List<DailyMetrics>, profile: Profile = Profile()): String? {
         val n = Illness.evaluate(days.reversed()).lastOrNull()
         if (n != null && n.hasData) {
             if (n.state == IllnessState.Alert) return "Alert: signs of strain (${n.flags.joinToString(", ").ifEmpty { "several signals" }}). Take it easy. Not a diagnosis."
             if (n.state == IllnessState.Watch) return "Watch: ${n.flags.joinToString(", ").ifEmpty { "a signal is off" }}. Not a diagnosis."
             if (n.state == IllnessState.Recovering) return "Recovering: resting HR is settling back down."
         }
-        Scores.sleepDebtMinutes(days)?.let { if (it >= 180) return "You are about ${it / 60}h short on sleep this week." }
-        when (balance(days)) {
+        Scores.sleepDebtMinutes(days, profile.sleepNeedMin)?.let { if (it >= 180) return "You are about ${it / 60}h short on sleep this week." }
+        when (balance(days, profile)) {
             Balance.PushingOnLowRecovery -> return "Hard days on low recovery. An easy day would help."
             Balance.RoomToPush -> return "Well recovered and a light load lately. Room to push."
             else -> {}

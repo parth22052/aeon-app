@@ -4,7 +4,10 @@ import app.helio.data.DailyMetrics
 import kotlin.math.ln
 import kotlin.math.roundToInt
 
-data class Profile(val age: Int = 24, val male: Boolean = true) // from his profile; make editable later
+data class Profile(val age: Int = 24, val male: Boolean = true, val maxHr: Int? = null, val sleepNeedMin: Int = 480) {
+    /** Tested max if the user set one, else the Tanaka estimate. */
+    fun maxHrOrEstimate(): Double = maxHr?.toDouble() ?: (208.0 - 0.7 * age)
+}
 
 /**
  * Body age ESTIMATE in whole years, from habits with published mortality links (method ideas from public

@@ -21,7 +21,7 @@ object ReadinessModel {
     /** 100 up to 1 h of debt, falling linearly to 0 at 6 h. */
     fun balanceScore(debtMin: Int): Double = (100 - (debtMin / 60.0 - 1) * 20).coerceIn(0.0, 100.0)
 
-    fun compute(daysNewestFirst: List<DailyMetrics>): Readiness {
+    fun compute(daysNewestFirst: List<DailyMetrics>, profile: Profile = Profile()): Readiness {
         val chrono = daysNewestFirst.reversed()
         if (chrono.isEmpty()) return Readiness.NotEnoughData("No data yet")
         val t = chrono.last()
@@ -43,7 +43,7 @@ object ReadinessModel {
         sc["HRV"] = Stats.zToScore(Stats.deadZone(zHrv))
         sc["Resting HR"] = Stats.zToScore(Stats.deadZone(Stats.z(t.restingHr.toDouble(), rhrB, lowerIsBetter = true)))
         t.sleepMinutes?.let { sc["Sleep"] = sleepScore(it) }
-        Scores.sleepDebtMinutes(daysNewestFirst)?.let { sc["Sleep balance"] = balanceScore(it) }
+        Scores.sleepDebtMinutes(daysNewestFirst, profile.sleepNeedMin)?.let { sc["Sleep balance"] = balanceScore(it) }
         val tB = Stats.baseline(prior.mapNotNull { it.skinTempDeltaC }, Stats.FLOOR_TEMP)
         if (t.skinTempDeltaC != null && tB != null) sc["Skin temp"] = Stats.zToScore(Stats.deadZone(-kotlin.math.abs(Stats.z(t.skinTempDeltaC, tB))))
         val bB = Stats.baseline(prior.mapNotNull { it.respRate }, Stats.FLOOR_BREATH)

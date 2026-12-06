@@ -17,5 +17,14 @@ class AeonViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val status: StateFlow<SyncStatus?> = dao.status().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    private val store = ProfileStore(app)
+    val profile = MutableStateFlow(store.load())
+    fun birthYear() = store.birthYear()
+
+    /** Saves the profile and re-syncs so strain uses the new max HR and sex. */
+    fun saveProfile(birthYear: Int, male: Boolean, maxHr: Int?, sleepNeedMin: Int) {
+        store.save(birthYear, male, maxHr, sleepNeedMin); profile.value = store.load(); syncNow()
+    }
+
     fun syncNow() { SyncWorker.syncNow(getApplication()) }
 }

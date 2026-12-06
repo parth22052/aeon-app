@@ -34,7 +34,7 @@ class HealthConnectReader(private val ctx: Context) {
         return out
     }
 
-    suspend fun readDays(days: Int, zone: ZoneId = ZoneId.systemDefault()): List<DailyMetrics> {
+    suspend fun readDays(days: Int, zone: ZoneId = ZoneId.systemDefault(), profile: app.helio.domain.Profile = app.helio.domain.Profile()): List<DailyMetrics> {
         val hc = HealthConnectClient.getOrCreate(ctx)
         val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
         val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
@@ -65,7 +65,7 @@ class HealthConnectReader(private val ctx: Context) {
         }
         val recentRhr = rhr.entries.sortedByDescending { it.key }.take(14).map { it.value }
         val dayResting = if (recentRhr.isNotEmpty()) app.helio.domain.Stats.median(recentRhr) else 60.0
-        val maxHr = 208.0 - 0.7 * app.helio.domain.Profile().age
+        val maxHr = profile.maxHrOrEstimate()
 
         return (0 until days).map { i ->
             val d = start.plusDays(i.toLong())
@@ -73,7 +73,7 @@ class HealthConnectReader(private val ctx: Context) {
                 null /* skin temp: read later once verified on a real Helio */, resp[d],
                 bedMinute = mainSleep[d]?.let { s -> s.startTime.atZone(zone).let { z -> z.hour * 60 + z.minute }.let { m -> if (m < 720) m + 1440 else m } },
                 wakeMinute = mainSleep[d]?.let { s -> s.endTime.atZone(zone).let { z -> z.hour * 60 + z.minute } },
-                strain = hrByDay[d]?.let { m -> app.helio.domain.Load.strainForDay(m.mapValues { it.value.average() }, dayResting, maxHr, true, d == end) },
+                strain = hrByDay[d]?.let { m -> app.helio.domain.Load.strainForDay(m.mapValues { it.value.average() }, dayResting, maxHr, profile.male, d == end) },
             )
         }
     }

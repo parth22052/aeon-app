@@ -18,6 +18,8 @@ import app.helio.domain.*
 import java.text.SimpleDateFormat
 import java.util.*
 
+val LocalProfile = androidx.compose.runtime.compositionLocalOf { app.helio.domain.Profile() }
+
 private const val NP = "not provided by Zepp"
 
 fun syncLabel(state: String?): String = when (state) {
@@ -62,8 +64,8 @@ private fun nights(days: List<DailyMetrics>) = Illness.evaluate(days.reversed())
 @Composable
 fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, go: (Tab) -> Unit) {
     val t = days.firstOrNull()
-    val r = ReadinessModel.compute(days)
-    val age = BodyAge.estimate(days)
+    val r = ReadinessModel.compute(days, LocalProfile.current)
+    val age = BodyAge.estimate(days, LocalProfile.current)
     val (hText, hColor) = stateText(nights(days).lastOrNull())
     Page("Today", syncLabel(status?.state)) {
         val problem = when (status?.state) {
@@ -89,7 +91,7 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, 
             (r as? Readiness.NotEnoughData)?.let { Text(it.reason, color = C.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
             (r as? Readiness.Scored)?.let { if (it.phase == "learning") Text("Still learning your baseline", color = C.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
         }
-        AeonCard { Label("Insight"); Text(Insights.insightLine(days) ?: "Nothing stands out today.", color = C.Text, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp)) }
+        AeonCard { Label("Insight"); Text(Insights.insightLine(days, LocalProfile.current) ?: "Nothing stands out today.", color = C.Text, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp)) }
         AeonCard(onClick = { go(Tab.Age) }) {
             Label("Body age (estimate)")
             when (age) {
@@ -116,7 +118,7 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, 
 
 @Composable
 fun AgeScreen(days: List<DailyMetrics>, sample: Boolean) {
-    val age = BodyAge.estimate(days)
+    val age = BodyAge.estimate(days, LocalProfile.current)
     Page("Body age", "Updated " + SimpleDateFormat("EEEE", Locale.getDefault()).format(Date())) {
         AeonCard {
             Label("Your body age (estimate)")
@@ -157,7 +159,7 @@ fun HealthScreen(days: List<DailyMetrics>, sample: Boolean) {
             Row2("Skin temp", t?.skinTempDeltaC?.let { "%+.1f °C".format(it) } ?: NP)
             Row2("Breathing", t?.respRate?.let { "%.1f/min".format(it) } ?: NP)
             Insights.rhrTrendBpm(days)?.let { Row2("Resting HR trend (7d vs 3 weeks before)", "%+.1f bpm".format(it)) }
-            Insights.balance(days)?.let { Row2("Recovery vs strain", when (it) { Insights.Balance.PushingOnLowRecovery -> "pushing on low recovery"; Insights.Balance.RoomToPush -> "room to push"; else -> "balanced" }) }
+            Insights.balance(days, LocalProfile.current)?.let { Row2("Recovery vs strain", when (it) { Insights.Balance.PushingOnLowRecovery -> "pushing on low recovery"; Insights.Balance.RoomToPush -> "room to push"; else -> "balanced" }) }
         }
         Text("Signs of strain, not a diagnosis. Not a medical device.", color = C.Dim, fontSize = 13.sp)
         Footer(sample)
@@ -170,7 +172,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean) {
         AeonCard {
             Label("Last 7 nights")
             days.take(7).forEach { Row2(it.day, fmtSleep(it.sleepMinutes)) }
-            Scores.sleepDebtMinutes(days)?.let { Text("Sleep debt (7 nights, 8h need): ${fmtSleep(it)}", color = C.Amber) }
+            Scores.sleepDebtMinutes(days, LocalProfile.current.sleepNeedMin)?.let { Text("Sleep debt (7 nights, ${LocalProfile.current.sleepNeedMin / 60.0}h need): ${fmtSleep(it)}", color = C.Amber) }
             val c = Insights.sleepConsistency(days)
             Row2("Sleep consistency", c?.let { "bed ±${it.bedDriftMin}, wake ±${it.wakeDriftMin} min" } ?: "needs 5 nights", if (c?.good == false) C.Amber else C.Text)
         }
