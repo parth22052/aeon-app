@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,7 +40,8 @@ val LocalReveal = compositionLocalOf { intArrayOf(0) }
 
 @Composable
 fun AeonCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val idx = remember { LocalReveal.current[0]++ }
+    val counter = LocalReveal.current
+    val idx = remember { counter[0]++ }
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(idx * 60L); a.animateTo(1f, tween(380, easing = FastOutSlowInEasing)) }
     var m = modifier.fillMaxWidth().graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 24.dp.toPx() }
@@ -53,7 +56,7 @@ fun AeonCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, conte
 fun Ring(fraction: Float?, color: Color, centerText: String, caption: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val anim = remember { Animatable(0f) }
     LaunchedEffect(fraction) { anim.animateTo(fraction ?: 0f, tween(900, easing = FastOutSlowInEasing)) }
-    Column(if (onClick != null) modifier.pressable(onClick) else modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column((if (onClick != null) modifier.pressable(onClick) else modifier).semantics(mergeDescendants = true) { contentDescription = "$caption $centerText" }, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val sw = 10.dp.toPx(); val inset = sw / 2
