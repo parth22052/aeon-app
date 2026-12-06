@@ -1,0 +1,41 @@
+package app.helio
+
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.records.*
+import androidx.health.connect.client.units.Percentage
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import java.time.*
+
+/** CI only: writes 21 days of sample data into the emulator's Health Connect. Never part of the phone APK. */
+class SeedHealthConnectTest {
+    @Test fun seed() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().context
+        val hc = HealthConnectClient.getOrCreate(ctx)
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val recs = mutableListOf<Record>()
+        for (i in 0..20) {
+            val d = today.minusDays(i.toLong())
+            val off = zone.rules.getOffset(d.atStartOfDay(zone).toInstant())
+            val wiggle = (i * 7 % 5)
+            val end = d.atTime(6, 30).atZone(zone).toInstant()
+            val start = end.minus(Duration.ofMinutes(430L + wiggle * 6))
+            fun stage(a: Long, b: Long, t: Int) = SleepSessionRecord.Stage(start.plus(Duration.ofMinutes(a)), start.plus(Duration.ofMinutes(b)), t)
+            val total = Duration.between(start, end).toMinutes()
+            recs += SleepSessionRecord(start, off, end, off, stages = listOf(
+                stage(0, 200, SleepSessionRecord.STAGE_TYPE_LIGHT), stage(200, 280, SleepSessionRecord.STAGE_TYPE_DEEP),
+                stage(280, 360, SleepSessionRecord.STAGE_TYPE_REM), stage(360, total, SleepSessionRecord.STAGE_TYPE_LIGHT)))
+            recs += RestingHeartRateRecord(end, off, (56 + wiggle).toLong())
+            recs += HeartRateVariabilityRmssdRecord(end.minusSeconds(3600), off, 58.0 - wiggle * 2)
+            recs += OxygenSaturationRecord(end.minusSeconds(7200), off, Percentage(96.0 + wiggle % 2))
+            recs += RespiratoryRateRecord(end.minusSeconds(7200), off, 14.0 + wiggle * 0.2)
+            val ds = d.atTime(9, 0).atZone(zone).toInstant()
+            if (i > 0) recs += StepsRecord(ds, off, ds.plus(Duration.ofHours(10)), off, 6000L + wiggle * 900)
+            val hr = (0 until 8).map { HeartRateRecord.Sample(d.atTime(10 + it, 0).atZone(zone).toInstant(), (62 + it * 4 + wiggle).toLong()) }
+            if (i > 0) recs += HeartRateRecord(hr.first().time, off, hr.last().time.plusSeconds(60), off, hr)
+        }
+        hc.insertRecords(recs)
+    }
+}

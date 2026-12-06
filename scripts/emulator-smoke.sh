@@ -17,9 +17,18 @@ adb logcat -c
 adb install -r apk/*.apk || exit 1
 adb shell pm list packages | grep -i "health" > shots/hc-packages.txt
 adb shell dumpsys package com.google.android.apps.healthdata 2>/dev/null | grep -i versionName > shots/hc-version.txt
-adb shell am start -n app.helio.aeon/app.helio.ui.MainActivity; sleep 6; shot 01-launch
+# seed Health Connect with sample data through a separate test APK (never installed on the phone)
+adb install -r testapk/*.apk
+for p in HEART_RATE HEART_RATE_VARIABILITY RESTING_HEART_RATE SLEEP STEPS OXYGEN_SATURATION RESPIRATORY_RATE; do
+  adb shell pm grant app.helio.aeon android.permission.health.READ_$p
+  adb shell pm grant app.helio.aeon.test android.permission.health.WRITE_$p
+done 2>&1 | tee shots/grant-log.txt
+adb shell am instrument -w -e class app.helio.SeedHealthConnectTest app.helio.aeon.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee shots/seed-log.txt
+adb shell am start -n app.helio.aeon/app.helio.ui.MainActivity; sleep 20; shot 01-launch
 for t in Sleep Age Health You; do tap_text "$t"; shot "02-tab-$t"; done
 adb shell dumpsys package app.helio.aeon | grep -A3 "granted=" | head -20 > shots/perms.txt
+adb shell am force-stop app.helio.aeon; adb shell am start -n app.helio.aeon/app.helio.ui.MainActivity; sleep 25
+for t in Today Sleep Age Health You; do tap_text "$t"; sleep 2; shot "04-data-$t"; done
 tap_text "Grant access"; sleep 3; shot 03-after-grant
 adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" > shots/focus-after-grant.txt
 adb logcat -d > shots/logcat.txt

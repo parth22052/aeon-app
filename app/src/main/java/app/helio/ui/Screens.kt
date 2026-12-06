@@ -195,7 +195,7 @@ fun YouScreen(status: SyncStatus?, hasPermission: Boolean, onGrant: () -> Unit, 
             message?.let { Text(it, color = C.Amber, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp)) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!hasPermission) Button(onGrant) { Text("Grant access") } else Button(onSync) { Text("Sync now") }
-                androidx.compose.material3.OutlinedButton(onOpenHc) { Text("Open Health Connect settings") }
+                androidx.compose.material3.OutlinedButton(onOpenHc) { Text("HC settings") }
             }
         }
         AeonCard(onClick = onSettings) { Row2("Settings and error log", "Open") }
