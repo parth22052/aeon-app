@@ -10,7 +10,7 @@ import java.time.*
 
 /** CI only: writes 21 days of sample data into the emulator's Health Connect. Never part of the phone APK. */
 class SeedHealthConnectTest {
-    @Test fun seed() = runBlocking {
+    @Test fun seed() { runBlocking {
         val ctx = InstrumentationRegistry.getInstrumentation().context
         val hc = HealthConnectClient.getOrCreate(ctx)
         val zone = ZoneId.systemDefault()
@@ -37,5 +37,6 @@ class SeedHealthConnectTest {
             if (i > 0) recs += HeartRateRecord(hr.first().time, off, hr.last().time.plusSeconds(60), off, hr)
         }
         hc.insertRecords(recs)
+        }
     }
 }
