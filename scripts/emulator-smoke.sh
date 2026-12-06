@@ -17,7 +17,7 @@ adb logcat -c
 adb install -r apk/*.apk || exit 1
 adb shell pm list packages | grep -i "health" > shots/hc-packages.txt
 adb shell dumpsys package com.google.android.apps.healthdata 2>/dev/null | grep -i versionName > shots/hc-version.txt
-adb shell am start -n app.helio.aeon/.ui.MainActivity; sleep 6; shot 01-launch
+adb shell am start -n app.helio.aeon/app.helio.ui.MainActivity; sleep 6; shot 01-launch
 for t in Sleep Age Health You; do tap_text "$t"; shot "02-tab-$t"; done
 adb shell dumpsys package app.helio.aeon | grep -A3 "granted=" | head -20 > shots/perms.txt
 tap_text "Grant access"; sleep 3; shot 03-after-grant
