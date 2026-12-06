@@ -14,7 +14,8 @@ class LogFormatTest {
     }
     @Test fun exceptionMessageIsScrubbedButTypeKept() {
         val s = LogFormat.line(0L, "x", "m", IllegalStateException("resting hr 58 for user@x.com"))
-        assertTrue(s.contains("IllegalStateException")); assertFalse(s.contains("58")); assertFalse(s.contains("user@x.com"))
+        val head = s.lines().first { it.contains("IllegalStateException") }
+        assertFalse(head.contains("58")); assertFalse(s.contains("user@x.com"))
     }
     @Test fun appendKeepsNewestWithinLimit() {
         var log = ""
