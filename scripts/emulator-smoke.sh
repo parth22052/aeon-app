@@ -14,14 +14,14 @@ PY
   if [ -s /tmp/xy ]; then adb shell input tap $(cat /tmp/xy); echo "tapped $1"; sleep 2; else echo "NOT FOUND: $1"; fi
 }
 adb logcat -c
-adb install -r apk/*.apk || exit 1
+adb install -r seedapp/seed-app.apk || exit 1
 adb shell pm list packages | grep -i "health" > shots/hc-packages.txt
 adb shell dumpsys package com.google.android.apps.healthdata 2>/dev/null | grep -i versionName > shots/hc-version.txt
 # seed Health Connect with sample data through a separate test APK (never installed on the phone)
 adb install -r testapk/*.apk
 for p in HEART_RATE HEART_RATE_VARIABILITY RESTING_HEART_RATE SLEEP STEPS OXYGEN_SATURATION RESPIRATORY_RATE; do
   adb shell pm grant app.helio.aeon android.permission.health.READ_$p
-  adb shell pm grant app.helio.aeon.test android.permission.health.WRITE_$p
+  adb shell pm grant app.helio.aeon android.permission.health.WRITE_$p
 done 2>&1 | tee shots/grant-log.txt
 adb shell am instrument -w -e class app.helio.SeedHealthConnectTest app.helio.aeon.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee shots/seed-log.txt
 adb shell am start -n app.helio.aeon/app.helio.ui.MainActivity; sleep 20; shot 01-launch

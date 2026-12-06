@@ -14,6 +14,8 @@ android {
         versionName = "0.1+" + (System.getenv("GITHUB_SHA")?.take(7) ?: "local")
         buildConfigField("String", "COMMIT", "\"" + (System.getenv("GITHUB_SHA")?.take(7) ?: "local") + "\"")
     }
+    // CI emulator only: -PciSeed adds write permissions so the test can seed Health Connect. Never in the APK you install.
+    if (project.hasProperty("ciSeed")) sourceSets.getByName("debug").manifest.srcFile("src/ci/AndroidManifest.xml")
     buildFeatures { compose = true; buildConfig = true }
     signingConfigs { getByName("debug") { storeFile = rootProject.file("aeon-debug.keystore"); storePassword = "aeonaeon"; keyAlias = "aeon"; keyPassword = "aeonaeon" } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
