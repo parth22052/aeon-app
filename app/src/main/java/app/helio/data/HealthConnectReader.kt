@@ -51,14 +51,30 @@ class HealthConnectReader(private val ctx: Context) {
         val sleep = all(hc, SleepSessionRecord::class, range)
             .groupBy { it.endTime.atZone(zone).toLocalDate() }
             .mapValues { e -> e.value.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }.toInt() }
+        val mainSleep = all(hc, SleepSessionRecord::class, range)
+            .groupBy { it.endTime.atZone(zone).toLocalDate() }
+            .mapValues { e -> e.value.maxByOrNull { Duration.between(it.startTime, it.endTime).toMinutes() }!! }
         val steps = hc.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
             setOf(StepsRecord.COUNT_TOTAL), range,
             Period.ofDays(1))).associate { it.startTime.toLocalDate() to it.result[StepsRecord.COUNT_TOTAL]?.toInt() }
 
+        val hrByDay = HashMap<LocalDate, HashMap<Long, MutableList<Long>>>()
+        for (r in all(hc, HeartRateRecord::class, range)) for (smp in r.samples) {
+            hrByDay.getOrPut(smp.time.atZone(zone).toLocalDate()) { HashMap() }
+                .getOrPut(smp.time.epochSecond / 60) { mutableListOf() }.add(smp.beatsPerMinute)
+        }
+        val recentRhr = rhr.entries.sortedByDescending { it.key }.take(14).map { it.value }
+        val dayResting = if (recentRhr.isNotEmpty()) app.helio.domain.Stats.median(recentRhr) else 60.0
+        val maxHr = 208.0 - 0.7 * app.helio.domain.Profile().age
+
         return (0 until days).map { i ->
             val d = start.plusDays(i.toLong())
             DailyMetrics(d.toString(), rhr[d]?.toInt(), hrv[d], sleep[d], steps[d], spo2[d],
-                null /* skin temp: read later once verified on a real Helio */, resp[d])
+                null /* skin temp: read later once verified on a real Helio */, resp[d],
+                bedMinute = mainSleep[d]?.let { s -> s.startTime.atZone(zone).let { z -> z.hour * 60 + z.minute }.let { m -> if (m < 720) m + 1440 else m } },
+                wakeMinute = mainSleep[d]?.let { s -> s.endTime.atZone(zone).let { z -> z.hour * 60 + z.minute } },
+                strain = hrByDay[d]?.let { m -> app.helio.domain.Load.strainForDay(m.mapValues { it.value.average() }, dayResting, maxHr, true, d == end) },
+            )
         }
     }
 }

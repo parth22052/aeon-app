@@ -39,6 +39,7 @@ private fun stateText(n: Night?): Pair<String, Color> = when {
     !n.hasData -> "No resting HR last night" to C.Dim
     n.state == IllnessState.Learning -> "Learning your baseline" to C.Dim
     n.state == IllnessState.Normal -> "Normal" to C.Teal
+    n.state == IllnessState.Recovering -> "Recovering" to C.Blue
     n.state == IllnessState.Watch -> "Watch" to C.Amber
     else -> "Alert" to C.Red
 }

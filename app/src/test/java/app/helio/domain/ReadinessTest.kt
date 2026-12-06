@@ -17,7 +17,7 @@ class ReadinessTest {
         assertTrue(ReadinessModel.compute(newestFirst(4)) is Readiness.NotEnoughData)
     }
     @Test fun normalNightScoresHigh() {
-        val r = ReadinessModel.compute(newestFirst(30)) as Readiness.Scored
+        val r = ReadinessModel.compute(newestFirst(25)) as Readiness.Scored
         assertTrue(r.score in 70..100)
         assertEquals("scored", r.phase)
     }

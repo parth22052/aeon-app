@@ -10,6 +10,9 @@ data class DailyMetrics(
     @PrimaryKey val day: String, // yyyy-MM-dd
     val restingHr: Int?, val hrvMs: Double?, val sleepMinutes: Int?,
     val steps: Int?, val spo2Pct: Double?, val skinTempDeltaC: Double?, val respRate: Double?,
+    val strain: Double? = null, // 0-21 from heart-rate minutes; null = not enough heart-rate data
+    val bedMinute: Int? = null, // main sleep start, minutes since midnight (evening times shifted +1440)
+    val wakeMinute: Int? = null, // main sleep end, minutes since midnight
 )
 
 @Entity(tableName = "sync_status")
@@ -28,13 +31,13 @@ data class SyncStatus(
     @Upsert suspend fun setStatus(s: SyncStatus)
 }
 
-@Database(entities = [DailyMetrics::class, SyncStatus::class], version = 1, exportSchema = false)
+@Database(entities = [DailyMetrics::class, SyncStatus::class], version = 2, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): MetricsDao
     companion object {
         @Volatile private var inst: AppDb? = null
         fun get(c: Context): AppDb = inst ?: synchronized(this) {
-            inst ?: Room.databaseBuilder(c.applicationContext, AppDb::class.java, "helio.db").build().also { inst = it }
+            inst ?: Room.databaseBuilder(c.applicationContext, AppDb::class.java, "helio.db").fallbackToDestructiveMigration().build().also { inst = it }
         }
     }
 }
