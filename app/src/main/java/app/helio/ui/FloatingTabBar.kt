@@ -15,7 +15,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.selected as semSelected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -36,7 +36,7 @@ fun FloatingTabBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = 
                 val on = t == selected
                 val col by animateColorAsState(if (on) C.Teal else C.Dim, label = "c")
                 val sc by animateFloatAsState(if (on) 1.15f else 1f, spring(dampingRatio = 0.4f, stiffness = 500f), label = "s")
-                Column(Modifier.width(itemW).fillMaxHeight().semantics { role = Role.Tab; selected = on; contentDescription = t.label }.clickable(remember { MutableInteractionSource() }, null) { onSelect(t) },
+                Column(Modifier.width(itemW).fillMaxHeight().semantics { role = Role.Tab; semSelected = on; contentDescription = t.label }.clickable(remember { MutableInteractionSource() }, null) { onSelect(t) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     TabIcon(t, col, 22.dp, Modifier.scale(sc))
                     Text(t.label, fontSize = 11.sp, color = col, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)

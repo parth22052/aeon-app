@@ -28,13 +28,13 @@ fun SettingsScreen(onBack: () -> Unit) {
             OutlinedButton(onBack) { Text("Back") }
         }
         Spacer(Modifier.height(12.dp))
-        Text("Error log (stored only on this phone)", color = C.Dim)
+        Text("Error log. Stored only on this phone. It holds errors and stack traces only, with numbers and addresses removed, never health values. Nothing is sent automatically: Send log opens the share sheet so you choose where it goes (for example WhatsApp to Instinct).", color = C.Dim, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
                 val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "Aeon error log"); putExtra(Intent.EXTRA_TEXT, log.ifEmpty { "(log is empty)" }) }
-                ctx.startActivity(Intent.createChooser(i, "Share log"))
-            }) { Text("Share") }
+                ctx.startActivity(Intent.createChooser(i, "Send log"))
+            }) { Text("Send log") }
             OutlinedButton(onClick = { log = AppLog.read() }) { Text("Refresh") }
             OutlinedButton(onClick = { AppLog.clear(); log = "" }) { Text("Clear") }
         }
