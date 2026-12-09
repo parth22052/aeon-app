@@ -25,5 +25,9 @@ No backend, accounts, subscriptions or analytics. No other devices. No iOS. No B
 | Respiratory rate | Health check and readiness, only if Zepp provides it |
 Skin temperature is not read. Zepp is not known to write it.
 
+Metrics Zepp computes and never publishes (BioCharge, stress, PAI, sleep score, training load) cannot
+arrive this way at all. `docs/DEFERRED.md` has each one, why it is unavailable, and what it would
+take.
+
 ## Data states
 Every read ends as Found, Empty, Unavailable, No permission or Failed. A failed or empty read never replaces stored data and never shows as zeros. Missing metrics show "not provided".
