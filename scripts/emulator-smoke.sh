@@ -46,6 +46,19 @@ for t in Sleep Age Health You; do tap_text "$t"; shot "state-2-partial-$t"; done
 # Zepp bridge should give us. ----
 adb shell am instrument -w -e mode full -e class app.helio.SeedHealthConnectTest app.helio.aeon.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee shots/seed-full-log.txt
 launch 22
+# Health Connect permissions cannot be granted with pm grant alone: the app also needs Health
+# Connect's own approval, which only its UI gives. Without this the app reports "no access" and
+# every frame is the empty state, which is how the previous run lost the full-data frames.
+grant_hc() {
+  tap_text "Grant access"; sleep 4
+  tap_text "Get started"; sleep 4
+  tap_text "Allow all"; sleep 2
+  tap_text "Allow"; sleep 3
+  adb shell input keyevent KEYCODE_BACK; sleep 3
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
+  if grep -qi "Access needed" /tmp/u.xml; then echo "WARN still no Health Connect access"; else echo "hc-access: granted"; fi
+}
+grant_hc
 for t in Today Sleep Age Health You; do tap_text "$t"; sleep 2; shot "04-data-$t"; done
 launch 18   # back to Aeon: the Health tab's "Grant access" row leaves it for Health Connect
 shot 03-after-grant
