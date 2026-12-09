@@ -97,8 +97,25 @@ class HealthConnectReader(private val ctx: Context) {
                 distanceM = distance[d],
                 activeKcal = activeKcal[d],
                 totalKcal = totalKcal[d],
+                deepMin = stageMin(mainSleep[d], SleepSessionRecord.STAGE_TYPE_DEEP),
+                lightMin = stageMin(mainSleep[d], SleepSessionRecord.STAGE_TYPE_LIGHT),
+                remMin = stageMin(mainSleep[d], SleepSessionRecord.STAGE_TYPE_REM),
+                awakeMin = stageMin(mainSleep[d], SleepSessionRecord.STAGE_TYPE_AWAKE),
             )
         }
+    }
+
+    /**
+     * Minutes in one sleep stage for a session, or null when the session carries no stages at all.
+     * Null and zero mean different things here: Zepp sending no stage detail is not a night with no
+     * deep sleep, and the screen must be able to say which.
+     */
+    private fun stageMin(s: SleepSessionRecord?, type: Int): Int? {
+        val stages = s?.stages ?: return null
+        if (stages.isEmpty()) return null
+        val mins = stages.filter { it.stageType == type }
+            .sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }
+        return mins.toInt()
     }
 
     /**

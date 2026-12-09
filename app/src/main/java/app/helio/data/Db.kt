@@ -18,6 +18,12 @@ data class DailyMetrics(
     val distanceM: Double? = null,
     val activeKcal: Double? = null,
     val totalKcal: Double? = null,
+    // Sleep stages for the main sleep session, in minutes. Null = Zepp sent no stage detail for that
+    // night, which is different from a night with no deep sleep and must not read as zero.
+    val deepMin: Int? = null,
+    val lightMin: Int? = null,
+    val remMin: Int? = null,
+    val awakeMin: Int? = null,
 )
 
 /** One Health Connect exercise session. typeId is the Health Connect exercise type, unresolved. */
@@ -49,7 +55,7 @@ data class SyncStatus(
     @Upsert suspend fun setStatus(s: SyncStatus)
 }
 
-@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class], version = 3, exportSchema = false)
+@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class], version = 4, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): MetricsDao
     companion object {

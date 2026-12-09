@@ -336,12 +336,18 @@ fun HealthScreen(days: List<DailyMetrics>, sample: Boolean, sessions: List<Exerc
         AeonCard(tint = color) {
             Text(title, style = T.title, color = color)
             val flags = n?.flags.orEmpty()
+            // The body line has to agree with the title above it. "No data yet" next to "All signals
+            // within your range" is reassurance the app has not earned.
+            val body = when {
+                n == null -> "Waiting on resting HR and sleep from Health Connect before this can say anything."
+                !n.hasData -> "No resting HR last night, so there is nothing to compare it against."
+                flags.isNotEmpty() -> null
+                n.state == IllnessState.Learning -> "Needs 14 nights of resting HR before it can warn."
+                else -> "All signals within your range."
+            }
             if (flags.isEmpty()) {
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    if (n?.state == IllnessState.Learning) "Needs 14 nights of resting HR before it can warn." else "All signals within your range.",
-                    style = T.body, color = C.Dim,
-                )
+                if (body != null) Text(body, style = T.body, color = C.Dim)
             } else {
                 Spacer(Modifier.height(8.dp))
                 flags.forEach { Text(it, style = T.body, color = color) }
@@ -403,7 +409,9 @@ fun HealthScreen(days: List<DailyMetrics>, sample: Boolean, sessions: List<Exerc
                 "Missing means Zepp did not provide it. Not a medical device.",
             style = T.caption, color = C.Dim, modifier = Modifier.padding(horizontal = 4.dp),
         )
-        Footer(sample)
+        // No generic footer here: the line above already says what comes from Health Connect and
+        // what a gap means. Two footnotes saying the same thing read as unfinished.
+        if (sample) Footer(true)
     }
 }
 
@@ -422,6 +430,35 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean) {
             week.forEachIndexed { i, d ->
                 if (i > 0) Hairline()
                 Row2(fmtDay(d.day), fmtSleep(d.sleepMinutes))
+            }
+        }
+        AeonCard(tint = C.Blue) {
+            Label("Stages")
+            Spacer(Modifier.height(6.dp))
+            val d = week.firstOrNull()
+            val deep = d?.deepMin
+            val light = d?.lightMin
+            val rem = d?.remMin
+            val awake = d?.awakeMin
+            if (deep == null && light == null && rem == null) {
+                Text(
+                    "Zepp did not send stage detail for this night. Aeon shows nothing rather than a guess.",
+                    style = T.body, color = C.Dim,
+                )
+            } else {
+                Text(d?.let { fmtDay(it.day) } ?: "", style = T.caption, color = C.Dim)
+                Spacer(Modifier.height(8.dp))
+                StageBar(deep ?: 0, light ?: 0, rem ?: 0, awake ?: 0)
+                Spacer(Modifier.height(10.dp))
+                Row2("Deep", fmtSleep(deep), sub = pctOf(deep, deep, light, rem))
+                Hairline()
+                Row2("REM", fmtSleep(rem), sub = pctOf(rem, deep, light, rem))
+                Hairline()
+                Row2("Light", fmtSleep(light), sub = pctOf(light, deep, light, rem))
+                if ((awake ?: 0) > 0) {
+                    Hairline()
+                    Row2("Awake", fmtSleep(awake))
+                }
             }
         }
         AeonCard(tint = C.Amber) {
@@ -577,4 +614,34 @@ private fun workoutDay(startMs: Long): String {
         today.minusDays(1) -> "Yesterday"
         else -> day.format(DateTimeFormatter.ofPattern("EEE d MMM"))
     }
+}
+
+/** Stacked bar of last night's stages. Segments with no minutes are left out rather than shown as zero width. */
+@Composable
+private fun StageBar(deep: Int, light: Int, rem: Int, awake: Int) {
+    val parts = listOf(
+        Triple(deep, C.Blue, "deep"),
+        Triple(rem, StageRem, "rem"),
+        Triple(light, C.Teal, "light"),
+        Triple(awake, C.Dim, "awake"),
+    ).filter { it.first > 0 }
+    val total = parts.sumOf { it.first }
+    if (total == 0) return
+    Row(Modifier.fillMaxWidth().height(10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        parts.forEach { (min, color, _) ->
+            Box(
+                Modifier.weight(min.toFloat()).fillMaxHeight()
+                    .clip(RoundedCornerShape(5.dp)).background(color)
+            )
+        }
+    }
+}
+
+private val StageRem = Color(0xFF8A6BFF)
+
+/** Share of the night in one stage, or null when there is nothing to divide by. */
+private fun pctOf(part: Int?, vararg others: Int?): String? {
+    val total = others.sumOf { (it ?: 0).toLong() }
+    if (part == null || total <= 0L) return null
+    return "${part * 100 / total}% of sleep"
 }
