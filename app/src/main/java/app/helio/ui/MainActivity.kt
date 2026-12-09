@@ -1,8 +1,10 @@
 package app.helio.ui
 
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.health.connect.client.HealthConnectClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -29,9 +31,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.layer.rememberGraphicsLayer
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.Lifecycle
@@ -44,7 +50,10 @@ import app.helio.data.*
 class MainActivity : ComponentActivity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+        )
         setContent {
             AeonTheme {
                 CompositionLocalProvider(LocalMotion provides rememberMotionEnabled()) {
@@ -102,8 +111,20 @@ class MainActivity : ComponentActivity() {
                     BackHandler(enabled = settings || tab != Tab.Today) { if (settings) settings = false else tab = Tab.Today }
 
                     CompositionLocalProvider(LocalProfile provides profile) {
+                        // The page content is captured into a layer so the floating bar can show a
+                        // genuinely blurred backdrop of what is behind it (API 31+; the bar degrades
+                        // to plain translucency below that).
+                        val pageLayer = rememberGraphicsLayer()
                         Box(Modifier.fillMaxSize().background(C.Bg)) {
                             AuroraBackdrop()
+                            Box(Modifier.fillMaxSize().drawWithContent {
+                                pageLayer.record(
+                                    density = this,
+                                    layoutDirection = layoutDirection,
+                                    size = IntSize(size.width.toInt(), size.height.toInt()),
+                                ) { this@drawWithContent.drawContent() }
+                                drawLayer(pageLayer)
+                            }) {
                             val real = realOrNull
                             if (real == null) SkeletonPage() else {
                                 val sample = real.isEmpty()
@@ -127,15 +148,23 @@ class MainActivity : ComponentActivity() {
                             }
                             // Scrim under the floating bar so scrolling content never collides with it.
                             Box(
-                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(150.dp)
-                                    .background(Brush.verticalGradient(listOf(Color.Transparent, C.Bg.copy(alpha = 0.72f), C.Bg)))
+                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(170.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0f to Color.Transparent,
+                                            0.30f to C.Bg.copy(alpha = 0.55f),
+                                            0.62f to C.Bg.copy(alpha = 0.94f),
+                                            1f to C.Bg,
+                                        )
+                                    )
                             )
                             AnimatedVisibility(!settings, Modifier.align(Alignment.BottomCenter),
                                 enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-                                FloatingTabBar(tab, { tab = it })
+                                FloatingTabBar(tab, { tab = it }, backdrop = pageLayer)
                             }
                             AnimatedVisibility(settings, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
                                 SettingsScreen(vm.birthYear(), profile, { b, m, h, s -> vm.saveProfile(b, m, h, s) }) { settings = false }
+                            }
                             }
                         }
                     }
