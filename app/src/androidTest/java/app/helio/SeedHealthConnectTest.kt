@@ -3,6 +3,7 @@ package app.helio
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.*
 import androidx.health.connect.client.units.Percentage
+import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -73,8 +74,8 @@ class SeedHealthConnectTest {
         // that cost a full CI run: every frame came back empty because WRITE_EXERCISE was absent.
         recs.groupBy { it::class.java.simpleName }.forEach { (type, rows) ->
             runCatching { hc.insertRecords(rows) }
-                .onSuccess { println("seeded ${rows.size} x $type") }
-                .onFailure { println("SEED FAILED for $type: ${it.message}") }
+                .onSuccess { Log.i("AeonSeed", "seeded ${rows.size} x $type") }
+                .onFailure { Log.e("AeonSeed", "SEED FAILED for $type: ${it.message}") }
         }
         }
     }

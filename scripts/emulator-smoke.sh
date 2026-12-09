@@ -6,8 +6,13 @@ mkdir -p shots
 # needed" absent) passed on the phone's home screen three times; a frame only counts as evidence if
 # the app is actually on it. shot_raw exists for the frames that are meant to show another app.
 on_app_text() {
+  # The focused window is the app, and the app's own text is on screen. Both, because either alone
+  # has lied: grepping the UI dump for "Aeon" matched the package name in resource ids on the
+  # launcher, so a home screen passed as an app frame.
+  adb shell dumpsys window 2>/dev/null | grep -q "mCurrentFocus.*app.helio.aeon" || return 1
   adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
-  grep -qiE 'STEPS|SLEEP|TODAY|HEALTH|Readiness|Aeon|Workouts' /tmp/u.xml
+  sed -E 's/(resource-id|package|content-desc)="[^"]*"//g' /tmp/u.xml > /tmp/u.txt
+  grep -qiE 'STEPS|SLEEP|TODAY|HEALTH|Readiness|Workouts|Heart rate' /tmp/u.txt
 }
 shot() {
   if on_app_text; then echo "shot $1: on Aeon"; else echo "WARN shot $1: NOT on Aeon"; fi
@@ -50,7 +55,7 @@ for t in Sleep Age Health You; do tap_text "$t"; shot "state-1-none-$t"; done
 # ---- State 2: partial. Sleep, resting HR and heart rate only: no HRV, no SpO2, no
 # breathing rate, no steps. This is the shape of data if Zepp shares only some types. ----
 adb shell am instrument -w -e mode partial -e class app.helio.SeedHealthConnectTest app.helio.aeon.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee shots/seed-partial-log.txt
-grep -E "seeded |SEED FAILED" shots/seed-partial-log.txt || echo "WARN seed partial produced no result lines"
+adb logcat -d | grep -E "AeonSeed: " | tee shots/seed-partial-result.txt; grep -q "AeonSeed: seeded" shots/seed-partial-result.txt || echo "WARN seed partial produced no seeded line"
 launch 22
 shot state-2-partial-Today
 for t in Sleep Age Health You; do tap_text "$t"; shot "state-2-partial-$t"; done
@@ -58,7 +63,7 @@ for t in Sleep Age Health You; do tap_text "$t"; shot "state-2-partial-$t"; done
 # ---- State 3: full. Every type the app reads, which is what a correctly configured
 # Zepp bridge should give us. ----
 adb shell am instrument -w -e mode full -e class app.helio.SeedHealthConnectTest app.helio.aeon.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee shots/seed-full-log.txt
-grep -E "seeded |SEED FAILED" shots/seed-full-log.txt || echo "WARN seed full produced no result lines"
+adb logcat -d | grep -E "AeonSeed: " | tee shots/seed-full-result.txt; grep -q "AeonSeed: seeded" shots/seed-full-result.txt || echo "WARN seed full produced no seeded line"
 launch 22
 # Health Connect permissions cannot be granted with pm grant alone: the app also needs Health
 # Connect's own approval, which only its UI gives. Without this the app reports "no access" and
