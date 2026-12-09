@@ -113,7 +113,7 @@ class HealthConnectReader(private val ctx: Context) {
     private fun stageMin(s: SleepSessionRecord?, type: Int): Int? {
         val stages = s?.stages ?: return null
         if (stages.isEmpty()) return null
-        val mins = stages.filter { it.stageType == type }
+        val mins = stages.filter { it.stage == type }
             .sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }
         return mins.toInt()
     }
