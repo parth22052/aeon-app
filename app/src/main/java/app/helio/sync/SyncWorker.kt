@@ -6,6 +6,11 @@ import app.helio.AppLog
 import app.helio.data.*
 
 /** One-time sync (app open or manual refresh). Reads Health Connect, writes Room and a status row. No background schedule. */
+// Health Connect caps how far back an app can read before its first permission grant: 30 days
+// unless it declares READ_HEALTH_DATA_HISTORY. Aeon does not declare it, so it must not ask for
+// more than 30. Thirty days still covers the 14-night illness baseline and the 21-day RHR trend.
+private const val FIRST_SYNC_DAYS = 30
+
 class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     private class HcSource(val r: HealthConnectReader, val profile: app.helio.domain.Profile) : DaysSource {
         override fun available() = r.available()
@@ -19,7 +24,7 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         fun st(state: String, err: String? = null, ok: Long? = prev?.lastGoodSyncMs) =
             SyncStatus(state = state, lastGoodSyncMs = ok, lastError = err, changesToken = prev?.changesToken)
         dao.setStatus(st("SYNCING"))
-        when (val f = SyncRepository.fetch(HcSource(HealthConnectReader(applicationContext), ProfileStore(applicationContext).load()), if (prev?.lastGoodSyncMs == null) 180 else 14)) {
+        when (val f = SyncRepository.fetch(HcSource(HealthConnectReader(applicationContext), ProfileStore(applicationContext).load()), if (prev?.lastGoodSyncMs == null) FIRST_SYNC_DAYS else 14)) {
             is Fetch.Found -> { dao.upsert(f.rows); dao.setStatus(st("IDLE", null, System.currentTimeMillis())) }
             Fetch.Empty -> dao.setStatus(st("HC_EMPTY"))
             Fetch.Unavailable -> dao.setStatus(st("HC_UNAVAILABLE"))

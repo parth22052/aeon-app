@@ -1,5 +1,6 @@
 #!/bin/bash
-# Installs the debug APK, taps through the app, saves screenshots and logcat to ./shots
+# Installs the debug APK, walks the app through the three data states it will actually meet
+# (no data, partial, full), then records a short motion clip. Saves screenshots to ./shots.
 mkdir -p shots
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
 tap_text() { # tap the first node whose text contains $1
@@ -15,34 +16,48 @@ for n in (exact or nodes):
 PY
   if [ -s /tmp/xy ]; then adb shell input tap $(cat /tmp/xy); echo "tapped $1"; sleep 2; else echo "NOT FOUND: $1"; fi
 }
+launch() { adb shell am force-stop app.helio.aeon; adb shell am start -n app.helio.aeon/app.helio.ui.MainActivity; sleep "${1:-20}"; }
+
 adb logcat -c
 adb install -r seedapp/seed-app.apk || exit 1
 adb shell pm list packages | grep -i "health" > shots/hc-packages.txt
 adb shell dumpsys package com.google.android.apps.healthdata 2>/dev/null | grep -i versionName > shots/hc-version.txt
-# seed Health Connect with sample data through a separate test APK (never installed on the phone)
 adb install -r testapk/*.apk
 for p in HEART_RATE HEART_RATE_VARIABILITY RESTING_HEART_RATE SLEEP STEPS OXYGEN_SATURATION RESPIRATORY_RATE; do
   adb shell pm grant app.helio.aeon android.permission.health.READ_$p
   adb shell pm grant app.helio.aeon android.permission.health.WRITE_$p
 done 2>&1 | tee shots/grant-log.txt
-adb shell am instrument -w -e class app.helio.SeedHealthConnectTest app.helio.aeon.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee shots/seed-log.txt
-adb shell am start -n app.helio.aeon/app.helio.ui.MainActivity; sleep 20; shot 01-launch
-for t in Sleep Age Health You; do tap_text "$t"; shot "02-tab-$t"; done
-adb shell dumpsys package app.helio.aeon | grep -A3 "granted=" | head -20 > shots/perms.txt
-adb shell am force-stop app.helio.aeon; adb shell am start -n app.helio.aeon/app.helio.ui.MainActivity; sleep 25
+
+# ---- State 1: Health Connect empty. This is what he sees before the strap is paired. ----
+launch 22
+shot 01-launch
+shot state-1-none-Today
+for t in Sleep Age Health You; do tap_text "$t"; shot "state-1-none-$t"; done
+
+# ---- State 2: partial. Sleep, resting HR and heart rate only: no HRV, no SpO2, no
+# breathing rate, no steps. This is the shape of data if Zepp shares only some types. ----
+adb shell am instrument -w -e mode partial -e class app.helio.SeedHealthConnectTest app.helio.aeon.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee shots/seed-partial-log.txt
+launch 22
+shot state-2-partial-Today
+for t in Sleep Age Health You; do tap_text "$t"; shot "state-2-partial-$t"; done
+
+# ---- State 3: full. Every type the app reads, which is what a correctly configured
+# Zepp bridge should give us. ----
+adb shell am instrument -w -e mode full -e class app.helio.SeedHealthConnectTest app.helio.aeon.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee shots/seed-full-log.txt
+launch 22
 for t in Today Sleep Age Health You; do tap_text "$t"; sleep 2; shot "04-data-$t"; done
 tap_text "Grant access"; sleep 3; shot 03-after-grant
 adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" > shots/focus-after-grant.txt
+adb shell dumpsys package app.helio.aeon | grep -A3 "granted=" | head -20 > shots/perms.txt
 adb logcat -d > shots/logcat.txt
 cat shots/focus-after-grant.txt
-# Motion pass: the screenshots above are taken with animations off (clean frames). Turn them
+
+# ---- Motion pass: the stills above are taken with animations off (clean frames). Turn them
 # back on and record a short clip of tab changes, because motion cannot be judged from a still.
 adb shell settings put global window_animation_scale 1
 adb shell settings put global transition_animation_scale 1
 adb shell settings put global animator_duration_scale 1
-adb shell am force-stop app.helio.aeon
-adb shell am start -n app.helio.aeon/app.helio.ui.MainActivity
-sleep 14
+launch 14
 adb shell screenrecord --bit-rate 4000000 --time-limit 40 /sdcard/motion.mp4 &
 REC=$!
 sleep 2
