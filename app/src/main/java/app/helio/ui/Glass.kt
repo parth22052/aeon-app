@@ -94,6 +94,17 @@ fun Modifier.glass(radius: Dp = 26.dp, tint: Color = C.Teal, sheen: Float = 0.10
         val outline = Path().apply {
             addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(r, r)))
         }
+        // The rim is stroked on a path inset by half its width so the whole 1dp line sits inside
+        // the card at any density. A centred stroke loses its outer half to the clip, which reads
+        // as a thicker, brighter arc right at the corners.
+        val rimPath = Path().apply {
+            addRoundRect(
+                RoundRect(
+                    edge / 2f, edge / 2f, size.width - edge / 2f, size.height - edge / 2f,
+                    CornerRadius(r - edge / 2f, r - edge / 2f),
+                )
+            )
+        }
         val rim = Brush.verticalGradient(listOf(C.RimTop, C.RimBottom))
         val fill = Brush.verticalGradient(
             listOf(C.GlassTop.copy(alpha = C.GlassTop.alpha * body), C.GlassBottom.copy(alpha = C.GlassBottom.alpha * body))
@@ -108,7 +119,7 @@ fun Modifier.glass(radius: Dp = 26.dp, tint: Color = C.Teal, sheen: Float = 0.10
                 drawRect(fill)
                 drawRect(light)
             }
-            drawPath(outline, rim, style = Stroke(edge))
+            drawPath(rimPath, rim, style = Stroke(edge))
         }
     }
 
