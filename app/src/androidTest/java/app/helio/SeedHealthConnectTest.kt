@@ -69,7 +69,13 @@ class SeedHealthConnectTest {
                 )
             }
         }
-        hc.insertRecords(recs)
+        // Insert one record type at a time. A single missing permission fails the whole batch, and
+        // that cost a full CI run: every frame came back empty because WRITE_EXERCISE was absent.
+        recs.groupBy { it::class.java.simpleName }.forEach { (type, rows) ->
+            runCatching { hc.insertRecords(rows) }
+                .onSuccess { println("seeded ${rows.size} x $type") }
+                .onFailure { println("SEED FAILED for $type: ${it.message}") }
+        }
         }
     }
 }

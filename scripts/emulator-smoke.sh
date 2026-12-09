@@ -50,6 +50,7 @@ for t in Sleep Age Health You; do tap_text "$t"; shot "state-1-none-$t"; done
 # ---- State 2: partial. Sleep, resting HR and heart rate only: no HRV, no SpO2, no
 # breathing rate, no steps. This is the shape of data if Zepp shares only some types. ----
 adb shell am instrument -w -e mode partial -e class app.helio.SeedHealthConnectTest app.helio.aeon.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee shots/seed-partial-log.txt
+grep -E "seeded |SEED FAILED" shots/seed-partial-log.txt || echo "WARN seed partial produced no result lines"
 launch 22
 shot state-2-partial-Today
 for t in Sleep Age Health You; do tap_text "$t"; shot "state-2-partial-$t"; done
@@ -57,6 +58,7 @@ for t in Sleep Age Health You; do tap_text "$t"; shot "state-2-partial-$t"; done
 # ---- State 3: full. Every type the app reads, which is what a correctly configured
 # Zepp bridge should give us. ----
 adb shell am instrument -w -e mode full -e class app.helio.SeedHealthConnectTest app.helio.aeon.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee shots/seed-full-log.txt
+grep -E "seeded |SEED FAILED" shots/seed-full-log.txt || echo "WARN seed full produced no result lines"
 launch 22
 # Health Connect permissions cannot be granted with pm grant alone: the app also needs Health
 # Connect's own approval, which only its UI gives. Without this the app reports "no access" and

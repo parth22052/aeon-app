@@ -19,7 +19,12 @@ class HealthConnectReader(private val ctx: Context) {
         SleepSessionRecord::class, StepsRecord::class, OxygenSaturationRecord::class,
         RespiratoryRateRecord::class, ExerciseSessionRecord::class, DistanceRecord::class,
         TotalCaloriesBurnedRecord::class, ActiveCaloriesBurnedRecord::class,
-    ).map { HealthPermission.getReadPermission(it) }.toSet()
+    ).map { HealthPermission.getReadPermission(it) }
+        // Only permissions this device's Health Connect defines. A permission it does not know can
+        // never be granted, which would leave hasPermissions() false forever and the app stuck on
+        // "no access" even though everything else works. A type the device lacks is simply not read.
+        .filter { name -> runCatching { ctx.packageManager.getPermissionInfo(name, 0) }.isSuccess }
+        .toSet()
 
     fun available() = HealthConnectClient.getSdkStatus(ctx) == HealthConnectClient.SDK_AVAILABLE
 
