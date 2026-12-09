@@ -17,7 +17,7 @@ sealed interface Fetch {
 }
 
 object SyncRepository {
-    fun hasAnyMetric(d: DailyMetrics) = listOf<Any?>(d.restingHr, d.hrvMs, d.sleepMinutes, d.steps, d.spo2Pct, d.skinTempDeltaC, d.respRate, d.strain).any { it != null }
+    fun hasAnyMetric(d: DailyMetrics) = listOf<Any?>(d.restingHr, d.hrvMs, d.sleepMinutes, d.steps, d.spo2Pct, d.skinTempDeltaC, d.respRate, d.strain, d.distanceM, d.activeKcal, d.totalKcal).any { it != null }
 
     /** Reads from the source. Rows with no metric at all are dropped, so an empty read cannot overwrite stored days. */
     suspend fun fetch(src: DaysSource, days: Int): Fetch {

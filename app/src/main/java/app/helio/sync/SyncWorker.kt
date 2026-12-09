@@ -24,8 +24,18 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         fun st(state: String, err: String? = null, ok: Long? = prev?.lastGoodSyncMs) =
             SyncStatus(state = state, lastGoodSyncMs = ok, lastError = err, changesToken = prev?.changesToken)
         dao.setStatus(st("SYNCING"))
-        when (val f = SyncRepository.fetch(HcSource(HealthConnectReader(applicationContext), ProfileStore(applicationContext).load()), if (prev?.lastGoodSyncMs == null) FIRST_SYNC_DAYS else 14)) {
-            is Fetch.Found -> { dao.upsert(f.rows); dao.setStatus(st("IDLE", null, System.currentTimeMillis())) }
+        val reader = HealthConnectReader(applicationContext)
+        val span = if (prev?.lastGoodSyncMs == null) FIRST_SYNC_DAYS else 14
+        when (val f = SyncRepository.fetch(HcSource(reader, ProfileStore(applicationContext).load()), span)) {
+            is Fetch.Found -> {
+                dao.upsert(f.rows)
+                // Sessions are separate records, not daily rows. A failure here must not fail the
+                // day data that already landed, so it is logged and the days stay.
+                runCatching { reader.readSessions(span) }
+                    .onSuccess { if (it.isNotEmpty()) { dao.clearSessions(); dao.upsertSessions(it) } }
+                    .onFailure { AppLog.e("sync", "Exercise session read failed", it) }
+                dao.setStatus(st("IDLE", null, System.currentTimeMillis()))
+            }
             Fetch.Empty -> dao.setStatus(st("HC_EMPTY"))
             Fetch.Unavailable -> dao.setStatus(st("HC_UNAVAILABLE"))
             Fetch.NoPermission -> dao.setStatus(st("NO_PERMISSION"))

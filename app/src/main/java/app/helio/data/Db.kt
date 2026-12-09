@@ -13,6 +13,21 @@ data class DailyMetrics(
     val strain: Double? = null, // 0-21 from heart-rate minutes; null = not enough heart-rate data
     val bedMinute: Int? = null, // main sleep start, minutes since midnight (evening times shifted +1440)
     val wakeMinute: Int? = null, // main sleep end, minutes since midnight
+    // Distance and energy. Distance can come from the phone's GPS during an outdoor session, not
+    // from the strap (it has no GPS), so the UI must say which it is rather than comparing them.
+    val distanceM: Double? = null,
+    val activeKcal: Double? = null,
+    val totalKcal: Double? = null,
+)
+
+/** One Health Connect exercise session. typeId is the Health Connect exercise type, unresolved. */
+@Entity(tableName = "exercise_sessions")
+data class ExerciseSession(
+    @PrimaryKey val id: String,
+    val typeId: Int,
+    val startMs: Long,
+    val endMs: Long,
+    val title: String?,
 )
 
 @Entity(tableName = "sync_status")
@@ -26,12 +41,15 @@ data class SyncStatus(
     @Query("SELECT * FROM daily_metrics ORDER BY day DESC LIMIT :n") fun recent(n: Int): Flow<List<DailyMetrics>>
     @Query("SELECT * FROM daily_metrics ORDER BY day DESC LIMIT :n") suspend fun recentOnce(n: Int): List<DailyMetrics>
     @Upsert suspend fun upsert(rows: List<DailyMetrics>)
+    @Query("SELECT * FROM exercise_sessions ORDER BY startMs DESC LIMIT :n") fun recentSessions(n: Int): Flow<List<ExerciseSession>>
+    @Upsert suspend fun upsertSessions(rows: List<ExerciseSession>)
+    @Query("DELETE FROM exercise_sessions") suspend fun clearSessions()
     @Query("SELECT * FROM sync_status WHERE id=1") fun status(): Flow<SyncStatus?>
     @Query("SELECT * FROM sync_status WHERE id=1") suspend fun statusOnce(): SyncStatus?
     @Upsert suspend fun setStatus(s: SyncStatus)
 }
 
-@Database(entities = [DailyMetrics::class, SyncStatus::class], version = 2, exportSchema = false)
+@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class], version = 3, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): MetricsDao
     companion object {

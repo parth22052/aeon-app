@@ -17,7 +17,8 @@ class HealthConnectReader(private val ctx: Context) {
     val permissions = setOf(
         HeartRateRecord::class, HeartRateVariabilityRmssdRecord::class, RestingHeartRateRecord::class,
         SleepSessionRecord::class, StepsRecord::class, OxygenSaturationRecord::class,
-        RespiratoryRateRecord::class,
+        RespiratoryRateRecord::class, ExerciseSessionRecord::class, DistanceRecord::class,
+        TotalCaloriesBurnedRecord::class, ActiveCaloriesBurnedRecord::class,
     ).map { HealthPermission.getReadPermission(it) }.toSet()
 
     fun available() = HealthConnectClient.getSdkStatus(ctx) == HealthConnectClient.SDK_AVAILABLE
@@ -57,6 +58,17 @@ class HealthConnectReader(private val ctx: Context) {
         val steps = hc.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
             setOf(StepsRecord.COUNT_TOTAL), range,
             Period.ofDays(1))).associate { it.startTime.toLocalDate() to it.result[StepsRecord.COUNT_TOTAL]?.toInt() }
+        // Separate requests per metric rather than one mixed request: a single unsupported metric
+        // in a combined request fails the whole read, and a missing type must not cost us the rest.
+        val distance = hc.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
+            setOf(DistanceRecord.DISTANCE_TOTAL), range, Period.ofDays(1)))
+            .associate { it.startTime.toLocalDate() to it.result[DistanceRecord.DISTANCE_TOTAL]?.inMeters }
+        val activeKcal = hc.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
+            setOf(ActiveCaloriesBurnedRecord.ENERGY_TOTAL), range, Period.ofDays(1)))
+            .associate { it.startTime.toLocalDate() to it.result[ActiveCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories }
+        val totalKcal = hc.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
+            setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL), range, Period.ofDays(1)))
+            .associate { it.startTime.toLocalDate() to it.result[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories }
 
         val hrByDay = HashMap<LocalDate, HashMap<Long, MutableList<Long>>>()
         for (r in all(hc, HeartRateRecord::class, range)) for (smp in r.samples) {
@@ -74,6 +86,29 @@ class HealthConnectReader(private val ctx: Context) {
                 bedMinute = mainSleep[d]?.let { s -> s.startTime.atZone(zone).let { z -> z.hour * 60 + z.minute }.let { m -> if (m < 720) m + 1440 else m } },
                 wakeMinute = mainSleep[d]?.let { s -> s.endTime.atZone(zone).let { z -> z.hour * 60 + z.minute } },
                 strain = hrByDay[d]?.let { m -> app.helio.domain.Load.strainForDay(m.mapValues { it.value.average() }, dayResting, maxHr, profile.male, d == end) },
+                distanceM = distance[d],
+                activeKcal = activeKcal[d],
+                totalKcal = totalKcal[d],
+            )
+        }
+    }
+
+    /**
+     * Exercise sessions as Health Connect holds them. typeId is left unresolved on purpose: the
+     * label mapping belongs with the screen that shows it, so a wrong constant cannot silently
+     * relabel a workout here.
+     */
+    suspend fun readSessions(days: Int, zone: ZoneId = ZoneId.systemDefault()): List<ExerciseSession> {
+        val hc = HealthConnectClient.getOrCreate(ctx)
+        val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
+        val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
+        return all(hc, ExerciseSessionRecord::class, range).map { r ->
+            ExerciseSession(
+                id = r.metadata.id,
+                typeId = r.exerciseType,
+                startMs = r.startTime.toEpochMilli(),
+                endMs = r.endTime.toEpochMilli(),
+                title = r.title?.takeIf { it.isNotBlank() },
             )
         }
     }
