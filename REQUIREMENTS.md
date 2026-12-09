@@ -3,7 +3,7 @@
 ## What it does
 - Shows sleep, readiness, strain, body age (estimate) and a health check ("signs of strain, not a diagnosis") from data Zepp writes to Health Connect.
 - Home screen widgets: body age, health check, rings, illness detail. They read the local database only.
-- Sample-data mode when Health Connect has nothing yet, clearly labelled.
+- No sample numbers on a real launch. If Health Connect has nothing, the screen shows an honest empty state with the cause and the fix. Sample data exists for the demo and screenshot path only, where it is invoked explicitly (decided 10 Dec 2026, overrides the earlier labelled-sample behaviour).
 - Local error log with view, share and clear.
 
 ## Non-goals

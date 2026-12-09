@@ -378,6 +378,9 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean) {
         AeonCard(tint = C.Blue) {
             Label("Nights")
             Spacer(Modifier.height(4.dp))
+            if (week.isEmpty()) {
+                Text("No nights recorded yet. Aeon shows nothing rather than a placeholder.", style = T.body, color = C.Dim)
+            }
             week.forEachIndexed { i, d ->
                 if (i > 0) Hairline()
                 Row2(fmtDay(d.day), fmtSleep(d.sleepMinutes))

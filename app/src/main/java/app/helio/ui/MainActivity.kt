@@ -111,8 +111,10 @@ class MainActivity : ComponentActivity() {
                             AuroraBackdrop()
                             val real = realOrNull
                             if (real == null) SkeletonPage() else {
-                                val sample = real.isEmpty()
-                                val days = if (sample) SampleData.days() else real
+                                // No fabricated numbers on a real launch. If Health Connect is empty the
+                                // screens show their own empty states; SampleData exists for the demo and
+                                // screenshot path only, where it is invoked explicitly.
+                                val days = real
                                 val motion = LocalMotion.current
                                 AnimatedContent(tab, transitionSpec = {
                                     val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
@@ -122,11 +124,11 @@ class MainActivity : ComponentActivity() {
                                         (slideOutHorizontally(slide) { -dir * it / 6 } + fadeOut(tween(if (motion) 160 else 0)))
                                 }, label = "tab") { t ->
                                     when (t) {
-                                        Tab.Today -> TodayScreen(days, sample, status) { tab = it }
-                                        Tab.Sleep -> SleepScreen(days, sample)
-                                        Tab.Age -> AgeScreen(days, sample)
-                                        Tab.Health -> HealthScreen(days, sample)
-                                        Tab.You -> YouScreen(status, granted, grant, syncNow, { settings = true }, openHc, permMsg, sample)
+                                        Tab.Today -> TodayScreen(days, false, status) { tab = it }
+                                        Tab.Sleep -> SleepScreen(days, false)
+                                        Tab.Age -> AgeScreen(days, false)
+                                        Tab.Health -> HealthScreen(days, false)
+                                        Tab.You -> YouScreen(status, granted, grant, syncNow, { settings = true }, openHc, permMsg, false)
                                     }
                                 }
                             }
