@@ -79,8 +79,8 @@ private fun DrawScope.auroraBlob(cx: Float, cy: Float, r: Float, color: Color, a
 }
 
 /**
- * A glass panel: translucent gradient body, a tinted sheen that reads as light falling through
- * the top edge, and a 1dp specular rim. No drop shadow: on a dark backdrop the rim does the
+ * A glass panel: translucent gradient body, an even tinted light across the top edge, and a 1dp
+ * specular rim. The top light is a vertical gradient on purpose: a radial one reads as a blob. No drop shadow: on a dark backdrop the rim does the
  * separating, and stacked shadows muddy the surfaces behind.
  */
 fun Modifier.glass(radius: Dp = 26.dp, tint: Color = C.Teal, sheen: Float = 0.10f, body: Float = 1f): Modifier =
@@ -109,10 +109,16 @@ fun Modifier.glass(radius: Dp = 26.dp, tint: Color = C.Teal, sheen: Float = 0.10
         val fill = Brush.verticalGradient(
             listOf(C.GlassTop.copy(alpha = C.GlassTop.alpha * body), C.GlassBottom.copy(alpha = C.GlassBottom.alpha * body))
         )
-        val light = Brush.radialGradient(
-            listOf(tint.copy(alpha = sheen), Color.Transparent),
-            center = Offset(size.width * 0.12f, 0f),
-            radius = size.width * 0.9f,
+        // Even top light, not a radial glow: a radial sheen centred at 12% of the width put a
+        // round brighter patch on the top-left corner of every card, which is the blob he saw.
+        // Measured on the render: the top row ran 63 -> 50 in luminance from left to right with
+        // its peak at 10-20% width. A vertical gradient keeps the light falling through the top
+        // edge with no local hotspot anywhere along it.
+        val light = Brush.verticalGradient(
+            0f to tint.copy(alpha = sheen),
+            0.45f to Color.Transparent,
+            startY = 0f,
+            endY = size.height,
         )
         onDrawBehind {
             clipPath(outline) {
