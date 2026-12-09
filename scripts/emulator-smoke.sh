@@ -49,14 +49,24 @@ launch 22
 # Health Connect permissions cannot be granted with pm grant alone: the app also needs Health
 # Connect's own approval, which only its UI gives. Without this the app reports "no access" and
 # every frame is the empty state, which is how the previous run lost the full-data frames.
+on_app_text() {  # true only when Aeon's own text is on screen
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
+  grep -qiE 'STEPS|SLEEP|TODAY|HEALTH|Readiness' /tmp/u.xml
+}
 grant_hc() {
   tap_text "Grant access"; sleep 4
   tap_text "Get started"; sleep 4
   tap_text "Allow all"; sleep 2
   tap_text "Allow"; sleep 3
-  adb shell input keyevent KEYCODE_BACK; sleep 3
-  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
-  if grep -qi "Access needed" /tmp/u.xml; then echo "WARN still no Health Connect access"; else echo "hc-access: granted"; fi
+  adb shell input keyevent KEYCODE_BACK; sleep 2
+  # BACK out of Health Connect lands on the launcher as often as on Aeon, so confirm the screen
+  # rather than assuming it. A frame of the home screen must never pass as an app frame.
+  on_app_text || launch 10
+  if on_app_text; then
+    if grep -qi "Access needed" /tmp/u.xml; then echo "WARN on Aeon but still no Health Connect access"; else echo "hc-access: granted"; fi
+  else
+    echo "WARN: not on Aeon after the grant step"
+  fi
 }
 grant_hc
 for t in Today Sleep Age Health You; do tap_text "$t"; sleep 2; shot "04-data-$t"; done
@@ -93,10 +103,7 @@ true
 # showed on a real phone at ~2.75x. Same screens at 2x and 3x, so a corner layer that escapes its
 # card has somewhere to show up. Every frame is checked for the app's own text, because a frame
 # of the wrong screen proves nothing about a corner.
-on_app() {
-  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
-  if grep -qiE 'STEPS|SLEEP|TODAY|HEALTH' /tmp/u.xml; then echo "on-app: $1"; else echo "WARN not on Aeon: $1"; fi
-}
+on_app() { if on_app_text; then echo "on-app: $1"; else echo "WARN not on Aeon: $1"; fi; }
 for spec in "960x1920:480:2x" "1440x2880:720:3x"; do
   SZ=${spec%%:*}; REST=${spec#*:}; DN=${REST%%:*}; TAG=${REST#*:}
   adb shell wm size "$SZ"; adb shell wm density "$DN"; sleep 3
