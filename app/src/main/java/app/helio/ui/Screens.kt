@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -82,7 +85,10 @@ private fun Page(
         CompositionLocalProvider(LocalReveal provides intArrayOf(0)) {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
         }
-        Spacer(Modifier.height(130.dp))
+        // Clear the floating bar at the bottom of the scroll, whatever the system navigation
+        // insets are: 96dp covers the bar (66) plus its padding (2 x 10) plus a gap, and the nav
+        // inset is added on top so a tall three-button nav bar cannot swallow the last card.
+        Spacer(Modifier.height(96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
     }
 }
 

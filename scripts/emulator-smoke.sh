@@ -47,6 +47,13 @@ adb shell am instrument -w -e mode full -e class app.helio.SeedHealthConnectTest
 launch 22
 for t in Today Sleep Age Health You; do tap_text "$t"; sleep 2; shot "04-data-$t"; done
 tap_text "Grant access"; sleep 3; shot 03-after-grant
+# Scroll each long screen to the bottom: the last card and its footnote must clear the floating
+# bar, on any navigation-bar height. This is the check that a mid-scroll screenshot cannot make.
+for s in Today Health Sleep Age; do
+  tap_text "$s"
+  for i in 1 2 3 4 5; do adb shell input swipe 160 500 160 140 180; sleep 1; done
+  sleep 1; shot "05-bottom-$s"
+done
 adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" > shots/focus-after-grant.txt
 adb shell dumpsys package app.helio.aeon | grep -A3 "granted=" | head -20 > shots/perms.txt
 adb logcat -d > shots/logcat.txt
