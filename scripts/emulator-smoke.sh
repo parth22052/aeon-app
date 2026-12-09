@@ -23,7 +23,8 @@ adb install -r seedapp/seed-app.apk || exit 1
 adb shell pm list packages | grep -i "health" > shots/hc-packages.txt
 adb shell dumpsys package com.google.android.apps.healthdata 2>/dev/null | grep -i versionName > shots/hc-version.txt
 adb install -r testapk/*.apk
-for p in HEART_RATE HEART_RATE_VARIABILITY RESTING_HEART_RATE SLEEP STEPS OXYGEN_SATURATION RESPIRATORY_RATE; do
+for p in HEART_RATE HEART_RATE_VARIABILITY RESTING_HEART_RATE SLEEP STEPS OXYGEN_SATURATION RESPIRATORY_RATE \
+         EXERCISE DISTANCE TOTAL_CALORIES ACTIVE_CALORIES; do
   adb shell pm grant app.helio.aeon android.permission.health.READ_$p
   adb shell pm grant app.helio.aeon android.permission.health.WRITE_$p
 done 2>&1 | tee shots/grant-log.txt
@@ -46,7 +47,8 @@ for t in Sleep Age Health You; do tap_text "$t"; shot "state-2-partial-$t"; done
 adb shell am instrument -w -e mode full -e class app.helio.SeedHealthConnectTest app.helio.aeon.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee shots/seed-full-log.txt
 launch 22
 for t in Today Sleep Age Health You; do tap_text "$t"; sleep 2; shot "04-data-$t"; done
-tap_text "Grant access"; sleep 3; shot 03-after-grant
+launch 18   # back to Aeon: the Health tab's "Grant access" row leaves it for Health Connect
+shot 03-after-grant
 # Scroll each long screen to the bottom: the last card and its footnote must clear the floating
 # bar, on any navigation-bar height. This is the check that a mid-scroll screenshot cannot make.
 for s in Today Health Sleep Age; do
@@ -76,19 +78,24 @@ true
 
 # ---- Density pass. The card-corner artifact this run fixes never appeared on the 1x CI AVD; it
 # showed on a real phone at ~2.75x. Same screens at 2x and 3x, so a corner layer that escapes its
-# card has somewhere to show up. Screens are captured at the top, mid-scroll and at the bottom.
+# card has somewhere to show up. Every frame is checked for the app's own text, because a frame
+# of the wrong screen proves nothing about a corner.
+on_app() {
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
+  if grep -qiE 'STEPS|SLEEP|TODAY|HEALTH' /tmp/u.xml; then echo "on-app: $1"; else echo "WARN not on Aeon: $1"; fi
+}
 for spec in "960x1920:480:2x" "1440x2880:720:3x"; do
   SZ=${spec%%:*}; REST=${spec#*:}; DN=${REST%%:*}; TAG=${REST#*:}
   adb shell wm size "$SZ"; adb shell wm density "$DN"; sleep 3
   W=${SZ%x*}; H=${SZ#*x}
-  adb shell am force-stop app.helio.aeon
-  adb shell am start -n app.helio.aeon/.MainActivity >/dev/null; sleep 6
+  launch 10
+  on_app "$TAG-top"
   shot "06-${TAG}-Today-top"
   adb shell input swipe $((W/2)) $((H*3/4)) $((W/2)) $((H/3)) 200; sleep 1
   adb shell input swipe $((W/2)) $((H*3/4)) $((W/2)) $((H/3)) 200; sleep 2
   shot "06-${TAG}-Today-mid"
   for i in 1 2 3 4; do adb shell input swipe $((W/2)) $((H*3/4)) $((W/2)) $((H/4)) 150; sleep 1; done
   shot "06-${TAG}-Today-bottom"
-  tap_text "Health"; sleep 2; shot "06-${TAG}-Health"
+  tap_text "Health"; sleep 2; on_app "$TAG-health"; shot "06-${TAG}-Health"
 done
 adb shell wm size reset; adb shell wm density reset; sleep 2
