@@ -89,8 +89,7 @@ private fun Page(
 private fun fmtSleep(m: Int?) = if (m == null) "—" else "${m / 60}h ${m % 60}"
 
 private fun fmtDay(iso: String): String = runCatching {
-    val d = java.time.LocalDate.parse(iso)
-    SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(java.sql.Date.valueOf(d))
+    java.time.LocalDate.parse(iso).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()))
 }.getOrDefault(iso)
 
 private fun fmtSteps(n: Int): String = "%,d".format(n)

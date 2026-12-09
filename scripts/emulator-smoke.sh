@@ -35,4 +35,19 @@ tap_text "Grant access"; sleep 3; shot 03-after-grant
 adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" > shots/focus-after-grant.txt
 adb logcat -d > shots/logcat.txt
 cat shots/focus-after-grant.txt
+# Motion pass: the screenshots above are taken with animations off (clean frames). Turn them
+# back on and record a short clip of tab changes, because motion cannot be judged from a still.
+adb shell settings put global window_animation_scale 1
+adb shell settings put global transition_animation_scale 1
+adb shell settings put global animator_duration_scale 1
+adb shell am force-stop app.helio.aeon
+adb shell am start -n app.helio.aeon/app.helio.ui.MainActivity
+sleep 14
+adb shell screenrecord --bit-rate 4000000 --time-limit 40 /sdcard/motion.mp4 &
+REC=$!
+sleep 2
+for t in Sleep Health Age You Today; do tap_text "$t"; sleep 2; done
+wait $REC
+adb pull /sdcard/motion.mp4 shots/motion.mp4 2>&1 | tee shots/motion-pull.txt
+ls -l shots/motion.mp4 2>&1 | tee -a shots/motion-pull.txt
 true
