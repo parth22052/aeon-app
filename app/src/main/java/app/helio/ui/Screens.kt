@@ -1,5 +1,6 @@
 package app.helio.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +28,12 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import app.helio.data.DailyMetrics
 import app.helio.data.ExerciseSession
+import app.helio.data.HrSample
 import app.helio.data.SyncStatus
 import app.helio.domain.*
 import java.text.SimpleDateFormat
@@ -43,6 +50,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.*
+import kotlin.math.roundToInt
 
 val LocalProfile = compositionLocalOf { app.helio.domain.Profile() }
 
@@ -327,7 +335,12 @@ fun AgeScreen(days: List<DailyMetrics>, sample: Boolean) {
 }
 
 @Composable
-fun HealthScreen(days: List<DailyMetrics>, sample: Boolean, sessions: List<ExerciseSession> = emptyList()) {
+fun HealthScreen(
+    days: List<DailyMetrics>,
+    sample: Boolean,
+    sessions: List<ExerciseSession> = emptyList(),
+    hr: List<HrSample> = emptyList(),
+) {
     val ns = nights(days)
     val n = ns.lastOrNull()
     val (title, color) = stateText(n)
@@ -376,6 +389,27 @@ fun HealthScreen(days: List<DailyMetrics>, sample: Boolean, sessions: List<Exerc
                         else -> "balanced"
                     },
                 )
+            }
+        }
+        AeonCard(tint = C.Teal) {
+            Label("Heart rate")
+            Spacer(Modifier.height(4.dp))
+            val todayHr = hr.filter { it.day == LocalDate.now().toString() }.sortedBy { it.minute }
+            if (todayHr.isEmpty()) {
+                Text(
+                    "No heart rate samples today. Zepp writes them to Health Connect while the strap is worn.",
+                    style = T.body, color = C.Dim,
+                )
+            } else {
+                val avg = todayHr.map { it.bpm }.average().roundToInt()
+                val lo = todayHr.minOf { it.bpm }.roundToInt()
+                val hi = todayHr.maxOf { it.bpm }.roundToInt()
+                Text("$avg bpm average", style = T.title, color = C.Text)
+                Text("$lo to $hi bpm across ${todayHr.size} minutes", style = T.caption, color = C.Dim)
+                Spacer(Modifier.height(10.dp))
+                HrChart(todayHr)
+                Spacer(Modifier.height(8.dp))
+                Text("Each point is one minute Zepp recorded.", style = T.caption, color = C.Dim)
             }
         }
         AeonCard(tint = C.Teal) {
@@ -644,4 +678,38 @@ private fun pctOf(part: Int?, vararg others: Int?): String? {
     val total = others.sumOf { (it ?: 0).toLong() }
     if (part == null || total <= 0L) return null
     return "${part * 100 / total}% of sleep"
+}
+
+/**
+ * A day of heart rate, one point per minute, drawn across the full 24 hours so a gap in the middle
+ * of the day reads as a gap and not as a missing edge.
+ */
+@Composable
+private fun HrChart(samples: List<HrSample>, modifier: Modifier = Modifier) {
+    if (samples.isEmpty()) return
+    val lo = samples.minOf { it.bpm }
+    val hi = samples.maxOf { it.bpm }
+    val span = (hi - lo).coerceAtLeast(1.0)
+    Canvas(modifier.fillMaxWidth().height(72.dp)) {
+        val stroke = 2.dp.toPx()
+        // Resting band: a faint line at the lowest reading, so the shape has a floor to sit on.
+        drawLine(
+            color = C.RimTop, start = Offset(0f, size.height - stroke), end = Offset(size.width, size.height - stroke),
+            strokeWidth = 1f,
+        )
+        val pts = samples.map { s ->
+            val x = size.width * (s.minute / 1440f)
+            val y = (size.height - stroke) * (1f - ((s.bpm - lo) / span).toFloat())
+            Offset(x, y.coerceIn(0f, size.height - stroke))
+        }
+        if (pts.size == 1) {
+            drawCircle(C.Teal, radius = stroke, center = pts.first())
+            return@Canvas
+        }
+        val path = Path().apply {
+            moveTo(pts.first().x, pts.first().y)
+            for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+        }
+        drawPath(path, C.Teal, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
 }

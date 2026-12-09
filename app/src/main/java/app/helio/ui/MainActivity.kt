@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
                     val profile by vm.profile.collectAsStateWithLifecycle()
                     val status by vm.status.collectAsStateWithLifecycle()
                     val sessions by vm.sessions.collectAsStateWithLifecycle()
+                    val hrSamples by vm.hrSamples.collectAsStateWithLifecycle()
                     val syncNow = { vm.syncNow() }
                     // Sync on app open and when returning to the app (this also catches permission revoked in settings).
                     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.syncNow() }
@@ -128,7 +129,7 @@ class MainActivity : ComponentActivity() {
                                         Tab.Today -> TodayScreen(days, false, status) { tab = it }
                                         Tab.Sleep -> SleepScreen(days, false)
                                         Tab.Age -> AgeScreen(days, false)
-                                        Tab.Health -> HealthScreen(days, false, sessions.orEmpty())
+                                        Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples)
                                         Tab.You -> YouScreen(status, granted, grant, syncNow, { settings = true }, openHc, permMsg, false)
                                     }
                                 }

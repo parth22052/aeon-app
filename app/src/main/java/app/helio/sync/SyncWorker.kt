@@ -34,6 +34,11 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                 runCatching { reader.readSessions(span) }
                     .onSuccess { if (it.isNotEmpty()) { dao.clearSessions(); dao.upsertSessions(it) } }
                     .onFailure { AppLog.e("sync", "Exercise session read failed", it) }
+                // Per-minute heart rate for the day chart. Separate from the daily rows for the same
+                // reason as sessions: a failure here must not cost the days that already landed.
+                runCatching { reader.readHrSamples(3) }
+                    .onSuccess { if (it.isNotEmpty()) { dao.clearHr(); dao.upsertHr(it) } }
+                    .onFailure { AppLog.e("sync", "Heart rate sample read failed", it) }
                 dao.setStatus(st("IDLE", null, System.currentTimeMillis()))
             }
             Fetch.Empty -> dao.setStatus(st("HC_EMPTY"))

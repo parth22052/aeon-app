@@ -22,6 +22,10 @@ class AeonViewModel(app: Application) : AndroidViewModel(app) {
         .map<List<ExerciseSession>, List<ExerciseSession>?> { it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    /** Per-minute heart rate, newest day first. Empty is a real answer: no samples were read. */
+    val hrSamples: StateFlow<List<HrSample>> = dao.recentHr()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val store = ProfileStore(app)
     val profile = MutableStateFlow(store.load())
     fun birthYear() = store.birthYear()

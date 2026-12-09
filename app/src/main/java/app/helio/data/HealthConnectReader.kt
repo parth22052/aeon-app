@@ -106,6 +106,23 @@ class HealthConnectReader(private val ctx: Context) {
     }
 
     /**
+     * Heart rate per minute for the last few days, averaged within each minute. This is what the day
+     * chart draws. A day with no samples produces no rows at all, so the chart can say it has nothing
+     * rather than draw a flat line at zero.
+     */
+    suspend fun readHrSamples(days: Int, zone: ZoneId = ZoneId.systemDefault()): List<HrSample> {
+        val hc = HealthConnectClient.getOrCreate(ctx)
+        val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
+        val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
+        val out = HashMap<Pair<String, Int>, MutableList<Long>>()
+        for (r in all(hc, HeartRateRecord::class, range)) for (smp in r.samples) {
+            val z = smp.time.atZone(zone)
+            out.getOrPut(z.toLocalDate().toString() to (z.hour * 60 + z.minute)) { mutableListOf() }.add(smp.beatsPerMinute)
+        }
+        return out.map { (k, v) -> HrSample(k.first, k.second, v.average()) }.sortedWith(compareBy({ it.day }, { it.minute }))
+    }
+
+    /**
      * Minutes in one sleep stage for a session, or null when the session carries no stages at all.
      * Null and zero mean different things here: Zepp sending no stage detail is not a night with no
      * deep sleep, and the screen must be able to say which.
