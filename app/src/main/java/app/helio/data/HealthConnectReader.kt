@@ -63,12 +63,15 @@ class HealthConnectReader(private val ctx: Context) {
         val distance = hc.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
             setOf(DistanceRecord.DISTANCE_TOTAL), range, Period.ofDays(1)))
             .associate { it.startTime.toLocalDate() to it.result[DistanceRecord.DISTANCE_TOTAL]?.inMeters }
-        val activeKcal = hc.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
-            setOf(ActiveCaloriesBurnedRecord.ENERGY_TOTAL), range, Period.ofDays(1)))
-            .associate { it.startTime.toLocalDate() to it.result[ActiveCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories }
-        val totalKcal = hc.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
-            setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL), range, Period.ofDays(1)))
-            .associate { it.startTime.toLocalDate() to it.result[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories }
+        // Calories are summed from the records rather than aggregated: the aggregate metric
+        // constants differ between Health Connect client versions, and the record's own energy
+        // field is the stable way in.
+        val activeKcal = all(hc, ActiveCaloriesBurnedRecord::class, range)
+            .groupBy { it.startTime.atZone(zone).toLocalDate() }
+            .mapValues { e -> e.value.sumOf { it.energy.inKilocalories } }
+        val totalKcal = all(hc, TotalCaloriesBurnedRecord::class, range)
+            .groupBy { it.startTime.atZone(zone).toLocalDate() }
+            .mapValues { e -> e.value.sumOf { it.energy.inKilocalories } }
 
         val hrByDay = HashMap<LocalDate, HashMap<Long, MutableList<Long>>>()
         for (r in all(hc, HeartRateRecord::class, range)) for (smp in r.samples) {

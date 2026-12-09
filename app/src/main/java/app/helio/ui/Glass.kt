@@ -27,12 +27,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -81,23 +85,30 @@ private fun DrawScope.auroraBlob(cx: Float, cy: Float, r: Float, color: Color, a
  */
 fun Modifier.glass(radius: Dp = 26.dp, tint: Color = C.Teal, sheen: Float = 0.10f, body: Float = 1f): Modifier =
     this.clip(RoundedCornerShape(radius)).drawWithCache {
+        val r = radius.toPx()
         val edge = 1.dp.toPx()
+        // Every layer below is drawn inside this outline, not merely under a modifier clip. A
+        // clip modifier alone left a lighter rounded blob escaping a card corner on a real phone
+        // at ~2.75x density: the sheen was painting outside the card's own shape. Drawing inside
+        // an explicit outline makes that impossible at any density or radius.
+        val outline = Path().apply {
+            addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(r, r)))
+        }
         val rim = Brush.verticalGradient(listOf(C.RimTop, C.RimBottom))
-        val fill = Brush.verticalGradient(listOf(C.GlassTop.copy(alpha = C.GlassTop.alpha * body), C.GlassBottom.copy(alpha = C.GlassBottom.alpha * body)))
+        val fill = Brush.verticalGradient(
+            listOf(C.GlassTop.copy(alpha = C.GlassTop.alpha * body), C.GlassBottom.copy(alpha = C.GlassBottom.alpha * body))
+        )
         val light = Brush.radialGradient(
             listOf(tint.copy(alpha = sheen), Color.Transparent),
-            center = Offset(size.width * 0.16f, 0f),
-            radius = size.width * 1.2f,
+            center = Offset(size.width * 0.12f, 0f),
+            radius = size.width * 0.9f,
         )
         onDrawBehind {
-            drawRect(fill)
-            drawRect(light)
-            drawRect(
-                brush = rim,
-                topLeft = Offset(edge / 2f, edge / 2f),
-                size = Size(size.width - edge, size.height - edge),
-                style = Stroke(edge),
-            )
+            clipPath(outline) {
+                drawRect(fill)
+                drawRect(light)
+            }
+            drawPath(outline, rim, style = Stroke(edge))
         }
     }
 

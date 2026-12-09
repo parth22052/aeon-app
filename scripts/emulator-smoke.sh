@@ -73,3 +73,22 @@ wait $REC
 adb pull /sdcard/motion.mp4 shots/motion.mp4 2>&1 | tee shots/motion-pull.txt
 ls -l shots/motion.mp4 2>&1 | tee -a shots/motion-pull.txt
 true
+
+# ---- Density pass. The card-corner artifact this run fixes never appeared on the 1x CI AVD; it
+# showed on a real phone at ~2.75x. Same screens at 2x and 3x, so a corner layer that escapes its
+# card has somewhere to show up. Screens are captured at the top, mid-scroll and at the bottom.
+for spec in "960x1920:480:2x" "1440x2880:720:3x"; do
+  SZ=${spec%%:*}; REST=${spec#*:}; DN=${REST%%:*}; TAG=${REST#*:}
+  adb shell wm size "$SZ"; adb shell wm density "$DN"; sleep 3
+  W=${SZ%x*}; H=${SZ#*x}
+  adb shell am force-stop app.helio.aeon
+  adb shell am start -n app.helio.aeon/.MainActivity >/dev/null; sleep 6
+  shot "06-${TAG}-Today-top"
+  adb shell input swipe $((W/2)) $((H*3/4)) $((W/2)) $((H/3)) 200; sleep 1
+  adb shell input swipe $((W/2)) $((H*3/4)) $((W/2)) $((H/3)) 200; sleep 2
+  shot "06-${TAG}-Today-mid"
+  for i in 1 2 3 4; do adb shell input swipe $((W/2)) $((H*3/4)) $((W/2)) $((H/4)) 150; sleep 1; done
+  shot "06-${TAG}-Today-bottom"
+  tap_text "Health"; sleep 2; shot "06-${TAG}-Health"
+done
+adb shell wm size reset; adb shell wm density reset; sleep 2
