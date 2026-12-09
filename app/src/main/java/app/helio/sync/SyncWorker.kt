@@ -39,6 +39,9 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                 runCatching { reader.readHrSamples(3) }
                     .onSuccess { if (it.isNotEmpty()) { dao.clearHr(); dao.upsertHr(it) } }
                     .onFailure { AppLog.e("sync", "Heart rate sample read failed", it) }
+                runCatching { reader.readSpo2Samples(3) }
+                    .onSuccess { if (it.isNotEmpty()) { dao.clearSpo2(); dao.upsertSpo2(it) } }
+                    .onFailure { AppLog.e("sync", "Oxygen sample read failed", it) }
                 dao.setStatus(st("IDLE", null, System.currentTimeMillis()))
             }
             Fetch.Empty -> dao.setStatus(st("HC_EMPTY"))

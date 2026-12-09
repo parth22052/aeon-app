@@ -26,6 +26,10 @@ class AeonViewModel(app: Application) : AndroidViewModel(app) {
     val hrSamples: StateFlow<List<HrSample>> = dao.recentHr()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Oxygen readings, newest day first. Empty is a real answer: Zepp sent none. */
+    val spo2Samples: StateFlow<List<Spo2Sample>> = dao.recentSpo2()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val store = ProfileStore(app)
     val profile = MutableStateFlow(store.load())
     fun birthYear() = store.birthYear()

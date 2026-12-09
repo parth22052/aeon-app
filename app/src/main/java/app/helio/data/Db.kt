@@ -40,6 +40,10 @@ data class ExerciseSession(
 @Entity(tableName = "hr_samples", primaryKeys = ["day", "minute"])
 data class HrSample(val day: String, val minute: Int, val bpm: Double)
 
+/** One oxygen saturation reading, at the minute Health Connect recorded it. */
+@Entity(tableName = "spo2_samples", primaryKeys = ["day", "minute"])
+data class Spo2Sample(val day: String, val minute: Int, val pct: Double)
+
 @Entity(tableName = "sync_status")
 data class SyncStatus(
     @PrimaryKey val id: Int = 1,
@@ -57,12 +61,15 @@ data class SyncStatus(
     @Query("SELECT * FROM hr_samples ORDER BY day DESC, minute ASC LIMIT 1200") fun recentHr(): Flow<List<HrSample>>
     @Query("DELETE FROM hr_samples") suspend fun clearHr()
     @Upsert suspend fun upsertHr(rows: List<HrSample>)
+    @Query("SELECT * FROM spo2_samples ORDER BY day DESC, minute ASC LIMIT 1200") fun recentSpo2(): Flow<List<Spo2Sample>>
+    @Query("DELETE FROM spo2_samples") suspend fun clearSpo2()
+    @Upsert suspend fun upsertSpo2(rows: List<Spo2Sample>)
     @Query("SELECT * FROM sync_status WHERE id=1") fun status(): Flow<SyncStatus?>
     @Query("SELECT * FROM sync_status WHERE id=1") suspend fun statusOnce(): SyncStatus?
     @Upsert suspend fun setStatus(s: SyncStatus)
 }
 
-@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class], version = 5, exportSchema = false)
+@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class], version = 6, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): MetricsDao
     companion object {

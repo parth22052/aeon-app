@@ -123,6 +123,21 @@ class HealthConnectReader(private val ctx: Context) {
     }
 
     /**
+     * Oxygen saturation readings over the last few days, at the minute they were recorded. A night
+     * with no readings produces no rows, so the trend can say it has nothing instead of drawing a
+     * flat line at a number nobody measured.
+     */
+    suspend fun readSpo2Samples(days: Int, zone: ZoneId = ZoneId.systemDefault()): List<Spo2Sample> {
+        val hc = HealthConnectClient.getOrCreate(ctx)
+        val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
+        val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
+        return all(hc, OxygenSaturationRecord::class, range).map { r ->
+            val z = r.time.atZone(zone)
+            Spo2Sample(z.toLocalDate().toString(), z.hour * 60 + z.minute, r.percentage.value)
+        }.sortedWith(compareBy({ it.day }, { it.minute }))
+    }
+
+    /**
      * Minutes in one sleep stage for a session, or null when the session carries no stages at all.
      * Null and zero mean different things here: Zepp sending no stage detail is not a night with no
      * deep sleep, and the screen must be able to say which.

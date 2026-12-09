@@ -42,6 +42,7 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import app.helio.data.DailyMetrics
 import app.helio.data.ExerciseSession
 import app.helio.data.HrSample
+import app.helio.data.Spo2Sample
 import app.helio.data.SyncStatus
 import app.helio.domain.*
 import java.text.SimpleDateFormat
@@ -450,7 +451,7 @@ fun HealthScreen(
 }
 
 @Composable
-fun SleepScreen(days: List<DailyMetrics>, sample: Boolean) {
+fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample> = emptyList()) {
     val week = days.take(7)
     val debt = Scores.sleepDebtMinutes(days, LocalProfile.current.sleepNeedMin)
     val consistency = Insights.sleepConsistency(days)
@@ -493,6 +494,29 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean) {
                     Hairline()
                     Row2("Awake", fmtSleep(awake))
                 }
+            }
+        }
+        AeonCard(tint = C.Teal) {
+            Label("Oxygen overnight")
+            Spacer(Modifier.height(4.dp))
+            // Overnight only: readings from the sleep window of the latest night, so a daytime spot
+            // check is not mistaken for an overnight trend.
+            val night = spo2.filter { it.day == LocalDate.now().toString() && it.minute < 12 * 60 }
+                .sortedBy { it.minute }
+            if (night.isEmpty()) {
+                Text(
+                    "No overnight oxygen readings. Zepp sends them only if the strap measured oxygen in your sleep.",
+                    style = T.body, color = C.Dim,
+                )
+            } else {
+                val lo = night.minOf { it.pct }
+                val hi = night.maxOf { it.pct }
+                Text("${"%.0f".format(lo)} to ${"%.0f".format(hi)} %", style = T.title, color = C.Text)
+                Text("${night.size} readings between midnight and noon", style = T.caption, color = C.Dim)
+                Spacer(Modifier.height(10.dp))
+                TrendLine(night.map { it.minute / 720f to it.pct }, C.Teal)
+                Spacer(Modifier.height(8.dp))
+                Text("Oxygen is shown, not scored. Not a medical device.", style = T.caption, color = C.Dim)
             }
         }
         AeonCard(tint = C.Amber) {
@@ -681,35 +705,38 @@ private fun pctOf(part: Int?, vararg others: Int?): String? {
 }
 
 /**
- * A day of heart rate, one point per minute, drawn across the full 24 hours so a gap in the middle
- * of the day reads as a gap and not as a missing edge.
+ * A trend line over a fixed horizontal span. x is a fraction of the span (a minute of the day, or of
+ * the night) so a gap in the data reads as a gap rather than being closed up. Values are scaled to
+ * their own range, which is why the card always prints the range as text beside the line.
  */
 @Composable
-private fun HrChart(samples: List<HrSample>, modifier: Modifier = Modifier) {
-    if (samples.isEmpty()) return
-    val lo = samples.minOf { it.bpm }
-    val hi = samples.maxOf { it.bpm }
+private fun TrendLine(points: List<Pair<Float, Double>>, color: Color, modifier: Modifier = Modifier) {
+    if (points.isEmpty()) return
+    val lo = points.minOf { it.second }
+    val hi = points.maxOf { it.second }
     val span = (hi - lo).coerceAtLeast(1.0)
     Canvas(modifier.fillMaxWidth().height(72.dp)) {
         val stroke = 2.dp.toPx()
-        // Resting band: a faint line at the lowest reading, so the shape has a floor to sit on.
         drawLine(
             color = C.RimTop, start = Offset(0f, size.height - stroke), end = Offset(size.width, size.height - stroke),
             strokeWidth = 1f,
         )
-        val pts = samples.map { s ->
-            val x = size.width * (s.minute / 1440f)
-            val y = (size.height - stroke) * (1f - ((s.bpm - lo) / span).toFloat())
-            Offset(x, y.coerceIn(0f, size.height - stroke))
+        val pts = points.map { (x, v) ->
+            Offset(
+                size.width * x.coerceIn(0f, 1f),
+                ((size.height - stroke) * (1f - ((v - lo) / span).toFloat())).coerceIn(0f, size.height - stroke),
+            )
         }
-        if (pts.size == 1) {
-            drawCircle(C.Teal, radius = stroke, center = pts.first())
-            return@Canvas
-        }
+        if (pts.size == 1) { drawCircle(color, radius = stroke, center = pts.first()); return@Canvas }
         val path = Path().apply {
             moveTo(pts.first().x, pts.first().y)
             for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
         }
-        drawPath(path, C.Teal, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
+
+/** A day of heart rate across the full 24 hours. */
+@Composable
+private fun HrChart(samples: List<HrSample>, modifier: Modifier = Modifier) =
+    TrendLine(samples.map { it.minute / 1440f to it.bpm }, C.Teal, modifier)
