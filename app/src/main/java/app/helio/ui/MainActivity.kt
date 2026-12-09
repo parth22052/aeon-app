@@ -31,13 +31,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.Lifecycle
@@ -111,20 +107,8 @@ class MainActivity : ComponentActivity() {
                     BackHandler(enabled = settings || tab != Tab.Today) { if (settings) settings = false else tab = Tab.Today }
 
                     CompositionLocalProvider(LocalProfile provides profile) {
-                        // The page content is captured into a layer so the floating bar can show a
-                        // genuinely blurred backdrop of what is behind it (API 31+; the bar degrades
-                        // to plain translucency below that).
-                        val pageLayer = rememberGraphicsLayer()
                         Box(Modifier.fillMaxSize().background(C.Bg)) {
                             AuroraBackdrop()
-                            Box(Modifier.fillMaxSize().drawWithContent {
-                                pageLayer.record(
-                                    density = this,
-                                    layoutDirection = layoutDirection,
-                                    size = IntSize(size.width.toInt(), size.height.toInt()),
-                                ) { this@drawWithContent.drawContent() }
-                                drawLayer(pageLayer)
-                            }) {
                             val real = realOrNull
                             if (real == null) SkeletonPage() else {
                                 val sample = real.isEmpty()
@@ -160,11 +144,10 @@ class MainActivity : ComponentActivity() {
                             )
                             AnimatedVisibility(!settings, Modifier.align(Alignment.BottomCenter),
                                 enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-                                FloatingTabBar(tab, { tab = it }, backdrop = pageLayer)
+                                FloatingTabBar(tab, { tab = it })
                             }
                             AnimatedVisibility(settings, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
                                 SettingsScreen(vm.birthYear(), profile, { b, m, h, s -> vm.saveProfile(b, m, h, s) }) { settings = false }
-                            }
                             }
                         }
                     }

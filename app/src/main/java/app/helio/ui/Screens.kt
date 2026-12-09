@@ -235,6 +235,9 @@ private fun StepsCard(days: List<DailyMetrics>) {
                 style = T.caption, color = C.Dim, modifier = Modifier.padding(bottom = 7.dp),
             )
         }
+        // No bars at all when the week has no counts: seven minimum-height stubs read as a broken
+        // chart, which is worse than saying nothing.
+        if (peak > 0) {
         Spacer(Modifier.height(16.dp))
         Row(
             Modifier.fillMaxWidth().height(54.dp),
@@ -254,6 +257,7 @@ private fun StepsCard(days: List<DailyMetrics>) {
                     )
                 }
             }
+        }
         }
         Spacer(Modifier.height(10.dp))
         Text("From your Helio, through Zepp. Days with no record stay blank.", style = T.caption, color = C.Dim)
