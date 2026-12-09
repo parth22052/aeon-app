@@ -2,7 +2,18 @@
 # Installs the debug APK, walks the app through the three data states it will actually meet
 # (no data, partial, full), then records a short motion clip. Saves screenshots to ./shots.
 mkdir -p shots
-shot() { adb exec-out screencap -p > "shots/$1.png"; }
+# Every screenshot is checked for Aeon's own text before it is taken. A negative check ("Access
+# needed" absent) passed on the phone's home screen three times; a frame only counts as evidence if
+# the app is actually on it. shot_raw exists for the frames that are meant to show another app.
+on_app_text() {
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
+  grep -qiE 'STEPS|SLEEP|TODAY|HEALTH|Readiness|Aeon|Workouts' /tmp/u.xml
+}
+shot() {
+  if on_app_text; then echo "shot $1: on Aeon"; else echo "WARN shot $1: NOT on Aeon"; fi
+  adb exec-out screencap -p > "shots/$1.png"
+}
+shot_raw() { adb exec-out screencap -p > "shots/$1.png"; }
 tap_text() { # tap the first node whose text contains $1
   adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml shots/u.xml >/dev/null 2>&1
   python3 - "$1" <<'PY' > /tmp/xy
@@ -28,6 +39,7 @@ for p in HEART_RATE HEART_RATE_VARIABILITY RESTING_HEART_RATE SLEEP STEPS OXYGEN
   adb shell pm grant app.helio.aeon android.permission.health.READ_$p
   adb shell pm grant app.helio.aeon android.permission.health.WRITE_$p
 done 2>&1 | tee shots/grant-log.txt
+adb shell pm grant app.helio.aeon.test android.permission.health.WRITE_EXERCISE 2>&1 | tee -a shots/grant-log.txt
 
 # ---- State 1: Health Connect empty. This is what he sees before the strap is paired. ----
 launch 22
@@ -49,10 +61,6 @@ launch 22
 # Health Connect permissions cannot be granted with pm grant alone: the app also needs Health
 # Connect's own approval, which only its UI gives. Without this the app reports "no access" and
 # every frame is the empty state, which is how the previous run lost the full-data frames.
-on_app_text() {  # true only when Aeon's own text is on screen
-  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
-  grep -qiE 'STEPS|SLEEP|TODAY|HEALTH|Readiness' /tmp/u.xml
-}
 grant_hc() {
   tap_text "Grant access"; sleep 4
   tap_text "Get started"; sleep 4
@@ -114,7 +122,8 @@ for spec in "960x1920:480:2x" "1440x2880:720:3x"; do
   adb shell input swipe $((W/2)) $((H*3/4)) $((W/2)) $((H/3)) 200; sleep 1
   adb shell input swipe $((W/2)) $((H*3/4)) $((W/2)) $((H/3)) 200; sleep 2
   shot "06-${TAG}-Today-mid"
-  for i in 1 2 3 4; do adb shell input swipe $((W/2)) $((H*3/4)) $((W/2)) $((H/4)) 150; sleep 1; done
+  for i in 1 2 3 4 5 6 7 8 9 10; do adb shell input swipe $((W/2)) $((H*3/4)) $((W/2)) $((H/8)) 120; sleep 1; done
+  on_app "$TAG-bottom"
   shot "06-${TAG}-Today-bottom"
   tap_text "Health"; sleep 2; on_app "$TAG-health"; shot "06-${TAG}-Health"
 done

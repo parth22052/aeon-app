@@ -32,10 +32,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import app.helio.data.DailyMetrics
+import app.helio.data.ExerciseSession
 import app.helio.data.SyncStatus
 import app.helio.domain.*
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.*
 
 val LocalProfile = compositionLocalOf { app.helio.domain.Profile() }
@@ -321,7 +327,7 @@ fun AgeScreen(days: List<DailyMetrics>, sample: Boolean) {
 }
 
 @Composable
-fun HealthScreen(days: List<DailyMetrics>, sample: Boolean) {
+fun HealthScreen(days: List<DailyMetrics>, sample: Boolean, sessions: List<ExerciseSession> = emptyList()) {
     val ns = nights(days)
     val n = ns.lastOrNull()
     val (title, color) = stateText(n)
@@ -365,6 +371,32 @@ fun HealthScreen(days: List<DailyMetrics>, sample: Boolean) {
                     },
                 )
             }
+        }
+        AeonCard(tint = C.Teal) {
+            Label("Workouts")
+            Spacer(Modifier.height(2.dp))
+            if (sessions.isEmpty()) {
+                Text("No workouts in the last 30 days.", style = T.body, color = C.Dim)
+            } else {
+                sessions.take(5).forEachIndexed { i, s ->
+                    if (i > 0) Hairline()
+                    Row2(
+                        workoutName(s.typeId),
+                        workoutDuration(s.endMs - s.startMs),
+                        sub = workoutDay(s.startMs),
+                    )
+                }
+                if (sessions.size > 5) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("Showing the last 5 of ${sessions.size}.", style = T.caption, color = C.Dim)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Workouts come from Health Connect, so only the sessions Zepp writes there appear. " +
+                    "A workout Zepp keeps to itself is not shown, and is not counted as none.",
+                style = T.caption, color = C.Dim,
+            )
         }
         Text(
             "Skin temperature and breathing reach Aeon only if Zepp writes them to Health Connect, which it usually does not. " +
@@ -483,3 +515,66 @@ private fun Footer(sample: Boolean) = Text(
     color = C.Dim,
     modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
 )
+
+/**
+ * Health Connect exercise type to a short name. The constants are used rather than their integer
+ * values so a wrong number cannot silently relabel a workout, and anything unmapped says "Workout"
+ * instead of guessing.
+ */
+private fun workoutName(typeId: Int): String = when (typeId) {
+    ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+    ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "Run"
+    ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "Walk"
+    ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "Hike"
+    ExerciseSessionRecord.EXERCISE_TYPE_BIKING,
+    ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> "Ride"
+    ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
+    ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING -> "Strength"
+    ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS -> "Calisthenics"
+    ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING -> "HIIT"
+    ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL -> "Elliptical"
+    ExerciseSessionRecord.EXERCISE_TYPE_ROWING,
+    ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE -> "Row"
+    ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING,
+    ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING_MACHINE -> "Stairs"
+    ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL,
+    ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER -> "Swim"
+    ExerciseSessionRecord.EXERCISE_TYPE_YOGA -> "Yoga"
+    ExerciseSessionRecord.EXERCISE_TYPE_PILATES -> "Pilates"
+    ExerciseSessionRecord.EXERCISE_TYPE_STRETCHING -> "Stretch"
+    ExerciseSessionRecord.EXERCISE_TYPE_EXERCISE_CLASS -> "Class"
+    ExerciseSessionRecord.EXERCISE_TYPE_BOXING -> "Boxing"
+    ExerciseSessionRecord.EXERCISE_TYPE_MARTIAL_ARTS -> "Martial arts"
+    ExerciseSessionRecord.EXERCISE_TYPE_DANCING -> "Dance"
+    ExerciseSessionRecord.EXERCISE_TYPE_ROCK_CLIMBING -> "Climb"
+    ExerciseSessionRecord.EXERCISE_TYPE_CRICKET -> "Cricket"
+    ExerciseSessionRecord.EXERCISE_TYPE_FOOTBALL_AMERICAN -> "Football"
+    ExerciseSessionRecord.EXERCISE_TYPE_SOCCER -> "Soccer"
+    ExerciseSessionRecord.EXERCISE_TYPE_BASKETBALL -> "Basketball"
+    ExerciseSessionRecord.EXERCISE_TYPE_TENNIS -> "Tennis"
+    ExerciseSessionRecord.EXERCISE_TYPE_BADMINTON -> "Badminton"
+    ExerciseSessionRecord.EXERCISE_TYPE_TABLE_TENNIS -> "Table tennis"
+    ExerciseSessionRecord.EXERCISE_TYPE_SQUASH -> "Squash"
+    ExerciseSessionRecord.EXERCISE_TYPE_GOLF -> "Golf"
+    ExerciseSessionRecord.EXERCISE_TYPE_SKIING -> "Ski"
+    ExerciseSessionRecord.EXERCISE_TYPE_SNOWBOARDING -> "Snowboard"
+    ExerciseSessionRecord.EXERCISE_TYPE_SKATING,
+    ExerciseSessionRecord.EXERCISE_TYPE_ICE_SKATING -> "Skate"
+    else -> "Workout"
+}
+
+private fun workoutDuration(ms: Long): String {
+    val min = (ms / 60_000L).coerceAtLeast(0L)
+    return if (min < 60) "$min min" else "${min / 60} h ${min % 60} min"
+}
+
+private fun workoutDay(startMs: Long): String {
+    val zone = ZoneId.systemDefault()
+    val day = Instant.ofEpochMilli(startMs).atZone(zone).toLocalDate()
+    val today = LocalDate.now(zone)
+    return when (day) {
+        today -> "Today"
+        today.minusDays(1) -> "Yesterday"
+        else -> day.format(DateTimeFormatter.ofPattern("EEE d MMM"))
+    }
+}

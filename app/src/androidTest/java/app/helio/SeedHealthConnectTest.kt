@@ -11,7 +11,7 @@ import java.time.*
 /**
  * CI only: writes 21 days of sample data into the emulator's Health Connect. Never part of the phone APK.
  *
- * -e mode full    every type the app reads (default)
+ * -e mode full    every type the app reads, including three kinds of workout (default)
  * -e mode partial sleep, resting HR and heart rate only: no HRV, SpO2, breathing rate or steps
  *
  * Partial exists because that is the shape of data if Zepp shares only some types, and the app has
@@ -53,6 +53,21 @@ class SeedHealthConnectTest {
                 if (mode != "partial") recs += StepsRecord(now.minus(Duration.ofHours(6)), off, now.minus(Duration.ofMinutes(10)), off, 4200)
             }
             if (i > 0) recs += HeartRateRecord(hr.first().time, off, hr.last().time.plusSeconds(60), off, hr)
+            if (i > 0 && mode != "partial") {
+                // Workouts on the recent days, of three kinds so the screen has more than one label
+                // to show. Partial mode leaves them out: it models Zepp sharing only some types.
+                val s0 = d.atTime(18, 30).atZone(zone).toInstant()
+                val (type, mins, title) = when (i % 3) {
+                    0 -> Triple(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, 38L + wiggle * 3, "Evening run")
+                    1 -> Triple(ExerciseSessionRecord.EXERCISE_TYPE_WALKING, 26L + wiggle * 2, "Walk")
+                    else -> Triple(ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING, 45L, "Strength")
+                }
+                recs += ExerciseSessionRecord(
+                    startTime = s0, startZoneOffset = off,
+                    endTime = s0.plus(Duration.ofMinutes(mins)), endZoneOffset = off,
+                    exerciseType = type, title = title,
+                )
+            }
         }
         hc.insertRecords(recs)
         }

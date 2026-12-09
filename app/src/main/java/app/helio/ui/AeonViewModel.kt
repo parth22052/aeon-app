@@ -17,6 +17,11 @@ class AeonViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val status: StateFlow<SyncStatus?> = dao.status().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    /** Recent workouts, newest first. Empty is a real answer: Zepp wrote no sessions to Health Connect. */
+    val sessions: StateFlow<List<ExerciseSession>?> = dao.recentSessions(20)
+        .map<List<ExerciseSession>, List<ExerciseSession>?> { it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     private val store = ProfileStore(app)
     val profile = MutableStateFlow(store.load())
     fun birthYear() = store.birthYear()
