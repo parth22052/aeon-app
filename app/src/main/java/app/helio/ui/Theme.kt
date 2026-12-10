@@ -1,6 +1,8 @@
 package app.helio.ui
 
+import android.content.Context
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.SpringSpec
@@ -91,6 +93,16 @@ object Ease {
 /** False when the user turned animations off in system settings. */
 val LocalMotion = compositionLocalOf { true }
 
+/**
+ * The accessibility signals a composable needs, in one read. `motion` is the system animation scale,
+ * `contrast` is the high-text-contrast setting, and `transparency` is false whenever contrast is on:
+ * Android has no separate reduce-transparency switch, and a see-through surface is exactly what high
+ * contrast is asking the app to stop doing.
+ */
+data class Effects(val motion: Boolean, val contrast: Boolean, val transparency: Boolean)
+
+val LocalEffects = compositionLocalOf { Effects(motion = true, contrast = false, transparency = true) }
+
 @Composable
 fun rememberMotionEnabled(): Boolean {
     val ctx = LocalContext.current
@@ -99,6 +111,19 @@ fun rememberMotionEnabled(): Boolean {
             Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
         }.getOrDefault(true)
     }
+}
+
+@Composable
+fun rememberEffects(): Effects {
+    val ctx = LocalContext.current
+    val motion = rememberMotionEnabled()
+    val contrast = remember(ctx) {
+        runCatching {
+            val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+            am.isHighTextContrastEnabled
+        }.getOrDefault(false)
+    }
+    return Effects(motion = motion, contrast = contrast, transparency = !contrast)
 }
 
 private val AeonScheme = darkColorScheme(

@@ -2,6 +2,7 @@ package app.helio.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -236,10 +237,17 @@ fun SkeletonBlock(height: Dp, modifier: Modifier = Modifier) {
         val v by t.animateFloat(-0.4f, 1.4f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "sx")
         v
     } else 0.5f
+    // With animations off the block used to sit still, which reads as a frozen app rather than as
+    // loading. Reduced motion means gentler, not absent: no travel, a slow opacity breath instead.
+    val breath = if (motion) 1f else {
+        val v by t.animateFloat(0.55f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Reverse), label = "sb")
+        v
+    }
     Box(
         modifier
             .fillMaxWidth()
             .height(height)
+            .graphicsLayer { alpha = breath }
             .clip(RoundedCornerShape(26.dp))
             .background(
                 Brush.linearGradient(
