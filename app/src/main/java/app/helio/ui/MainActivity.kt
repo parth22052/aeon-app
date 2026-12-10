@@ -74,13 +74,13 @@ class MainActivity : ComponentActivity() {
                     var permMsg by remember { mutableStateOf<String?>(null) }
                     var launchedAt by remember { mutableStateOf(0L) }
                     val launcher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { g ->
-                        granted = g.containsAll(reader.permissions)
+                        granted = g.isNotEmpty()
                         val quick = System.currentTimeMillis() - launchedAt < 800
                         AppLog.i("hc", "Permission result: granted ${g.size} of ${reader.permissions.size}, quick=$quick")
                         permMsg = when {
                             granted -> null
                             quick && g.isEmpty() -> "Android did not show the permission sheet. This happens after permissions were declined twice. Tap Open Health Connect settings, then App permissions, Aeon, and allow access."
-                            else -> "Some permissions were not allowed. Aeon needs resting heart rate, sleep and heart rate at least. Open Health Connect settings to change that."
+                            else -> "Aeon has no Health Connect access yet. Open Health Connect settings, then App permissions, Aeon, and allow access."
                         }
                         syncNow()
                     }

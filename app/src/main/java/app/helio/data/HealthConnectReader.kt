@@ -7,6 +7,7 @@ import androidx.health.connect.client.records.*
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import app.helio.AppLog
 import java.time.*
 
 /**
@@ -22,18 +23,19 @@ class HealthConnectReader(private val ctx: Context) {
         TotalCaloriesBurnedRecord::class, ActiveCaloriesBurnedRecord::class,
     ).map { HealthPermission.getReadPermission(it) }
 
-    /** What Aeon asks for at runtime: the wanted set, minus anything this device cannot define. */
+    /**
+     * What Aeon asks for at runtime. It asks for everything it wants, and then judges access by what
+     * it actually got.
+     *
+     * An earlier version tried to pre-filter the ask down to permissions the device can grant, and
+     * both filters failed: getPermissionInfo reports a permission as defined when some installed app
+     * declares it, and checkPermission answers DENIED for a defined permission that has not been
+     * granted yet, so it cannot tell "cannot be granted" from "not granted yet". The result was a
+     * device that granted nine of eleven and a hasPermissions() that stayed false forever, which read
+     * as "no access" while the data sat there. A permission the platform cannot grant simply never
+     * appears in the granted set, so it is the granted set that decides, not the ask.
+     */
     val permissions: Set<String> = wantedReadPermissions
-        // A permission the device does not know can never be granted, which would leave
-        // hasPermissions() false forever and the app stuck on "no access" while everything else works.
-        // checkPermission answers UNKNOWN for a permission this platform cannot resolve, which is the
-        // exact question. getPermissionInfo found the two calorie permissions because Health Connect's
-        // own manifest declares them, but the platform can never grant them, so asking for them left
-        // hasPermissions() false forever and the app stuck on "no access" with the data sitting there.
-        .filter { name ->
-            ctx.packageManager.checkPermission(name, ctx.packageName) != android.content.pm.PackageManager.PERMISSION_UNKNOWN
-        }
-        .toSet()
 
     /** What the manifest declares, which is not the same thing as what the app asks for. */
     private fun declared(): Set<String> = runCatching {
@@ -47,30 +49,55 @@ class HealthConnectReader(private val ctx: Context) {
      * single boolean cannot tell a manifest gap from a request gap from a check bug.
      */
     suspend fun permissionReport(): List<String> {
-        val granted = HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions()
+        val granted = granted()
         val declared = declared()
-        return wantedReadPermissions.sorted().map { p ->
-            val short = p.substringAfterLast('.')
-            "$short declared=${declared.contains(p)} requested=${permissions.contains(p)} granted=${granted.contains(p)}"
+        // Lower-case, prefix stripped: AppLog scrubs any ALL_CAPS run of 24 characters or more into
+        // "<token>", which is how the first version of this report lost the names it existed to show.
+        val label = { p: String -> p.substringAfterLast('.').removePrefix("READ_").removePrefix("WRITE_").lowercase() }
+        val rows = wantedReadPermissions.sorted().map { p ->
+            "${label(p)} declared=${declared.contains(p)} requested=${permissions.contains(p)} granted=${granted.contains(p)}"
         }
+        // A requested permission that never turns up granted is the case worth spelling out: the user
+        // refused it, or this platform cannot grant it at all. Either way its metric reads empty while
+        // the rest of the app works, and the log should say which one it is.
+        val unreachable = permissions - granted
+        return rows + ("access=${hasPermissions()}" +
+            if (unreachable.isEmpty()) "" else " unreachable=" + unreachable.map(label).sorted().joinToString(","))
     }
 
     fun available() = HealthConnectClient.getSdkStatus(ctx) == HealthConnectClient.SDK_AVAILABLE
 
-    suspend fun hasPermissions(): Boolean = missingPermissions().isEmpty()
+    /**
+     * True once Aeon holds any of the permissions it asks for. A device that can grant nine of eleven
+     * still has to read: the types it cannot reach come back empty and their cards say so, which is
+     * the honest answer, and far better than calling a phone with nine permissions "no access".
+     */
+    suspend fun hasPermissions(): Boolean = (granted() intersect permissions).isNotEmpty()
+
+    suspend fun granted(): Set<String> =
+        HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions()
 
     /**
      * The permissions Aeon asks for that this device has not granted. Naming them is the difference
      * between "no access" and knowing which one, which is the whole difficulty of a Health Connect
      * permission problem.
      */
-    suspend fun missingPermissions(): Set<String> =
-        permissions - HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions()
+    suspend fun missingPermissions(): Set<String> = permissions - granted()
 
+    /**
+     * Every read goes through here, and a read that is refused comes back empty rather than throwing.
+     * One ungranted type must cost only its own card: without this a device holding nine of eleven
+     * permissions fails the whole sync on the first type it cannot read and shows nothing at all.
+     */
     private suspend fun <T : Record> all(hc: HealthConnectClient, cls: kotlin.reflect.KClass<T>, range: TimeRangeFilter): List<T> {
         val out = mutableListOf<T>(); var tok: String? = null
         do {
-            val r = hc.readRecords(ReadRecordsRequest(recordType = cls, timeRangeFilter = range, pageToken = tok))
+            val r = runCatching {
+                hc.readRecords(ReadRecordsRequest(recordType = cls, timeRangeFilter = range, pageToken = tok))
+            }.getOrElse { e ->
+                if (out.isEmpty()) AppLog.i("hc", "Read of ${cls.java.simpleName} skipped: ${e.javaClass.simpleName}")
+                return out
+            }
             out += r.records; tok = r.pageToken
         } while (!tok.isNullOrEmpty())
         return out
@@ -96,9 +123,11 @@ class HealthConnectReader(private val ctx: Context) {
         val mainSleep = all(hc, SleepSessionRecord::class, range)
             .groupBy { it.endTime.atZone(zone).toLocalDate() }
             .mapValues { e -> e.value.maxByOrNull { Duration.between(it.startTime, it.endTime).toMinutes() }!! }
-        val steps = hc.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
-            setOf(StepsRecord.COUNT_TOTAL), range,
-            Period.ofDays(1))).associate { it.startTime.toLocalDate() to it.result[StepsRecord.COUNT_TOTAL]?.toInt() }
+        val steps = runCatching {
+            hc.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
+                setOf(StepsRecord.COUNT_TOTAL), range,
+                Period.ofDays(1))).associate { it.startTime.toLocalDate() to it.result[StepsRecord.COUNT_TOTAL]?.toInt() }
+        }.getOrElse { emptyMap() }
         // Separate requests per metric rather than one mixed request: a single unsupported metric
         // in a combined request fails the whole read, and a missing type must not cost us the rest.
         // Distance is summed from the records rather than aggregated, because each record carries the
