@@ -31,6 +31,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,10 +98,14 @@ private fun Page(
 ) {
     val scroll = rememberScrollState()
     val progress = LocalScrollFraction.current
-    // Published for the bottom scrim. snapshotFlow rather than a keyed effect, so a scroll does not
-    // restart a coroutine on every pixel.
+    // Published for the bottom scrim. The question the scrim answers is "is there content under the
+    // floating bar", not "how far has this screen scrolled": a screen at rest with more to show has
+    // content behind the bar already, and a scrolled screen always does. Only a screen whose content
+    // fits the viewport has nothing there, and only then is the scrim left unpainted.
     LaunchedEffect(scroll) {
-        snapshotFlow { scroll.value }.collect { v -> progress.value = (v / 140f).coerceIn(0f, 1f) }
+        snapshotFlow { scroll.canScrollForward || scroll.value > 0 }
+            .distinctUntilChanged()
+            .collect { under -> progress.value = if (under) 1f else 0f }
     }
     Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding()) {
         Column(Modifier.padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 16.dp)) {
@@ -677,22 +682,30 @@ fun YouScreen(
                 Text(message, style = T.caption, color = C.Amber)
             }
             Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassButton(
-                    when {
-                        !hasPermission -> "Grant access"
-                        missing.isNotEmpty() -> "Grant the rest"
-                        else -> "Sync now"
-                    },
-                    // A grant and a sync both complete something, so both answer with the confirm
-                    // pattern rather than the generic press haptic.
-                    {
-                        view.hapticConfirm()
-                        if (hasPermission && missing.isEmpty()) onSync() else onGrant()
-                    },
-                    Modifier.weight(1f),
-                )
-                GlassButton("HC settings", onOpenHc, Modifier.weight(1f), primary = false)
+            val label = when {
+                !hasPermission -> "Grant access"
+                missing.isNotEmpty() -> "Grant the rest"
+                else -> "Sync now"
+            }
+            // A grant and a sync both complete something, so both answer with the confirm pattern
+            // rather than the generic press haptic.
+            val primary: () -> Unit = {
+                view.hapticConfirm()
+                if (hasPermission && missing.isEmpty()) onSync() else onGrant()
+            }
+            if (missing.isNotEmpty()) {
+                // Two side-by-side buttons halve the width, and "Grant the rest" does not fit in
+                // half of a 360dp screen at a large font scale. When there is a remainder to grant
+                // the action gets the full width and the second button sits under it.
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GlassButton(label, primary, Modifier.fillMaxWidth())
+                    GlassButton("HC settings", onOpenHc, Modifier.fillMaxWidth(), primary = false)
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GlassButton(label, primary, Modifier.weight(1f))
+                    GlassButton("HC settings", onOpenHc, Modifier.weight(1f), primary = false)
+                }
             }
         }
         AeonCard(onClick = onSettings, tint = C.Blue) {

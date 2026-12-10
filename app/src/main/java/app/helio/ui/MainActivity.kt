@@ -176,9 +176,11 @@ class MainActivity : ComponentActivity() {
                                 }
                                 }
                             }
-                            // Scrim under the floating bar so scrolling content never collides with it.
-                            // It fades in with scroll position: at the top of a screen there is nothing
-                            // behind the bar, so a permanently painted gradient was dimming empty space.
+                            // Scrim under the floating bar so content never collides with it. It is
+                            // painted whenever the screen has content under the bar, including at rest,
+                            // and left unpainted only when the whole screen fits the viewport. Fading it
+                            // by scroll offset alone dimmed nothing at the top of a screen that was
+                            // already overflowing, which is the case on every tab at a large font scale.
                             Box(
                                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(170.dp)
                                     .graphicsLayer { alpha = scrollProgress.value }
