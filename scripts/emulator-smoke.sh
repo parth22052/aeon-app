@@ -39,6 +39,16 @@ tap_now() { # tap without the settle: for catching a transition in flight
   find_xy "$1"
   if [ -s /tmp/xy ]; then adb shell input tap $(cat /tmp/xy); echo "tapped $1 (no settle)"; else echo "NOT FOUND: $1"; fi
 }
+open_settings() { # the settings card is the last card on You, so its centre sits under the floating
+  # bar and a tap on it lands on the tab bar instead. The 07-settings-push-1/2 frames came out as two
+  # copies of You for exactly that reason: nothing was pushed. Lift the card clear first.
+  adb shell input swipe 180 480 180 300 250; sleep 1
+  tap_now "Settings and error log"
+}
+settings_on_screen() { # a push that never happened still leaves frames behind, so check the screen.
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
+  if grep -q "Sleep need" /tmp/u.xml; then echo "settings: pushed, on the Settings screen"; else echo "WARN settings: push did not land"; fi
+}
 launch() { adb shell am force-stop app.helio.aeon; adb shell am start -n app.helio.aeon/app.helio.ui.MainActivity; sleep "${1:-20}"; }
 
 adb logcat -c
@@ -133,8 +143,8 @@ tap_now "Health"; shot_raw "07-tab-transition-1"; shot_raw "07-tab-transition-2"
 sleep 5
 # Settings is a push from the right; the bar answers in place rather than sliding down.
 tap_text "You"; sleep 5
-tap_now "Settings and error log"; shot_raw "07-settings-push-1"; shot_raw "07-settings-push-2"
-sleep 4; shot_raw "07-settings-push-3"
+open_settings; shot_raw "07-settings-push-1"; shot_raw "07-settings-push-2"
+sleep 4; shot_raw "07-settings-push-3"; settings_on_screen
 adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell settings put global animator_duration_scale 1
 
@@ -158,6 +168,7 @@ for t in Sleep Health Age You Today; do tap_text "$t"; sleep 2; done
 # The settings push, recorded rather than only sampled: the bar fading in place during it is the
 # one piece of the design a still cannot judge.
 tap_text "You"; sleep 1
+adb shell input swipe 180 480 180 300 250; sleep 1
 tap_text "Settings and error log"; sleep 4
 adb shell input keyevent KEYCODE_BACK; sleep 2
 wait $REC
