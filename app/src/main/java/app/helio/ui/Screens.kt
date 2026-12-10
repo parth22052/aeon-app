@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -30,7 +31,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
@@ -43,6 +46,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -149,9 +154,11 @@ private fun Page(
     eyebrow: String? = null,
     right: String? = null,
     rightTone: Color = C.Dim,
+    // Passed in by a screen that has to land somewhere other than the top, which is how the live
+    // heart rate card on Health reaches the device section on You.
+    scroll: ScrollState = rememberScrollState(),
     body: @Composable ColumnScope.() -> Unit,
 ) {
-    val scroll = rememberScrollState()
     val progress = LocalScrollFraction.current
     // Published for the bottom scrim. The question the scrim answers is "is there content under the
     // floating bar", not "how far has this screen scrolled": a screen at rest with more to show has
@@ -821,12 +828,26 @@ fun YouScreen(
     onOpenHc: () -> Unit,
     message: String?,
     sample: Boolean,
-    /** Opens the strap's own screen. */
-    onStrap: () -> Unit = {},
+    /** Bumped by another screen that wants the device section on show. */
+    deviceFocus: Int = 0,
 ) {
     val view = LocalView.current
-    Page("You", "Connection", syncLabel(status?.state), syncTone(status?.state)) {
-        AeonCard(tint = C.Teal, hero = true) {
+    val scroll = rememberScrollState()
+    // Where the device controls sit in the scroll content. Read in window coordinates and added to
+    // the current scroll, so it stays right whether the measurement lands before or after a scroll.
+    var controlsY by remember { mutableStateOf(0f) }
+    var focusPending by remember { mutableStateOf(false) }
+    LaunchedEffect(deviceFocus) { if (deviceFocus > 0) focusPending = true }
+    LaunchedEffect(focusPending, controlsY) {
+        if (focusPending && controlsY > 0f) {
+            scroll.animateScrollTo(controlsY.toInt())
+            focusPending = false
+        }
+    }
+    Page("You", "Connection", syncLabel(status?.state), syncTone(status?.state), scroll = scroll) {
+        // The hero the reels always open with: the device itself, then its name and state.
+        DeviceHero(status)
+        AeonCard(tint = C.Teal) {
             Label("Health Connect")
             Spacer(Modifier.height(6.dp))
             Text("Aeon reads what Zepp writes to Health Connect. Nothing leaves your phone.", style = T.body, color = C.TextSoft)
@@ -863,8 +884,6 @@ fun YouScreen(
                 Hairline()
                 Row2("Last good sync", SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(it)))
             }
-            Hairline()
-            GlassButton("Strap controls", onStrap, primary = false)
             status?.lastError?.let {
                 Spacer(Modifier.height(8.dp))
                 Text(it, style = T.caption, color = C.Red)
@@ -900,6 +919,10 @@ fun YouScreen(
                 }
             }
         }
+        DeviceControls(
+            status,
+            Modifier.onGloballyPositioned { c -> controlsY = c.positionInWindow().y + scroll.value },
+        )
         AeonCard(onClick = onSettings, tint = C.Blue) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

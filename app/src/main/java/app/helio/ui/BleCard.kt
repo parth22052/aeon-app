@@ -130,7 +130,7 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
                 Spacer(Modifier.height(10.dp))
                 GlassButton("Try again", { last?.let { BleHrService.connect(ctx, it) } ?: startScan() })
                 Spacer(Modifier.height(8.dp))
-                GlassButton("Strap controls", { onOpenStrap() }, primary = false)
+                GlassButton("Device on You", { onOpenStrap() }, primary = false)
             }
             is BleHrState.Lost -> {
                 Text(s.message, style = T.body, color = C.Amber)
@@ -162,7 +162,7 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
                 if (last != null) {
                     GlassButton("Reconnect ${last.name}", { BleHrService.connect(ctx, last) })
                     Spacer(Modifier.height(8.dp))
-                    GlassButton("Strap controls", { onOpenStrap() }, primary = false)
+                    GlassButton("Device on You", { onOpenStrap() }, primary = false)
                 } else {
                     GlassButton("Find my strap", { onOpenStrap() })
                 }

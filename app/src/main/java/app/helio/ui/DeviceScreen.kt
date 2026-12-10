@@ -65,8 +65,40 @@ import java.util.UUID
  * page has eight rows; four of them are settings written over Zepp's own protocol, which Aeon does
  * not speak, so they are not drawn here at all. A control that lies is worse than a missing one.
  */
+/**
+ * The strap, on the You page rather than behind a button.
+ *
+ * Parth's call: "the strap control button, instead of that button the whole profile could be...
+ * everything that is shown can be shown in the You page only." So the device is a section of one
+ * page now: a hero that says what the device is and what it is doing, then the controls Aeon can
+ * honestly offer, then what the strap actually declared.
+ *
+ * The rule the section is built on: a control exists only when Aeon can actually carry it out, and
+ * everything else is stated in one line rather than drawn as a row that does nothing. Zepp's Device
+ * page has eight rows; four of them are settings written over Zepp's own protocol, which Aeon does
+ * not speak, so they are not drawn here at all. A control that lies is worse than a missing one.
+ */
+private class Dev(
+    val name: String?,
+    val batteryPercent: Int?,
+    val batteryAt: Long?,
+    val services: List<String>,
+    val servicesAt: Long,
+    val state: BleHrState,
+    val probe: String?,
+    val connect: () -> Unit,
+    val scan: () -> Unit,
+    val stop: () -> Unit,
+    val forget: () -> Unit,
+)
+
+/**
+ * Everything the device section reads and can do, in one place. The section is drawn as several
+ * cards on You, and each one that needs the device calls this, so the connect action and the state
+ * it acts on are never duplicated by hand.
+ */
 @Composable
-fun DeviceScreen(status: SyncStatus?, onClose: () -> Unit) {
+private fun rememberDev(): Dev {
     val ctx = LocalContext.current
     val state by BleHr.state.collectAsStateWithLifecycle()
     val probe by BleHr.probe.collectAsStateWithLifecycle()
@@ -74,15 +106,14 @@ fun DeviceScreen(status: SyncStatus?, onClose: () -> Unit) {
     var battery by remember { mutableStateOf(BleHr.cachedBattery(ctx)) }
     var services by remember { mutableStateOf(BleHr.services(ctx)) }
     var servicesAt by remember { mutableStateOf(BleHr.servicesAt(ctx)) }
-    // A connect writes battery, services and the remembered device, so the screen re-reads them when
-    // the link state changes rather than showing what was true when the screen opened.
+    // A connect writes battery, services and the remembered device, so the section re-reads them when
+    // the link state changes rather than showing what was true when the page opened.
     LaunchedEffect(state) {
         last = BleHr.lastDevice(ctx)
         battery = BleHr.cachedBattery(ctx)
         services = BleHr.services(ctx)
         servicesAt = BleHr.servicesAt(ctx)
     }
-
     val needed = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
             arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
@@ -91,195 +122,257 @@ fun DeviceScreen(status: SyncStatus?, onClose: () -> Unit) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (granted.values.all { it }) BleHrService.scan(ctx) else BleHr.set(BleHrState.NoPermission)
     }
-    val startScan = {
+    val scan = {
         val ok = needed.all { ctx.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
         if (ok) BleHrService.scan(ctx) else ask.launch(needed)
         Unit
     }
+    val connect = { last?.let { BleHrService.connect(ctx, it) } ?: scan() }
+    val forget = {
+        BleHrService.stop(ctx)
+        BleHr.forgetDevice(ctx)
+        last = null
+        services = emptyList()
+        Unit
+    }
+    return Dev(
+        name = last?.name,
+        batteryPercent = battery?.percent,
+        batteryAt = battery?.atMs,
+        services = services,
+        servicesAt = servicesAt,
+        state = state,
+        probe = probe,
+        connect = connect,
+        scan = scan,
+        stop = { BleHrService.stop(ctx) },
+        forget = forget,
+    )
+}
 
-    BackHandler { onClose() }
-    Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding()) {
-        PushedHeader("Strap", onClose)
-        Column(
-            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+/**
+ * The hero: the device itself, drawn, with its name and what it is doing. The reels always open with
+ * one, and a health app whose whole subject is a strap had none.
+ */
+@Composable
+fun DeviceHero(status: SyncStatus?, modifier: Modifier = Modifier) {
+    val d = rememberDev()
+    AeonCard(modifier, tint = C.Teal, hero = true) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            StrapHero(live = d.state is BleHrState.Live)
+            Spacer(Modifier.height(16.dp))
+            Text(
+                d.name ?: "No strap remembered yet",
+                style = T.title, color = C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
             Spacer(Modifier.height(4.dp))
-            AeonCard(tint = C.Teal, hero = true) {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    StrapDisc(live = state is BleHrState.Live)
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        last?.name ?: "No strap remembered yet",
-                        style = T.title, color = C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(battery?.let { "${it.percent}%" } ?: "battery not read", style = T.bodyStrong, color = C.Text)
-                        Text("   ", style = T.caption)
-                        Text(connectionLabel(state), style = T.body, color = connectionTone(state))
-                    }
-                    if (battery != null) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            "battery read " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(battery!!.atMs)),
-                            style = T.caption, color = C.Dim,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Hairline()
-                Row2(
-                    "Last sync",
-                    status?.lastGoodSyncMs?.let {
-                        SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(it))
-                    } ?: "not yet",
-                )
-            }
-
-            AeonCard(tint = C.Teal) {
-                Label("Controls")
-                Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(connectionLabel(d.state), style = T.body, color = connectionTone(d.state))
+                Text("  \u00b7  ", style = T.body, color = C.Dim)
                 Text(
-                    "Heart rate broadcast. The strap sending heart rate over the standard Bluetooth profile is the " +
-                        "same link Aeon reads, so this switch is Aeon's own connection to it.",
+                    d.batteryPercent?.let { "$it%" } ?: "battery not read",
                     style = T.body, color = C.TextSoft,
                 )
-                Spacer(Modifier.height(10.dp))
-                when (state) {
-                    is BleHrState.Live -> GlassButton("Stop live heart rate", { BleHrService.stop(ctx) }, primary = false)
-                    is BleHrState.Scanning -> GlassButton("Stop looking", { BleHrService.stop(ctx) }, primary = false)
-                    is BleHrState.Connecting -> GlassButton("Stop", { BleHrService.stop(ctx) }, primary = false)
-                    else -> GlassButton(
-                        last?.let { "Connect to ${it.name}" } ?: "Find my strap",
-                        { last?.let { BleHrService.connect(ctx, it) } ?: startScan() },
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-                Hairline()
-                Spacer(Modifier.height(12.dp))
-                Text("Find my strap", style = T.bodyStrong, color = C.Text)
-                Spacer(Modifier.height(4.dp))
-                // The one thing this cannot do is buzz, and saying so is the whole point of the row.
-                Text(
-                    "Finds the strap by scanning for it and connecting, so you can tell whether it is in range and awake. " +
-                        "It cannot make the strap buzz: the strap does not declare the standard alert service, and the " +
-                        "buzz it does have is on Zepp's own protocol, which Aeon does not use.",
-                    style = T.caption, color = C.Dim,
-                )
-                Spacer(Modifier.height(8.dp))
-                GlassButton("Look for the strap", { startScan() }, primary = false)
-                if (probe != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(probe!!, style = T.caption, color = C.Dim)
-                }
-                Spacer(Modifier.height(14.dp))
-                Hairline()
-                Spacer(Modifier.height(12.dp))
-                Text("Forget this strap", style = T.bodyStrong, color = C.Text)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Aeon forgets the strap on this phone only. Nothing changes on the strap and nothing changes in Zepp.",
-                    style = T.caption, color = C.Dim,
-                )
-                Spacer(Modifier.height(8.dp))
-                GlassButton(
-                    "Forget on this phone",
-                    {
-                        BleHrService.stop(ctx)
-                        BleHr.forgetDevice(ctx)
-                        last = null
-                        services = emptyList()
-                    },
-                    primary = false,
-                    enabled = last != null,
-                )
             }
-
-            AeonCard(tint = C.Teal) {
-                Label("What the strap reports")
-                Spacer(Modifier.height(6.dp))
-                if (services.isEmpty()) {
-                    Text(
-                        "Not read yet. Connect once and Aeon lists the services the strap declared, as the device reported them.",
-                        style = T.body, color = C.TextSoft,
-                    )
-                } else {
-                    Text(
-                        "Services this strap declared when Aeon last connected" +
-                            (if (servicesAt > 0) ", " + SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(servicesAt)) else "") + ".",
-                        style = T.caption, color = C.Dim,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    services.forEachIndexed { i, u ->
-                        if (i > 0) Hairline()
-                        val name = serviceName(u)
-                        // Known standard services carry their short number, which is meaningful. A
-                        // vendor service Aeon has not identified is described, never printed as a
-                        // raw 128-bit identifier on a screen a stranger is meant to read.
-                        Row2(name, if (name == VENDOR) "not identified" else shortUuid(u))
-                    }
-                }
-            }
-
-            AeonCard(tint = C.Amber) {
-                Label("Settings that stay in Zepp")
-                Spacer(Modifier.height(6.dp))
+            if (d.batteryAt != null) {
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    "Health monitor, workout detection and alarm are settings Zepp writes to the strap over its own " +
-                        "protocol. Aeon speaks only the standard Bluetooth profiles, so it cannot reach them, and they " +
-                        "are not shown here rather than shown as controls that do nothing.",
-                    style = T.body, color = C.TextSoft,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Heart rate zones are not in that list: the strap has no zone setting at all, so Aeon computes the " +
-                        "zones itself from your heart rate. They are on the Health screen, labelled as Aeon's calculation.",
+                    "battery read " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(d.batteryAt)),
                     style = T.caption, color = C.Dim,
                 )
             }
-            // Clear the floating bar and the system navigation inset, the same clearance every
-            // scrolling page uses: without it the last card's rows run under the bar.
-            Spacer(Modifier.height(96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
+        }
+        Spacer(Modifier.height(14.dp))
+        Hairline()
+        Row2(
+            "Last sync",
+            status?.lastGoodSyncMs?.let {
+                SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(it))
+            } ?: "not yet",
+        )
+        Spacer(Modifier.height(10.dp))
+        when (d.state) {
+            is BleHrState.Live -> GlassButton("Stop live heart rate", d.stop, Modifier.fillMaxWidth(), primary = false)
+            is BleHrState.Scanning -> GlassButton("Stop looking", d.stop, Modifier.fillMaxWidth(), primary = false)
+            is BleHrState.Connecting -> GlassButton("Stop", d.stop, Modifier.fillMaxWidth(), primary = false)
+            else -> GlassButton(
+                d.name?.let { "Connect to $it" } ?: "Find my strap",
+                d.connect,
+                Modifier.fillMaxWidth(),
+            )
         }
     }
 }
 
 /**
- * A neutral strap, drawn rather than photographed: a band across a disc with a clasp in the middle.
- * There is no licensed product image to use, and borrowing one from Zepp's app is not an option, so
- * this is Aeon's own mark for the device. The clasp takes the live colour when the link is up.
+ * The controls, what the strap reported, and the settings that stay in Zepp. One column, so You can
+ * place the Health Connect card above it and still keep one rhythm between cards.
  */
 @Composable
-private fun StrapDisc(live: Boolean) {
+fun DeviceControls(status: SyncStatus?, modifier: Modifier = Modifier) {
+    val d = rememberDev()
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        AeonCard(tint = C.Teal) {
+            Label("Heart rate broadcast")
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "The strap sending heart rate over the standard Bluetooth profile is the same link Aeon " +
+                    "reads, so this switch is Aeon's own connection to it.",
+                style = T.body, color = C.TextSoft,
+            )
+            Spacer(Modifier.height(14.dp))
+            Hairline()
+            Spacer(Modifier.height(12.dp))
+            Text("Find my strap", style = T.bodyStrong, color = C.Text)
+            Spacer(Modifier.height(4.dp))
+            // The one thing this cannot do is buzz, and saying so is the whole point of the row.
+            Text(
+                "Scans for the strap and connects, so you can tell whether it is in range and awake. It " +
+                    "cannot make the strap buzz: the strap does not declare the standard alert service, and " +
+                    "the buzz it does have is on Zepp's own protocol.",
+                style = T.caption, color = C.Dim,
+            )
+            Spacer(Modifier.height(8.dp))
+            GlassButton("Look for the strap", d.scan, Modifier.fillMaxWidth(), primary = false)
+            if (d.probe != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(d.probe!!, style = T.caption, color = C.Dim)
+            }
+            Spacer(Modifier.height(14.dp))
+            Hairline()
+            Spacer(Modifier.height(12.dp))
+            Text("Forget this strap", style = T.bodyStrong, color = C.Text)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Aeon forgets the strap on this phone only. Nothing changes on the strap and nothing changes in Zepp.",
+                style = T.caption, color = C.Dim,
+            )
+            Spacer(Modifier.height(8.dp))
+            GlassButton(
+                "Forget on this phone",
+                d.forget,
+                Modifier.fillMaxWidth(),
+                primary = false,
+                enabled = d.name != null,
+            )
+        }
+
+        AeonCard(tint = C.Teal) {
+            Label("What the strap reports")
+            Spacer(Modifier.height(6.dp))
+            if (d.services.isEmpty()) {
+                Text(
+                    "Not read yet. Connect once and Aeon lists the services the strap declared, as the device reported them.",
+                    style = T.body, color = C.TextSoft,
+                )
+            } else {
+                Text(
+                    "Services this strap declared when Aeon last connected" +
+                        (if (d.servicesAt > 0) ", " + SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(d.servicesAt)) else "") + ".",
+                    style = T.caption, color = C.Dim,
+                )
+                Spacer(Modifier.height(6.dp))
+                d.services.forEachIndexed { i, u ->
+                    if (i > 0) Hairline()
+                    val name = serviceName(u)
+                    // Known standard services carry their short number, which is meaningful. A
+                    // vendor service Aeon has not identified is described, never printed as a raw
+                    // 128-bit identifier on a screen a stranger is meant to read.
+                    Row2(name, if (name == VENDOR) "not identified" else shortUuid(u))
+                }
+            }
+        }
+
+        AeonCard(tint = C.Teal) {
+            Label("Settings that stay in Zepp")
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Health monitor, workout detection and alarm are settings Zepp writes to the strap over its own " +
+                    "protocol. Aeon speaks only the standard Bluetooth profiles, so it cannot reach them, and they " +
+                    "are not shown here rather than shown as controls that do nothing.",
+                style = T.body, color = C.TextSoft,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Heart rate zones are not in that list: the strap has no zone setting at all, so Aeon computes the " +
+                    "zones itself from your heart rate. They are on the Health screen, labelled as Aeon's calculation.",
+                style = T.caption, color = C.Dim,
+            )
+        }
+    }
+}
+
+/**
+ * The strap, drawn rather than photographed.
+ *
+ * There is no licensed product image to use, and borrowing Zepp's or Amazfit's photography is not an
+ * option, so this is Aeon's own representation of the device: a band across the frame with the module
+ * sitting on it, a soft light behind it, and the sensor mark taking the live colour when the link is
+ * up. It is a drawing of the geometry the app already knows about, not a photograph of anyone's
+ * product.
+ */
+@Composable
+private fun StrapHero(live: Boolean) {
     Box(
         Modifier
-            .size(104.dp)
-            .clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(C.Card, C.Bg))),
+            .fillMaxWidth()
+            .height(150.dp)
+            .clip(SmoothCornerShape(22.dp))
+            .background(
+                Brush.radialGradient(
+                    listOf(C.Teal.copy(alpha = if (live) 0.16f else 0.07f), Color.Transparent),
+                )
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(76.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 8.dp)) {
             val w = size.width
             val h = size.height
-            val bandH = h * 0.34f
+            val bandH = h * 0.30f
+            val bandTop = (h - bandH) / 2f
+            // The band: a long rounded strip with a highlight along its top edge.
             drawRoundRect(
-                color = C.Text.copy(alpha = 0.20f),
-                topLeft = Offset(w * 0.04f, (h - bandH) / 2f),
-                size = Size(w * 0.92f, bandH),
+                brush = Brush.verticalGradient(
+                    listOf(Color(0xFF3A4454), Color(0xFF1B2230), Color(0xFF11161F)),
+                    startY = bandTop,
+                    endY = bandTop + bandH,
+                ),
+                topLeft = Offset(w * 0.02f, bandTop),
+                size = Size(w * 0.96f, bandH),
                 cornerRadius = CornerRadius(bandH / 2f),
             )
             drawRoundRect(
-                color = C.Text.copy(alpha = 0.10f),
-                topLeft = Offset(w * 0.04f, (h - bandH) / 2f + bandH * 0.62f),
-                size = Size(w * 0.92f, bandH * 0.38f),
-                cornerRadius = CornerRadius(bandH * 0.19f),
+                color = Color.White.copy(alpha = 0.10f),
+                topLeft = Offset(w * 0.06f, bandTop + bandH * 0.12f),
+                size = Size(w * 0.88f, bandH * 0.16f),
+                cornerRadius = CornerRadius(bandH * 0.08f),
             )
+            // The module: taller than the band, so it reads as a body with a strap through it.
+            val modW = w * 0.26f
+            val modH = bandH * 1.85f
+            val modLeft = (w - modW) / 2f
+            val modTop = (h - modH) / 2f
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    listOf(Color(0xFF4A5567), Color(0xFF232B39)),
+                    startY = modTop,
+                    endY = modTop + modH,
+                ),
+                topLeft = Offset(modLeft, modTop),
+                size = Size(modW, modH),
+                cornerRadius = CornerRadius(modH * 0.32f),
+            )
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.12f),
+                topLeft = Offset(modLeft + modW * 0.10f, modTop + modH * 0.10f),
+                size = Size(modW * 0.80f, modH * 0.10f),
+                cornerRadius = CornerRadius(modH * 0.05f),
+            )
+            // The sensor mark, the one thing on this drawing that moves.
             drawCircle(
-                color = if (live) C.Teal else C.Dim,
-                radius = w * 0.11f,
-                center = Offset(w * 0.5f, h * 0.5f),
+                color = if (live) C.Teal else C.Dim.copy(alpha = 0.7f),
+                radius = modH * 0.13f,
+                center = Offset(w * 0.5f, modTop + modH * 0.66f),
             )
         }
     }
