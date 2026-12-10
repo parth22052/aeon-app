@@ -608,6 +608,8 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
 fun YouScreen(
     status: SyncStatus?,
     hasPermission: Boolean,
+    /** Permissions Aeon asked for that this phone has not granted, as short names. */
+    missing: Set<String>,
     onGrant: () -> Unit,
     onSync: () -> Unit,
     onSettings: () -> Unit,
@@ -624,7 +626,28 @@ fun YouScreen(
             Spacer(Modifier.height(10.dp))
             Row2("Build", "#${app.helio.BuildConfig.VERSION_CODE} ${app.helio.BuildConfig.COMMIT}")
             Hairline()
-            Row2("Permissions", if (hasPermission) "Granted" else "Needed", if (hasPermission) C.Teal else C.Amber)
+            // Three states, not two: everything, some, none. A phone holding some of the permissions
+            // reads the parts it holds, so the screen says "Partial" and names the rest instead of
+            // claiming "Granted" while cards sit empty for a reason the user cannot see.
+            val full = hasPermission && missing.isEmpty()
+            val partial = hasPermission && missing.isNotEmpty()
+            Row2(
+                "Permissions",
+                when {
+                    full -> "Granted"
+                    partial -> "Partial"
+                    else -> "Needed"
+                },
+                if (full) C.Teal else C.Amber,
+            )
+            if (partial) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Not allowed on this phone: ${missing.sorted().joinToString(", ")}. " +
+                        "The cards that need them say they have nothing, rather than showing a zero.",
+                    style = T.caption, color = C.Amber,
+                )
+            }
             Hairline()
             Row2("Sync", syncLabel(status?.state), syncTone(status?.state))
             status?.lastGoodSyncMs?.let {
@@ -642,10 +665,17 @@ fun YouScreen(
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 GlassButton(
-                    if (!hasPermission) "Grant access" else "Sync now",
+                    when {
+                        !hasPermission -> "Grant access"
+                        missing.isNotEmpty() -> "Grant the rest"
+                        else -> "Sync now"
+                    },
                     // A grant and a sync both complete something, so both answer with the confirm
                     // pattern rather than the generic press haptic.
-                    { view.hapticConfirm(); if (!hasPermission) onGrant() else onSync() },
+                    {
+                        view.hapticConfirm()
+                        if (hasPermission && missing.isEmpty()) onSync() else onGrant()
+                    },
                     Modifier.weight(1f),
                 )
                 GlassButton("HC settings", onOpenHc, Modifier.weight(1f), primary = false)
