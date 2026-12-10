@@ -68,6 +68,13 @@ val LocalProfile = compositionLocalOf { app.helio.domain.Profile() }
 private const val NP = "not provided"
 
 /**
+ * What a row says when it has no value. "not allowed" and "not provided" are different problems:
+ * one is a permission this phone never gave, the other is an empty dataset, and a screen that prints
+ * the same words for both leaves the user to guess which. The key is the permission's short name.
+ */
+private fun absent(missing: Set<String>, key: String) = if (missing.contains(key)) "not allowed" else NP
+
+/**
  * The one line that names any value on a card that did not come from the strap, and says nothing
  * when every value on it did. Values from the same app share one line, so a card whose numbers all
  * come from one place reads as one sentence rather than a repeated package name.
@@ -169,7 +176,7 @@ private fun stateText(n: Night?): Pair<String, Color> = when {
 private fun nights(days: List<DailyMetrics>) = Illness.evaluate(days.reversed())
 
 @Composable
-fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, go: (Tab) -> Unit) {
+fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, missing: Set<String> = emptySet(), go: (Tab) -> Unit) {
     val t = days.firstOrNull()
     val r = ReadinessModel.compute(days, LocalProfile.current)
     val age = BodyAge.estimate(days, LocalProfile.current)
@@ -275,9 +282,9 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, 
         AeonCard(tint = C.Teal) {
             Label("Vitals")
             Spacer(Modifier.height(6.dp))
-            Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: NP, sub = Origins.marker(t?.restingHrSrc))
-            Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: NP, sub = Origins.marker(t?.hrvSrc))
-            Row2("SpO₂", t?.spo2Pct?.let { "%.0f%%".format(it) } ?: NP, sub = Origins.marker(t?.spo2Src))
+            Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: absent(missing, "restingheartrate"), sub = Origins.marker(t?.restingHrSrc))
+            Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: absent(missing, "heartratevariability"), sub = Origins.marker(t?.hrvSrc))
+            Row2("SpO₂", t?.spo2Pct?.let { "%.0f%%".format(it) } ?: absent(missing, "oxygensaturation"), sub = Origins.marker(t?.spo2Src))
         }
         Footer(sample)
     }
@@ -443,6 +450,7 @@ fun HealthScreen(
     sample: Boolean,
     sessions: List<ExerciseSession> = emptyList(),
     hr: List<HrSample> = emptyList(),
+    missing: Set<String> = emptySet(),
 ) {
     val ns = nights(days)
     val n = ns.lastOrNull()
@@ -472,13 +480,13 @@ fun HealthScreen(
             Spacer(Modifier.height(10.dp))
             Hairline()
             Spacer(Modifier.height(4.dp))
-            Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: NP, sub = Origins.marker(t?.restingHrSrc))
+            Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: absent(missing, "restingheartrate"), sub = Origins.marker(t?.restingHrSrc))
             Hairline()
-            Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: NP, sub = Origins.marker(t?.hrvSrc))
+            Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: absent(missing, "heartratevariability"), sub = Origins.marker(t?.hrvSrc))
             Hairline()
-            Row2("Skin temp", t?.skinTempDeltaC?.let { "%+.1f °C".format(it) } ?: NP)
+            Row2("Skin temp", t?.skinTempDeltaC?.let { "%+.1f °C".format(it) } ?: absent(missing, "skintemperature"), sub = Origins.marker(t?.skinTempSrc))
             Hairline()
-            Row2("Breathing", t?.respRate?.let { "%.1f/min".format(it) } ?: NP, sub = Origins.marker(t?.respSrc))
+            Row2("Breathing", t?.respRate?.let { "%.1f/min".format(it) } ?: absent(missing, "respiratoryrate"), sub = Origins.marker(t?.respSrc))
             Insights.rhrTrendBpm(days)?.let {
                 Hairline()
                 Row2("RHR trend", "%+.1f bpm".format(it), sub = "7 days against the 3 weeks before")

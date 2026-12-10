@@ -38,6 +38,7 @@ data class DailyMetrics(
     val strainSrc: String? = null,
     val activeKcalSrc: String? = null,
     val totalKcalSrc: String? = null,
+    val skinTempSrc: String? = null,
 )
 
 /** One Health Connect exercise session. typeId is the Health Connect exercise type, unresolved. */
@@ -95,7 +96,7 @@ data class SyncStatus(
     @Upsert suspend fun setStatus(s: SyncStatus)
 }
 
-@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class, BleHrMinute::class], version = 9, exportSchema = false)
+@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class, BleHrMinute::class], version = 10, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): MetricsDao
     companion object {

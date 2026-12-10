@@ -40,6 +40,7 @@ class BleHrService : Service() {
         const val ACTION_SCAN = "app.helio.ble.SCAN"
         const val ACTION_CONNECT = "app.helio.ble.CONNECT"
         const val ACTION_STOP = "app.helio.ble.STOP"
+        const val ACTION_PROBE = "app.helio.ble.PROBE"
         const val EXTRA_ADDRESS = "address"
         const val EXTRA_NAME = "name"
         private const val CHANNEL = "ble-hr"
@@ -51,6 +52,8 @@ class BleHrService : Service() {
         fun connect(ctx: Context, d: BleDevice) = send(ctx, Intent(ctx, BleHrService::class.java)
             .setAction(ACTION_CONNECT).putExtra(EXTRA_ADDRESS, d.address).putExtra(EXTRA_NAME, d.name))
         fun stop(ctx: Context) = send(ctx, Intent(ctx, BleHrService::class.java).setAction(ACTION_STOP))
+        /** Diagnostic only: asks the strap whether it implements the standard find-me service. */
+        fun probe(ctx: Context) = send(ctx, Intent(ctx, BleHrService::class.java).setAction(ACTION_PROBE))
 
         private fun send(ctx: Context, i: Intent) {
             runCatching { ctx.startForegroundService(i) }
@@ -105,6 +108,7 @@ class BleHrService : Service() {
                 val name = intent.getStringExtra(EXTRA_NAME) ?: address ?: "the strap"
                 if (address == null) BleHr.set(BleHrState.Refused("No device to connect to.")) else beginConnect(address, name)
             }
+            ACTION_PROBE -> runProbe()
             ACTION_STOP -> { shutdown(); return START_NOT_STICKY }
         }
         return START_STICKY
@@ -253,7 +257,6 @@ class BleHrService : Service() {
         }
 
         @Suppress("DEPRECATION")
-        @Suppress("DEPRECATION")
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 closeGatt(); BleHr.set(BleHrState.Refused("Could not read the strap's services (GATT $status).")); return
@@ -295,6 +298,13 @@ class BleHrService : Service() {
             onBattery(characteristic.value ?: return, status)
         }
 
+        override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            if (characteristic.uuid == Hrs.ALERT_LEVEL) {
+                val prev = BleHr.probe.value.orEmpty()
+                BleHr.setProbe(prev + (if (status == BluetoothGatt.GATT_SUCCESS) " The strap accepted the write." else " The strap rejected the write (GATT $status)."))
+            }
+        }
+
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 closeGatt(); BleHr.set(BleHrState.Refused("The strap would not start sending heart rate (GATT $status)."))
@@ -311,6 +321,41 @@ class BleHrService : Service() {
             val v = characteristic.value ?: return
             onFrame(v)
         }
+    }
+
+    /**
+     * Find-my-device, asked as a question rather than offered as a feature.
+     *
+     * The standard Immediate Alert Service is optional and Amazfit's own find-device does not use it,
+     * so the likely answer is that the strap does not implement it. This reports what actually
+     * happened: no service, a refused write, or a write the strap accepted. Whether the strap then
+     * buzzes is something only the person holding it can see, so the text says to watch it.
+     */
+    private fun runProbe() {
+        val g = gatt
+        if (g == null) { BleHr.setProbe("Connect to the strap first, then run the check."); return }
+        val ch = g.getService(Hrs.IMMEDIATE_ALERT)?.getCharacteristic(Hrs.ALERT_LEVEL)
+        if (ch == null) {
+            BleHr.setProbe("No Immediate Alert service (0x1802) on this strap, so find-my-device is not available over the standard profile.")
+            return
+        }
+        val queued = runCatching {
+            @Suppress("DEPRECATION")
+            ch.value = byteArrayOf(0x02)   // Alert Level: high
+            @Suppress("DEPRECATION")
+            g.writeCharacteristic(ch)
+        }.getOrElse { BleHr.setProbe("Alert Level found, but the write failed: ${it.javaClass.simpleName}"); return }
+        BleHr.setProbe(if (queued) "Alert Level found. High alert sent: watch the strap." else "Alert Level found, but Android refused to send the write.")
+        handler.postDelayed({
+            runCatching {
+                @Suppress("DEPRECATION")
+                ch.value = byteArrayOf(0x01)   // Alert Level: mild
+                @Suppress("DEPRECATION")
+                g.writeCharacteristic(ch)
+            }
+            val prev = BleHr.probe.value.orEmpty()
+            BleHr.setProbe(prev + " Mild level also sent: say whether the strap's reaction differed.")
+        }, 4_000)
     }
 
     private fun onFrame(value: ByteArray) {

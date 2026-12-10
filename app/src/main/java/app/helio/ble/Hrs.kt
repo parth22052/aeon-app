@@ -15,6 +15,13 @@ object Hrs {
     /** The standard Battery Service. Optional on a peripheral: not every device exposes it. */
     val BATTERY_SERVICE: UUID = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
     val BATTERY_LEVEL: UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
+
+    /**
+     * The standard Immediate Alert Service. Optional, and often not implemented at all: a device that
+     * has no find-me capability simply does not declare it. Probed, never assumed.
+     */
+    val IMMEDIATE_ALERT: UUID = UUID.fromString("00001802-0000-1000-8000-00805f9b34fb")
+    val ALERT_LEVEL: UUID = UUID.fromString("00002a06-0000-1000-8000-00805f9b34fb")
 }
 
 /** Sensor-contact state, as the measurement characteristic reports it. */

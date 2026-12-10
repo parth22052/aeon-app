@@ -34,7 +34,7 @@ class HealthConnectReader(
         HeartRateRecord::class, HeartRateVariabilityRmssdRecord::class, RestingHeartRateRecord::class,
         SleepSessionRecord::class, StepsRecord::class, OxygenSaturationRecord::class,
         RespiratoryRateRecord::class, ExerciseSessionRecord::class, DistanceRecord::class,
-        TotalCaloriesBurnedRecord::class, ActiveCaloriesBurnedRecord::class,
+        TotalCaloriesBurnedRecord::class, ActiveCaloriesBurnedRecord::class, SkinTemperatureRecord::class,
     ).map { HealthPermission.getReadPermission(it) }
 
     /**
@@ -175,6 +175,10 @@ class HealthConnectReader(
             .mapValues { oneSource(it.value) }
         val totalDay = byDayThenOrigin(all(hc, TotalCaloriesBurnedRecord::class, range)) { it.startTime.atZone(zone).toLocalDate() }
             .mapValues { oneSource(it.value) }
+        // Skin temperature is a delta from the wearer's own baseline, which is what the field holds:
+        // a bare temperature would be a number without the person it belongs to.
+        val skinDay = byDayThenOrigin(all(hc, SkinTemperatureRecord::class, range)) { it.time.atZone(zone).toLocalDate() }
+            .mapValues { oneSource(it.value) }
         val hrDay = samplesByDayThenOrigin(all(hc, HeartRateRecord::class, range), zone)
             .mapValues { oneSource(it.value) }
         // The live strap's minutes, by local day, so they can be merged minute by minute below.
@@ -209,7 +213,7 @@ class HealthConnectReader(
                 sleepMinutes = sleep?.let { p -> p.second.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }.toInt() },
                 steps = stepsDay[d]?.second?.sumOf { it.count }?.toInt(),
                 spo2Pct = spo2Day[d]?.second?.map { it.percentage.value }?.average(),
-                skinTempDeltaC = null, // read later once verified on a real Helio
+                skinTempDeltaC = skinDay[d]?.second?.mapNotNull { it.delta?.inCelsius }?.takeIf { it.isNotEmpty() }?.average(),
                 respRate = respDay[d]?.second?.map { it.rate }?.average(),
                 strain = minuteHr.takeIf { it.isNotEmpty() }?.let { app.helio.domain.Load.strainForDay(it, dayResting, maxHr, profile.male, d == end) },
                 bedMinute = main?.let { s -> s.startTime.atZone(zone).let { z -> z.hour * 60 + z.minute }.let { m -> if (m < 720) m + 1440 else m } },
@@ -231,6 +235,7 @@ class HealthConnectReader(
                 strainSrc = if (bleToday.isNotEmpty()) Origins.BLE else hrDay[d]?.first,
                 activeKcalSrc = activeDay[d]?.first,
                 totalKcalSrc = totalDay[d]?.first,
+                skinTempSrc = skinDay[d]?.first,
             )
         }
     }

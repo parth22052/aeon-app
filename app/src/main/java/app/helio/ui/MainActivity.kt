@@ -89,7 +89,9 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(status) {
                         runCatching {
                             val ok = reader.available() && reader.hasPermissions()
-                            val miss = if (ok) reader.missingPermissions()
+                            // Computed whether or not anything is granted: a phone holding ten of
+                            // eleven has to be able to say which one is missing.
+                            val miss = if (reader.available()) reader.missingPermissions()
                                 .map { it.substringAfterLast('.').removePrefix("READ_").removePrefix("WRITE_").lowercase() }
                                 .toSet() else emptySet()
                             ok to miss
@@ -167,10 +169,10 @@ class MainActivity : ComponentActivity() {
                                             fadeOut(tween(Motion.exitMs, easing = Ease.out)))
                                 }, label = "tab") { t ->
                                     when (t) {
-                                        Tab.Today -> TodayScreen(days, false, status) { tab = it }
+                                        Tab.Today -> TodayScreen(days, false, status, missing) { tab = it }
                                         Tab.Sleep -> SleepScreen(days, false, spo2Samples)
                                         Tab.Age -> AgeScreen(days, false)
-                                        Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples)
+                                        Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing)
                                         Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false)
                                     }
                                 }

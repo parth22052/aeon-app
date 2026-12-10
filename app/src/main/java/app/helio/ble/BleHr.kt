@@ -19,6 +19,11 @@ object BleHr {
 
     fun set(s: BleHrState) { _state.value = s }
 
+    /** Result of the one-tap find-my-device probe. Diagnostic text, never a feature. */
+    private val _probe = MutableStateFlow<String?>(null)
+    val probe: StateFlow<String?> = _probe.asStateFlow()
+    fun setProbe(s: String?) { _probe.value = s }
+
     /** True when the last sample is recent enough to be shown as the current heart rate. */
     fun fresh(s: BleHrState, nowMs: Long = System.currentTimeMillis()): Boolean =
         s is BleHrState.Live && nowMs - s.atMs <= STALE_MS
