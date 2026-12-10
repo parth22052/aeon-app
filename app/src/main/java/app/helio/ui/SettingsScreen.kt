@@ -65,11 +65,13 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Same header order as a tab: the title owns its line, the context sits under it. Settings had
+        // a tracked uppercase eyebrow above the title, which no other screen does now.
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("PROFILE", style = T.label, color = C.Dim)
-                Spacer(Modifier.height(6.dp))
                 Text("Settings", style = T.display, color = C.Text, maxLines = 1)
+                Spacer(Modifier.height(4.dp))
+                Text("Profile and app", style = T.caption, color = C.Dim)
             }
             GlassButton("Back", onBack, primary = false)
         }

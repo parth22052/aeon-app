@@ -139,20 +139,28 @@ private fun Page(
             .collect { under -> progress.value = if (under) 1f else 0f }
     }
     Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding()) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 16.dp)) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(top = 14.dp, bottom = 18.dp)) {
+            // The title owns its line, and the context sits under it as one quiet line. The earlier
+            // header stacked a tracked uppercase eyebrow above the title, so two things competed for
+            // the first place the eye lands and neither won.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (eyebrow != null) Text(eyebrow.uppercase(), style = T.label, color = C.Dim, maxLines = 1)
+                Text(
+                    title, style = T.display, color = C.Text, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                )
                 Spacer(Modifier.weight(1f))
                 if (right != null) StatusPill(right, rightTone)
             }
-            Spacer(Modifier.height(8.dp))
-            Text(title, style = T.display, color = C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (eyebrow != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(eyebrow, style = T.caption, color = C.Dim, maxLines = 1)
+            }
         }
         // A fresh counter per screen, so cards on this page number from zero, while the decision to
         // animate at all comes from whoever put the screen on display: a tab seen before is complete
         // on arrival.
         CompositionLocalProvider(LocalReveal provides RevealState(LocalReveal.current.animate)) {
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = body)
         }
         // Clear the floating bar at the bottom of the scroll, whatever the system navigation
         // insets are: 96dp covers the bar (66) plus its padding (2 x 10) plus a gap, and the nav

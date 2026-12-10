@@ -153,8 +153,13 @@ fun AeonCard(
     Column(m.padding(padding), content = content)
 }
 
+/**
+ * The quiet line that names what a card holds. Sentence case at label size: the tracked uppercase
+ * version shouted every card's name at the same volume, which is the opposite of hierarchy. The
+ * weight and the dim colour carry it now, so the size stays small and the card's content leads.
+ */
 @Composable
-fun Label(t: String) = Text(t.uppercase(), style = T.label, color = C.Dim, maxLines = 1)
+fun Label(t: String) = Text(t, style = T.label, color = C.Dim, maxLines = 1)
 
 /**
  * Ring gauge. Sizes itself to the space it is given, so three of them fit a narrow phone without
