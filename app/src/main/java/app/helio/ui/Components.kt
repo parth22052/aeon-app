@@ -168,7 +168,7 @@ fun Ring(
     val motion = LocalMotion.current
     LaunchedEffect(fraction, motion) {
         val target = (fraction ?: 0f).coerceIn(0f, 1f)
-        if (!motion) anim.snapTo(target) else anim.animateTo(target, Motion.gentle)
+        if (!motion) anim.snapTo(target) else anim.animateTo(target, Motion.sweep)
     }
     val base = if (onClick != null) modifier.pressable(onClick) else modifier
     Column(

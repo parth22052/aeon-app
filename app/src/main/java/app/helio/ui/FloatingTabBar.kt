@@ -67,7 +67,9 @@ fun FloatingTabBar(
             .padding(6.dp)
     ) {
         val itemW = maxWidth / Tab.entries.size
-        val slide: AnimationSpec<Dp> = if (motion) spring(dampingRatio = 0.82f, stiffness = 420f) else tween(0)
+        // The pill is a position change between two known points, not a throw, so it takes
+        // Motion.move's pair (damping 1.0, response 0.34) expressed for a Dp value.
+        val slide: AnimationSpec<Dp> = if (motion) spring(dampingRatio = 1.0f, stiffness = 340f) else tween(0)
         val x by animateDpAsState(itemW * selected.ordinal, slide, label = "pill")
         Box(
             Modifier
@@ -93,7 +95,7 @@ fun FloatingTabBar(
             Tab.entries.forEach { t ->
                 val on = t == selected
                 val col by animateColorAsState(if (on) C.Teal else C.Dim, tween(240), label = "c")
-                val sc by animateFloatAsState(if (on) 1.12f else 1f, if (motion) Motion.bouncy else tween(0), label = "s")
+                val sc by animateFloatAsState(if (on) 1.12f else 1f, if (motion) Motion.move else tween(0), label = "s")
                 Column(
                     Modifier
                         .width(itemW)

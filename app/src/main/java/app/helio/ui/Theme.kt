@@ -50,10 +50,6 @@ object T {
 
 /** Motion tokens. Every animation in the app picks one of these. */
 object Motion {
-    val settle: SpringSpec<Float> = spring<Float>(dampingRatio = 0.85f, stiffness = 340f)
-    val snappy: SpringSpec<Float> = spring<Float>(dampingRatio = 0.7f, stiffness = 640f)
-    val bouncy: SpringSpec<Float> = spring<Float>(dampingRatio = 0.45f, stiffness = 520f)
-    val gentle: SpringSpec<Float> = spring<Float>(dampingRatio = 0.95f, stiffness = 180f)
     const val staggerMs = 40
 
     // Apple parameterises a spring by damping ratio and response (seconds to reach the target);

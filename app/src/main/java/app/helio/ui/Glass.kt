@@ -176,7 +176,7 @@ fun AnimCount(value: Int, style: TextStyle, color: Color, suffix: String = "", m
     val motion = LocalMotion.current
     val a = remember { Animatable(0f) }
     LaunchedEffect(value) {
-        if (!motion) a.snapTo(value.toFloat()) else a.animateTo(value.toFloat(), Motion.settle)
+        if (!motion) a.snapTo(value.toFloat()) else a.animateTo(value.toFloat(), Motion.move)
     }
     Text("${a.value.toInt()}$suffix", style = style, color = color, maxLines = 1, modifier = modifier)
 }
