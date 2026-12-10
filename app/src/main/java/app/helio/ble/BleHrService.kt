@@ -188,7 +188,7 @@ class BleHrService : Service() {
         // Unnamed devices are not offered: a list of MAC addresses is not a choice anyone can make.
         if (name.isBlank()) return
         found[d.address] = BleDevice(d.address, name, hr)
-        if (scanning) BleHr.set(BleHrState.Found(found.values.sortedByDescending { it.advertisesHr }.thenBy { it.name }))
+        if (scanning) BleHr.set(BleHrState.Found(found.values.sortedWith(compareByDescending<BleDevice> { it.advertisesHr }.thenBy { it.name })))
     }
 
     // ---- connecting ----
