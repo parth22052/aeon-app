@@ -191,26 +191,7 @@ fun InfoPage(key: String, onClose: () -> Unit) {
     val uri = LocalUriHandler.current
     BackHandler { onClose() }
     Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding()) {
-        // The same 56dp header band every pushed page uses: the control is sized to the band, on the
-        // same 20dp margin as the text below it.
-        Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClose),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(32.dp).background(C.Card, CircleShape), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.size(13.dp)) {
-                        val w = 2.dp.toPx()
-                        drawLine(C.Text, Offset(0f, 0f), Offset(size.width, size.height), w, StrokeCap.Round)
-                        drawLine(C.Text, Offset(size.width, 0f), Offset(0f, size.height), w, StrokeCap.Round)
-                    }
-                }
-            }
-        }
+        PushedHeader(p?.title ?: "Info", onClose)
         Column(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp).padding(top = 4.dp),
@@ -218,10 +199,8 @@ fun InfoPage(key: String, onClose: () -> Unit) {
             if (p == null) {
                 Text("No page for this metric yet.", style = T.body, color = C.Dim)
             } else {
-                Text(p.title, style = T.title, color = C.Text)
-                Spacer(Modifier.height(4.dp))
                 Text(p.what, style = T.body, color = C.Dim)
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(20.dp))
                 // The figure is the headline. A page with no published band says so in the same place,
                 // at the same size, so the absence is as visible as a band would be.
                 Text(

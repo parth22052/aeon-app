@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -297,5 +298,43 @@ fun SkeletonPage() {
         SkeletonBlock(190.dp)
         SkeletonBlock(96.dp)
         SkeletonBlock(84.dp)
+    }
+}
+
+/**
+ * The header every pushed page uses: a 56dp band with the page's title on the left and one close
+ * control on the right, on the same 20dp margin as the cards below. Two pages with two different
+ * headers is the seam that reads as unfinished, so there is one implementation and no page owns its
+ * own copy.
+ */
+@Composable
+fun PushedHeader(title: String, onClose: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = T.title, color = C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.weight(1f))
+        CloseControl(onClose)
+    }
+}
+
+/**
+ * The close control: a 44dp touch target with a 32dp disc inside it, sized to the header band rather
+ * than to the page, named for screen readers, and drawn rather than set in a font.
+ */
+@Composable
+fun CloseControl(onClose: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).semantics { contentDescription = "Close" }.clickable(onClick = onClose),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(32.dp).background(C.Card, CircleShape), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(13.dp)) {
+                val w = 2.dp.toPx()
+                drawLine(C.Text, Offset(0f, 0f), Offset(size.width, size.height), w, StrokeCap.Round)
+                drawLine(C.Text, Offset(size.width, 0f), Offset(0f, size.height), w, StrokeCap.Round)
+            }
+        }
     }
 }

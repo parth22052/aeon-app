@@ -516,13 +516,24 @@ private fun ZonesCard(hr: List<HrSample>, onInfo: (String) -> Unit) {
         Text("Aeon's own calculation. The strap reports no zones.", style = T.caption, color = C.Dim)
         Spacer(Modifier.height(10.dp))
         Row2("Max heart rate", "%.0f bpm".format(maxHr), sub = "from " + Zones.maxHrSource(p))
-        Zones.bands.forEachIndexed { i, b ->
-            Hairline()
-            Row2(
-                "${b.first}  ${b.second} to ${b.third - 1}%",
-                if (mins[i] > 0) "${mins[i]} min" else "no minutes",
-                if (mins[i] > 0) C.Text else C.Dim,
+        if (mins.all { it == 0 }) {
+            // Five rows of "no minutes" is a wall of nothing. When there is no time in any band the
+            // card says that once, and says what would put something in it.
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "No time in a zone yet today. A band fills once your heart rate passes 50% of your maximum, " +
+                    "so a walk or a workout is what puts minutes here.",
+                style = T.caption, color = C.Dim,
             )
+        } else {
+            Zones.bands.forEachIndexed { i, b ->
+                Hairline()
+                Row2(
+                    "${b.first}  ${b.second} to ${b.third - 1}%",
+                    if (mins[i] > 0) "${mins[i]} min" else "none",
+                    if (mins[i] > 0) C.Text else C.Dim,
+                )
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(

@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -98,20 +99,11 @@ fun DeviceScreen(status: SyncStatus?, onClose: () -> Unit) {
 
     BackHandler { onClose() }
     Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding()) {
-        // One header band for the whole app's pushed pages: the title and the close control share a
-        // baseline, the control is sized to the header rather than to the page, and both sit on the
-        // same 20dp margin as the cards below, so nothing crowds the top edge.
-        Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Strap", style = T.title, color = C.Text, maxLines = 1)
-            Spacer(Modifier.weight(1f))
-            CloseControl(onClose)
-        }
+        PushedHeader("Strap", onClose)
         Column(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(Modifier.height(4.dp))
             AeonCard(tint = C.Teal, hero = true) {
@@ -250,26 +242,6 @@ fun DeviceScreen(status: SyncStatus?, onClose: () -> Unit) {
             // Clear the floating bar and the system navigation inset, the same clearance every
             // scrolling page uses: without it the last card's rows run under the bar.
             Spacer(Modifier.height(96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
-        }
-    }
-}
-
-/**
- * The close control every pushed page uses: a 44dp touch target with a 32dp disc inside it, sized to
- * the header band rather than to the page, and named for screen readers.
- */
-@Composable
-private fun CloseControl(onClose: () -> Unit) {
-    Box(
-        Modifier.size(44.dp).clip(CircleShape).semantics { contentDescription = "Close" }.clickable(onClick = onClose),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.size(32.dp).background(C.Card, CircleShape), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(13.dp)) {
-                val w = 2.dp.toPx()
-                drawLine(C.Text, Offset(0f, 0f), Offset(size.width, size.height), w, StrokeCap.Round)
-                drawLine(C.Text, Offset(size.width, 0f), Offset(0f, size.height), w, StrokeCap.Round)
-            }
         }
     }
 }
