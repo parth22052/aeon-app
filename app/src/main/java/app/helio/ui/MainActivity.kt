@@ -18,10 +18,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -127,12 +127,21 @@ class MainActivity : ComponentActivity() {
                                 val days = real
                                 val motion = LocalMotion.current
                                 CompositionLocalProvider(LocalReveal provides RevealState(animateReveal)) {
+                                // The most-seen transition in the app, so it takes the short end of the
+                                // ranges: 220ms in, 160ms out. Exit stays faster than enter because a
+                                // screen that leaves slowly reads as a hang. Entrances use Ease.out,
+                                // never an ease-in-out, which would start slowly on the frame the
+                                // user is already watching. The slide is Motion.move's pair
+                                // (damping 1.0, response 0.34) expressed as an IntOffset spring.
+                                val slide: FiniteAnimationSpec<IntOffset> =
+                                    if (motion) spring(dampingRatio = 1.0f, stiffness = 340f) else tween(0)
                                 AnimatedContent(tab, transitionSpec = {
                                     val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                                    val slide: FiniteAnimationSpec<IntOffset> =
-                                        if (motion) spring(dampingRatio = 0.92f, stiffness = 420f) else tween(0)
-                                    (slideInHorizontally(slide) { dir * it / 6 } + fadeIn(tween(if (motion) 240 else 0))) togetherWith
-                                        (slideOutHorizontally(slide) { -dir * it / 6 } + fadeOut(tween(if (motion) 160 else 0)))
+                                    if (!motion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                    else (slideInHorizontally(slide) { dir * it / 6 } +
+                                        fadeIn(tween(Motion.enterMs, easing = Ease.out))) togetherWith
+                                        (slideOutHorizontally(slide) { -dir * it / 6 } +
+                                            fadeOut(tween(Motion.exitMs, easing = Ease.out)))
                                 }, label = "tab") { t ->
                                     when (t) {
                                         Tab.Today -> TodayScreen(days, false, status) { tab = it }
@@ -156,11 +165,25 @@ class MainActivity : ComponentActivity() {
                                         )
                                     )
                             )
+                            // One direction per push. The bar used to slide down while settings slid in
+                            // from the right: one gesture with two spatial answers. Settings is a push
+                            // from the right, so the bar now answers in place, fading and easing back a
+                            // little, and the screen has a single direction.
                             AnimatedVisibility(!settings, Modifier.align(Alignment.BottomCenter),
-                                enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+                                enter = fadeIn(tween(Motion.exitMs, easing = Ease.out)) +
+                                    scaleIn(tween(Motion.exitMs, easing = Ease.out), initialScale = 0.96f),
+                                exit = fadeOut(tween(Motion.exitMs, easing = Ease.out)) +
+                                    scaleOut(tween(Motion.exitMs, easing = Ease.out), targetScale = 0.96f)) {
                                 FloatingTabBar(tab, { tab = it })
                             }
-                            AnimatedVisibility(settings, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
+                            // A pushed panel driven by a tap, so it is scripted, not thrown: the drawer
+                            // curve over 320ms, the one transition allowed past 300ms because it carries
+                            // the whole screen.
+                            AnimatedVisibility(settings,
+                                enter = slideInHorizontally(tween(320, easing = Ease.drawer)) { it } +
+                                    fadeIn(tween(Motion.enterMs, easing = Ease.out)),
+                                exit = slideOutHorizontally(tween(Motion.exitMs, easing = Ease.drawer)) { it } +
+                                    fadeOut(tween(Motion.exitMs, easing = Ease.out))) {
                                 SettingsScreen(vm.birthYear(), profile, { b, m, h, s -> vm.saveProfile(b, m, h, s) }) { settings = false }
                             }
                         }
