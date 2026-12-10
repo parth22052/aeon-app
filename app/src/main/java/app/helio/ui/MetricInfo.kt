@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.helio.data.DailyMetrics
 import app.helio.data.Origins
+import app.helio.domain.BodyAge
+import app.helio.domain.Profile
 import app.helio.domain.Zones
 
 /**
@@ -105,7 +107,8 @@ object Info {
             what = "Aeon's score from your overnight HRV, resting heart rate, breathing and sleep.",
             means = "Measured against your own last few weeks. There is no clinical scale for a score " +
                 "like this. It needs overnight HRV and a resting heart rate: without them the ring " +
-                "stays blank rather than showing a number built on a guess.",
+                "stays blank rather than showing a number built on a guess. Each bar on the card is " +
+                "that input against your own usual: 50 is normal, above it is better than usual.",
             perms = listOf("heart_rate_variability", "resting_heart_rate", "sleep"),
             whenEmpty = "It needs overnight HRV and a resting heart rate, and one of them is missing for today.",
         ),
@@ -182,6 +185,7 @@ object Info {
             means = "Not a measured age and not a clinical figure. The screen labels it an estimate. " +
                 "It needs about 30 days of resting heart rate and sleep HRV for a first number, and " +
                 "about 90 for a firm one.",
+            whenEmpty = "It needs about 30 days of resting heart rate and sleep HRV for a first number.",
         ),
         "distance" to MetricInfo(
             title = "Distance",
@@ -252,9 +256,17 @@ private val LinkBlue = Color(0xFF6FB6FF)
  * [known] is false for a page whose subject is not a single number on Today (battery, zones,
  * workouts, body age), so the page never claims a source it cannot see.
  */
-private data class TodayState(val known: Boolean, val present: Boolean, val src: String?)
+private data class TodayState(
+    val known: Boolean,
+    val present: Boolean,
+    val src: String?,
+    /** True when the value is a measurement that the strap itself can be credited with. */
+    val strap: Boolean = true,
+)
 
-private fun todayState(key: String, day: DailyMetrics?): TodayState = when (key) {
+private fun todayState(key: String, days: List<DailyMetrics>, profile: Profile): TodayState {
+    val day = days.firstOrNull()
+    return when (key) {
     "steps" -> TodayState(true, day?.steps != null, day?.stepsSrc)
     "distance" -> TodayState(true, day?.distanceM != null, day?.distanceOrigin)
     "energy" -> TodayState(true, day?.activeKcal != null, day?.activeKcalSrc)
@@ -264,16 +276,25 @@ private fun todayState(key: String, day: DailyMetrics?): TodayState = when (key)
     "breathing" -> TodayState(true, day?.respRate != null, day?.respSrc)
     "skin_temp" -> TodayState(true, day?.skinTempDeltaC != null, day?.skinTempSrc)
     "sleep" -> TodayState(true, day?.sleepMinutes != null, day?.sleepSrc)
-    "strain" -> TodayState(true, day?.strain != null, day?.strainSrc)
     "readiness" -> {
         val inputs = listOf(day?.hrvSrc, day?.restingHrSrc, day?.respSrc, day?.sleepSrc)
         TodayState(
             known = true,
             present = day?.hrvMs != null && day?.restingHr != null,
             src = inputs.firstOrNull { Origins.isMarked(it) },
+            strap = false,
         )
     }
+    // Aeon's own estimate, so the page never credits the strap with it.
+    "strain" -> TodayState(true, day?.strain != null, day?.strainSrc, strap = false)
+    "body_age" -> TodayState(
+        known = true,
+        present = BodyAge.estimate(days, profile) is BodyAge.Out.Ok,
+        src = null,
+        strap = false,
+    )
     else -> TodayState(false, false, null)
+    }
 }
 
 /**
@@ -323,7 +344,7 @@ fun InfoPage(
                 // number as loud as the number. Here it is the answer to the only question a dash or
                 // a foreign number raises, and it costs one tap.
                 val day = days.firstOrNull()
-                val state = todayState(key, day)
+                val state = todayState(key, days, LocalProfile.current)
                 val refused = p.perms.any { perm -> missing.any { it.replace("_", "") == perm.replace("_", "") } }
                 val note = when {
                     refused -> "This phone has not given Aeon access to this, so there is nothing to show. " +
@@ -331,7 +352,8 @@ fun InfoPage(
                     !state.known -> null
                     !state.present -> p.whenEmpty
                     Origins.marker(state.src) != null -> "Today's value came ${Origins.marker(state.src)}."
-                    else -> "Today's value came from the strap."
+                    state.strap -> "Today's value came from the strap."
+                    else -> null
                 }
                 if (note != null) {
                     Text(note, style = T.body, color = C.Dim)

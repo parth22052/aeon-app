@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -137,16 +138,18 @@ fun paletteFor(v: TodayVariant, readiness: Int?): VPal {
             bg = Color(0xFF070A10), card = Color(0xFF131A25), text = Color(0xFFF2F5F9),
             soft = Color(0xFFC2CBD9), dim = Color(0xFF8A93A3), accent = Color(0xFF4DF0B0),
             track = Color(0xFF262B38), rim = Color(0x1FFFFFFF),
-            heroTop = if (low) Color(0xFF3A1B22) else Color(0xFF10201C),
-            heroBottom = if (low) Color(0xFF121820) else Color(0xFF0F1A26),
+            // Not a tint. The wash is the direction, so it has to be visible crossing the card at
+            // thumbnail size: ember at the top left, mineral at the bottom right, never through grey.
+            heroTop = if (low) Color(0xFF7A2230) else Color(0xFF6E2A1C),
+            heroBottom = if (low) Color(0xFF0B2540) else Color(0xFF0E3F35),
             negative = Color(0xFFF7B63E), light = false,
         )
         TodayVariant.B_FIELD_LIGHT -> VPal(
             bg = Color(0xFFF1F3F7), card = Color(0xFFFFFFFF), text = Color(0xFF0E1420),
             soft = Color(0xFF3A4252), dim = Color(0xFF77808F), accent = Color(0xFF0E9E76),
             track = Color(0xFFE3E7EE), rim = Color(0x14000000),
-            heroTop = if (low) Color(0xFFFFD9C2) else Color(0xFFD9F0E7),
-            heroBottom = if (low) Color(0xFFFFC2D2) else Color(0xFFDCE7F8),
+            heroTop = if (low) Color(0xFFFFB48C) else Color(0xFFFFCBA8),
+            heroBottom = if (low) Color(0xFFC9D6FF) else Color(0xFFA8E7D2),
             negative = Color(0xFFC9761F), light = true,
         )
         TodayVariant.C_REFERENCE -> VPal(
@@ -161,15 +164,15 @@ fun paletteFor(v: TodayVariant, readiness: Int?): VPal {
             bg = Color(0xFF06070A), card = Color(0xFF0D0F14), text = Color(0xFFF4F6F9),
             soft = Color(0xFFB9C0CB), dim = Color(0xFF767E8B), accent = Color(0xFF4DF0B0),
             track = Color(0xFF1B1F27), rim = Color(0x16FFFFFF),
-            heroTop = Color(0xFF0D0F14), heroBottom = Color(0xFF0D0F14),
-            negative = Color(0xFFE3E7EE), light = false,
+            heroTop = Color(0xFF06070A), heroBottom = Color(0xFF06070A),
+            negative = Color(0xFFE3E7EE), light = false, hairlineRules = true,
         )
         TodayVariant.D_MONO_LIGHT -> VPal(
             bg = Color(0xFFF7F8FA), card = Color(0xFFFFFFFF), text = Color(0xFF0C1016),
             soft = Color(0xFF39404C), dim = Color(0xFF7C8493), accent = Color(0xFF0E7C5A),
             track = Color(0xFFE6E9EF), rim = Color(0x10000000),
-            heroTop = Color(0xFFFFFFFF), heroBottom = Color(0xFFFFFFFF),
-            negative = Color(0xFF2A3038), light = true,
+            heroTop = Color(0xFFF7F8FA), heroBottom = Color(0xFFF7F8FA),
+            negative = Color(0xFF2A3038), light = true, hairlineRules = true,
         )
         // Editorial: warm paper, ink, one burnt accent, and no card fills at all. The hierarchy is
         // type size and hairlines, so a section is a rule and a headline rather than a box.
@@ -192,17 +195,17 @@ fun paletteFor(v: TodayVariant, readiness: Int?): VPal {
         // Glass: the card is a pane over a coloured bloom, so the page has depth without any card
         // being opaque. The rim is what stops it reading as a flat translucent rectangle.
         TodayVariant.F_GLASS_DARK -> VPal(
-            bg = Color(0xFF05070C), card = Color(0x14FFFFFF), text = Color(0xFFF6F8FB),
+            bg = Color(0xFF05070C), card = Color(0x12FFFFFF), text = Color(0xFFF6F8FB),
             soft = Color(0xFFC7CFDB), dim = Color(0xFF8B95A4), accent = Color(0xFF6BF3C0),
-            track = Color(0x22FFFFFF), rim = Color(0x38FFFFFF),
-            heroTop = Color(0x1FFFFFFF), heroBottom = Color(0x0AFFFFFF),
+            track = Color(0x22FFFFFF), rim = Color(0x44FFFFFF),
+            heroTop = Color(0x2EFFFFFF), heroBottom = Color(0x0AFFFFFF),
             negative = Color(0xFFF7B63E), light = false, glassCards = true,
         )
         TodayVariant.F_GLASS_LIGHT -> VPal(
-            bg = Color(0xFFEDF0F6), card = Color(0xA8FFFFFF), text = Color(0xFF0B0F16),
+            bg = Color(0xFFE7ECF5), card = Color(0x5CFFFFFF), text = Color(0xFF0B0F16),
             soft = Color(0xFF333B48), dim = Color(0xFF6C7686), accent = Color(0xFF0E9E76),
             track = Color(0x1A0B0F16), rim = Color(0x99FFFFFF),
-            heroTop = Color(0xE6FFFFFF), heroBottom = Color(0xB8FFFFFF),
+            heroTop = Color(0xA6FFFFFF), heroBottom = Color(0x59FFFFFF),
             negative = Color(0xFFB4611C), light = true, glassCards = true,
         )
     }
@@ -215,16 +218,16 @@ fun paletteFor(v: TodayVariant, readiness: Int?): VPal {
 private fun Modifier.pageBg(p: VPal): Modifier = if (p.glassCards) this.background(p.bg).drawBehind {
     drawRect(
         Brush.radialGradient(
-            listOf(p.accent.copy(alpha = 0.22f), Color.Transparent),
-            center = Offset(size.width * 0.16f, size.height * 0.04f),
-            radius = size.width * 0.95f,
+            listOf(p.accent.copy(alpha = 0.55f), Color.Transparent),
+            center = Offset(size.width * 0.12f, size.height * 0.02f),
+            radius = size.width * 1.05f,
         )
     )
     drawRect(
         Brush.radialGradient(
-            listOf(Color(0xFF5A6BFF).copy(alpha = if (p.light) 0.20f else 0.30f), Color.Transparent),
-            center = Offset(size.width * 0.98f, size.height * 0.30f),
-            radius = size.width * 0.90f,
+            listOf(Color(0xFF5A6BFF).copy(alpha = if (p.light) 0.40f else 0.55f), Color.Transparent),
+            center = Offset(size.width * 1.02f, size.height * 0.26f),
+            radius = size.width * 1.00f,
         )
     )
 } else this.background(p.bg)
@@ -246,6 +249,9 @@ private fun Modifier.vSurface(p: VPal, radius: Dp): Modifier = when {
         .border(1.dp, p.rim, RoundedCornerShape(radius))
     else -> this.clip(RoundedCornerShape(radius)).background(p.card)
 }
+
+/** The editorial face, bundled: a display serif with enough contrast to carry a page at 40sp. */
+private val EditorialSerif = FontFamily(Font(app.helio.R.font.librebaskerville, weight = FontWeight.Normal))
 
 private fun fmtSteps(n: Int): String = "%,d".format(n)
 
@@ -282,7 +288,7 @@ fun VariantToday(
             Column(Modifier.weight(1f)) {
                 Text(
                     "Today",
-                    style = if (p.serifDisplay) T.display.copy(fontFamily = FontFamily.Serif) else T.display,
+                    style = if (p.serifDisplay) T.display.copy(fontFamily = EditorialSerif) else T.display,
                     color = ink, maxLines = 1,
                 )
                 Spacer(Modifier.height(2.dp))
@@ -337,7 +343,9 @@ private fun HeroCard(
             .clip(shape)
             .background(Brush.linearGradient(listOf(p.heroTop, p.heroBottom)))
             .border(1.dp, p.rim, shape)
-        else -> Modifier.clip(shape).background(Brush.verticalGradient(listOf(p.heroTop, p.heroBottom)))
+        // Diagonal, not vertical: a wash that only changes top to bottom reads as a tint, and the
+        // field direction is a gradient crossing the card.
+        else -> Modifier.clip(shape).background(Brush.linearGradient(listOf(p.heroTop, p.heroBottom)))
     }
     Box(Modifier.fillMaxWidth()) {
         Column(
@@ -351,7 +359,6 @@ private fun HeroCard(
                     Text("Today", style = T.label, color = if (p.light) p.soft else p.dim)
                 }
                 Spacer(Modifier.weight(1f))
-                Text("Tap a ring", style = T.caption, color = if (p.light) p.soft else p.dim, maxLines = 1)
             }
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -377,26 +384,28 @@ private fun HeroCard(
                 VChip(p, "Resting HR", t?.restingHr?.let { "$it" } ?: "—", Modifier.weight(1f), unit = "bpm")
                 VChip(p, "Steps", t?.steps?.let { fmtSteps(it) } ?: "—", Modifier.weight(1f))
             }
-        }
-        // The reference's floating control, and it does something: it is a scroll-to-top, which is
-        // the only honest job for a primary control on a page that has no primary action.
-        if (p.floatingControl) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 0.dp)
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF14161A))
-                    .semantics { contentDescription = "Back to top" }
-                    .clickable(onClick = onScrollTop),
-                contentAlignment = Alignment.Center,
-            ) {
-                Canvas(Modifier.size(16.dp)) {
-                    val w = 2.dp.toPx()
-                    drawLine(Color.White, Offset(size.width / 2, size.height), Offset(size.width / 2, 0f), w, StrokeCap.Round)
-                    drawLine(Color.White, Offset(0f, size.height / 2), Offset(size.width / 2, 0f), w, StrokeCap.Round)
-                    drawLine(Color.White, Offset(size.width, size.height / 2), Offset(size.width / 2, 0f), w, StrokeCap.Round)
+            // The reference's control, and it does something: it is a scroll-to-top, which is the only
+            // honest job for a primary control on a page that has no primary action. It sat at the
+            // bottom centre of the card first, over the chips, and covered the resting heart rate:
+            // a control that hides a value is worse than no control, so it moved below them.
+            if (p.floatingControl) {
+                Spacer(Modifier.height(14.dp))
+                Box(
+                    Modifier
+                        .align(Alignment.End)
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF14161A))
+                        .semantics { contentDescription = "Back to top" }
+                        .clickable(onClick = onScrollTop),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(Modifier.size(15.dp)) {
+                        val w = 2.dp.toPx()
+                        drawLine(Color.White, Offset(size.width / 2, size.height), Offset(size.width / 2, 0f), w, StrokeCap.Round)
+                        drawLine(Color.White, Offset(0f, size.height / 2), Offset(size.width / 2, 0f), w, StrokeCap.Round)
+                        drawLine(Color.White, Offset(size.width, size.height / 2), Offset(size.width / 2, 0f), w, StrokeCap.Round)
+                    }
                 }
             }
         }
@@ -415,7 +424,10 @@ private fun VRing(
     onInfo: () -> Unit,
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().aspectRatio(1f).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
             val d = maxWidth
             Canvas(Modifier.fillMaxSize()) {
                 val sw = (size.minDimension * 0.115f).coerceAtLeast(6.dp.toPx())
@@ -447,7 +459,7 @@ private fun VRing(
                 Text(
                     centerText, color = if (p.light) p.text else p.text,
                     fontSize = (d.value * 0.22f).coerceIn(14f, 26f).sp,
-                    fontFamily = if (p.serifDisplay) FontFamily.Serif else FontFamily.Default,
+                    fontFamily = if (p.serifDisplay) EditorialSerif else FontFamily.Default,
                     fontWeight = FontWeight.Light,
                     letterSpacing = (-0.8).sp, maxLines = 1, softWrap = false,
                 )
@@ -459,8 +471,6 @@ private fun VRing(
             Spacer(Modifier.width(4.dp))
             Box(Modifier.clickable(onClick = onInfo)) { InfoDotPlaceholder(p) }
         }
-        Spacer(Modifier.height(2.dp))
-        Box(Modifier.clickable(onClick = onClick)) { Text("Open", style = T.caption, color = p.accent) }
     }
 }
 
@@ -542,11 +552,6 @@ private fun BreakdownCard(p: VPal, sc: Readiness.Scored?, onInfo: (String) -> Un
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Each bar is that input against your own usual: 50 is normal, above it is better than usual.",
-                style = T.caption, color = if (p.light) p.dim else p.dim,
-            )
         }
     }
 }
@@ -575,7 +580,7 @@ private fun MovementCardVariant(p: VPal, days: List<DailyMetrics>) {
             Text(
                 t?.steps?.let { fmtSteps(it) } ?: "—",
                 fontSize = 40.sp, fontWeight = FontWeight.Light, letterSpacing = (-1.4).sp,
-                fontFamily = if (p.serifDisplay) FontFamily.Serif else FontFamily.Default,
+                fontFamily = if (p.serifDisplay) EditorialSerif else FontFamily.Default,
                 color = p.text, maxLines = 1,
             )
             Spacer(Modifier.width(8.dp))

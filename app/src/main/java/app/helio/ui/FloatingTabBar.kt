@@ -143,14 +143,20 @@ fun FloatingTabBar(
             .shadow((22f + lift.value * 3f).dp, capsule, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(capsule)
             .drawBehind {
+                // The base, and it comes first. On hardware where the render effect does not apply
+                // there is nothing behind this capsule but page text, and text reading straight
+                // through the bar is the one outcome that looks like a bug. So the capsule is a
+                // solid, dark object on its own merits, and the blurred copy is an enhancement drawn
+                // over it, never the thing holding it up. Neither state looks unfinished.
+                drawRect(C.Bg.copy(alpha = 0.90f))
                 // RenderEffect needs API 31. Checked here rather than in a remember so the branch
-                // reads as what it is: either there is a real blur or there is a denser tint.
+                // reads as what it is: either there is a real blur or there is nothing to add.
                 if (Build.VERSION.SDK_INT >= 31 && blur != null) {
                     // The blurred copy is recorded by the caller, in the pass where the content is
                     // drawn, and only drawn here: drawing it is what a layer is for. Recording one
                     // layer into another produced nothing, which is why the first build showed a
                     // tint with sharp text reading straight through it.
-                    translate(-at.x, -at.y) { drawLayer(blur) }
+                    translate(-at.x, -at.y) { drawLayer(blur, alpha = 0.55f) }
                     // Refraction at the edge. A uniformly blurred rectangle is what makes glass read
                     // as frosted plastic, so the same blurred copy is drawn again, magnified about
                     // the capsule's centre, inside two thin rings near the rim. Content there bends
@@ -163,15 +169,11 @@ fun FloatingTabBar(
                     val outerRing = Path().apply { op(capsulePath(w, h), capsulePath(w, h, ring1), PathOperation.Difference) }
                     val innerRing = Path().apply { op(capsulePath(w, h, ring1), capsulePath(w, h, ring2), PathOperation.Difference) }
                     clipPath(innerRing) {
-                        scale(1.02f, 1.02f, center) { translate(-at.x, -at.y) { drawLayer(blur) } }
+                        scale(1.02f, 1.02f, center) { translate(-at.x, -at.y) { drawLayer(blur, alpha = 0.55f) } }
                     }
                     clipPath(outerRing) {
-                        scale(1.06f, 1.06f, center) { translate(-at.x, -at.y) { drawLayer(blur) } }
+                        scale(1.06f, 1.06f, center) { translate(-at.x, -at.y) { drawLayer(blur, alpha = 0.55f) } }
                     }
-                } else {
-                    // No render effect available: a denser fill, because a light one over live content
-                    // is unreadable and pretending otherwise is worse than no glass.
-                    drawRect(C.Bg.copy(alpha = 0.95f))
                 }
                 // Specular: light falling through the top edge, brightest near the centre of that
                 // edge and falling away towards both ends, so the surface reads as lit from above

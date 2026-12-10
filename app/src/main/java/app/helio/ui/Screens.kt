@@ -304,15 +304,8 @@ fun TodayScreen(
                 Spacer(Modifier.width(Space.s))
                 // The sync pill lives on the card it describes now. It is the freshness of these
                 // three numbers, and it was sitting in the page header, a screen away from them.
-                // Both controls share the row: the pill is measured at its natural width first,
-                // being unweighted, and "Tap a ring" takes whatever is left and right-aligns in it,
-                // so neither can collide with or truncate the other.
-                Text(
-                    "Tap a ring", style = T.caption, color = C.Dim, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(Space.s))
+                // "Tap a ring" sat beside it and said what the rings already invite; it is gone.
+                Spacer(Modifier.weight(1f))
                 StatusPill(syncLabel(status?.state), syncTone(status?.state))
             }
             Spacer(Modifier.height(Space.l))
@@ -390,9 +383,13 @@ fun TodayScreen(
                 }
                 is BodyAge.Out.Withheld -> {
                     Spacer(Modifier.height(Space.s))
-                    // The full reason (how much history the estimate needs, and of what) is on the
-                    // body age info sheet. The card states the situation in four words.
-                    Text("Not enough data yet", style = T.body, color = C.TextSoft)
+                    // A dash, like every other value that is not there. How much history the estimate
+                    // needs, and of what, is one tap away on the body age page.
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("\u2014", style = T.metric, color = C.Dim)
+                        Spacer(Modifier.width(8.dp))
+                        Text("yrs", style = T.body, color = C.Dim, modifier = Modifier.padding(bottom = 6.dp))
+                    }
                 }
             }
         }
