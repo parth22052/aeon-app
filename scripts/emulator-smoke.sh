@@ -44,7 +44,11 @@ for p in HEART_RATE HEART_RATE_VARIABILITY RESTING_HEART_RATE SLEEP STEPS OXYGEN
   adb shell pm grant app.helio.aeon android.permission.health.READ_$p
   adb shell pm grant app.helio.aeon android.permission.health.WRITE_$p
 done 2>&1 | tee shots/grant-log.txt
-adb shell pm grant app.helio.aeon.test android.permission.health.WRITE_EXERCISE 2>&1 | tee -a shots/grant-log.txt
+# The seed runs in the test package, so it needs the write permissions too, including delete.
+for p in HEART_RATE HEART_RATE_VARIABILITY RESTING_HEART_RATE SLEEP STEPS OXYGEN_SATURATION RESPIRATORY_RATE \
+         EXERCISE DISTANCE TOTAL_CALORIES ACTIVE_CALORIES; do
+  adb shell pm grant app.helio.aeon.test android.permission.health.WRITE_$p
+done 2>&1 | tee -a shots/grant-log.txt
 
 # ---- State 1: Health Connect empty. This is what he sees before the strap is paired. ----
 launch 22
