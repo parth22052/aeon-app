@@ -1,0 +1,42 @@
+name: Install check
+# Installs the exact bytes published on a release, on a fresh emulator, and prints verbatim what
+# adb says. This exists because a download on a phone failed with "package appears to be invalid"
+# while the uploaded file verified clean, so the question is whether the published asset installs
+# from a clean machine or not.
+on:
+  push:
+    paths: ['.github/workflows/install-check.yml']
+  workflow_dispatch:
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Download the published asset
+        run: |
+          set -x
+          curl -sSL -o aeon.apk "https://github.com/parth22052/aeon-app/releases/download/build-84a82ac-b/aeon-rings-84a82ac.apk"
+          ls -l aeon.apk
+          sha256sum aeon.apk
+          unzip -l aeon.apk | tail -3
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            set +e
+            echo "=== adb install"
+            adb install -r aeon.apk 2>&1 | tee install.log
+            echo "=== adb exit ${PIPESTATUS[0]}"
+            echo "=== packages"
+            adb shell pm list packages | grep -i helio
+            echo "=== package detail"
+            adb shell dumpsys package app.helio.aeon | grep -E "versionCode|versionName|firstInstallTime|flags=|signatures" | head -12
+            echo "=== done"
