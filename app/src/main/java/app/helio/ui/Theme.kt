@@ -106,7 +106,8 @@ val LocalEffects = compositionLocalOf { Effects(motion = true, contrast = false,
  * FLAT removes every decorative gradient, keeping only a flat fill per rank and a flat rim.
  * FALLBACK keeps the structural fill ramp and drops the sheen and the backdrop blobs, which is the
  * smaller change if the full flatten costs the glass read. The mode is read from a global setting so
- * one build can be captured all three ways; production runs at CURRENT.
+ * one build can be captured all three ways; production runs at FALLBACK, which is the default when
+ * the setting is unset, and the other two stay reachable for comparison.
  */
 enum class SurfaceStyle { CURRENT, FLAT, FALLBACK }
 
