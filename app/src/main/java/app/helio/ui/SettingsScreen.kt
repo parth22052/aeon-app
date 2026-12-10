@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +50,11 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
     val ctx = LocalContext.current
     val view = LocalView.current
     var log by remember { mutableStateOf(AppLog.read()) }
+    // One counter for this screen's cards. Without a provider here every card read the default
+    // RevealState, which is a new instance per read, so all of them thought they were card zero and
+    // arrived together instead of in order.
+    val reveal = remember { RevealState() }
+    CompositionLocalProvider(LocalReveal provides reveal) {
     Column(
         Modifier
             .fillMaxSize()
@@ -173,5 +179,6 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
             }
         }
         Spacer(Modifier.height(40.dp))
+    }
     }
 }

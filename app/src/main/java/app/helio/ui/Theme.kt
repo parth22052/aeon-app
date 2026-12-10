@@ -50,7 +50,6 @@ object T {
 
 /** Motion tokens. Every animation in the app picks one of these. */
 object Motion {
-    const val staggerMs = 40
 
     // Apple parameterises a spring by damping ratio and response (seconds to reach the target);
     // Compose takes a stiffness. For unit mass, stiffness = (2*PI/response)^2, so a pair quoted in a
