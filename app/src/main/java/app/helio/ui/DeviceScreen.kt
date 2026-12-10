@@ -407,9 +407,9 @@ private fun StrapPhotoHero() {
             .clip(SmoothCornerShape(Radius.media))
             .background(
                 Brush.verticalGradient(
-                    0f to Color(0xFF1C222B),
-                    0.62f to Color(0xFF10141A),
-                    1f to Color(0xFF0A0D12),
+                    0f to Color(0xFF222933),
+                    0.58f to Color(0xFF161B22),
+                    1f to Color(0xFF10141A),
                 )
             )
             .clipToBounds(),
@@ -446,40 +446,36 @@ private fun StrapPhotoHero() {
                         translationY = (1f - v) * 16.dp.toPx()
                     },
             )
-            // The floor. A mirrored copy under the strap, masked to nothing as it goes down.
+            // The floor: a contact shadow, not a mirrored copy.
             //
-            // The mask is alpha, not a colour painted over the top. Fading the reflection into a
-            // solid colour left a visible rectangle edge wherever that colour did not match the
-            // sweep behind it, which on a card with a gradient behind it is always. Masking the
-            // reflection's own pixels cannot leave a seam, because nothing is drawn on top.
-            Box(
-                Modifier
-                    .height(74.dp)
-                    .aspectRatio(1f)
-                    .graphicsLayer()
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                listOf(Color.White, Color.White.copy(alpha = 0.35f), Color.Transparent),
-                                startY = 0f,
-                                endY = size.height,
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    },
-            ) {
-                Image(
-                    painter = strap,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleY = -1f
-                            alpha = 0.26f * v
-                            translationY = (1f - v) * -10.dp.toPx()
-                        },
-                )
+            // A mirror of a dark object on a dark sweep does not read as a reflection, it reads as
+            // a dark rectangle with hard edges, because the copy is darker than the ground it is
+            // drawn on. That is what the seam was. Weight comes from a shadow that tightens where
+            // the strap meets the surface, so this is a tight contact shadow with a soft ambient
+            // one under it, and no copy of the strap.
+            Box(Modifier.height(56.dp).fillMaxWidth()) {
+                Canvas(Modifier.fillMaxSize()) {
+                    // Ambient: wide, soft, low.
+                    drawOval(
+                        brush = Brush.radialGradient(
+                            listOf(Color.Black.copy(alpha = 0.42f * v), Color.Transparent),
+                            center = Offset(size.width / 2f, size.height * 0.34f),
+                            radius = size.width * 0.34f,
+                        ),
+                        topLeft = Offset(size.width * 0.18f, size.height * 0.02f),
+                        size = Size(size.width * 0.64f, size.height * 0.64f),
+                    )
+                    // Contact: tight and darker, right where the band touches the sweep.
+                    drawOval(
+                        brush = Brush.radialGradient(
+                            listOf(Color.Black.copy(alpha = 0.62f * v), Color.Transparent),
+                            center = Offset(size.width / 2f, size.height * 0.26f),
+                            radius = size.width * 0.19f,
+                        ),
+                        topLeft = Offset(size.width * 0.30f, size.height * 0.06f),
+                        size = Size(size.width * 0.40f, size.height * 0.34f),
+                    )
+                }
             }
         }
     }
