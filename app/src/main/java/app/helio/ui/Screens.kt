@@ -526,9 +526,9 @@ fun HealthScreen(
             Spacer(Modifier.height(10.dp))
             Hairline()
             Spacer(Modifier.height(4.dp))
-            Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: absent(missing, "restingheartrate"), sub = Origins.marker(t?.restingHrSrc))
+            Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: absent(missing, "restingheartrate"), sub = Origins.marker(t?.restingHrSrc), infoKey = "rhr", onInfo = onInfo)
             Hairline()
-            Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: absent(missing, "heartratevariability"), sub = Origins.marker(t?.hrvSrc))
+            Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: absent(missing, "heartratevariability"), sub = Origins.marker(t?.hrvSrc), infoKey = "hrv", onInfo = onInfo)
             Hairline()
             // Three ways for this row to have no number, and they are not the same thing: the
             // permission is missing, this Health Connect cannot serve the type at all, or the strap
