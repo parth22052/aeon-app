@@ -515,7 +515,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
     val debt = Scores.sleepDebtMinutes(days, LocalProfile.current.sleepNeedMin)
     val consistency = Insights.sleepConsistency(days)
     Page("Sleep", "Last 7 nights", week.firstOrNull()?.let { fmtDay(it.day) }) {
-        AeonCard(tint = C.Blue, hero = true) {
+        AeonCard(tint = C.Blue) {
             Label("Nights")
             Spacer(Modifier.height(4.dp))
             if (week.isEmpty()) {
@@ -578,7 +578,8 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
                 Text("Oxygen is shown, not scored. Not a medical device.", style = T.caption, color = C.Dim)
             }
         }
-        AeonCard(tint = C.Amber) {
+        // Hero on the card that carries the screen's headline number, which is the debt, not the list.
+        AeonCard(tint = C.Amber, hero = true) {
             Label("Sleep debt")
             Spacer(Modifier.height(6.dp))
             Text(debt?.let { fmtSleep(it) } ?: "—", style = T.metric, color = C.Amber)

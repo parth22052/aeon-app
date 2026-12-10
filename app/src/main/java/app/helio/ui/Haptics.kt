@@ -12,8 +12,6 @@ import android.view.View
  * patterns come from the platform constants, each with the API floor it needs, and a fallback below
  * that floor rather than silence. minSdk is 28. See docs/APPLE_DESIGN_SPEC.md section 6.
  */
-private fun View.feedback(constant: Int, fallback: Int) = performHapticFeedback(constant, fallback)
-
 /** A save, a grant, a sync: something completed. CONFIRM is API 30; below that a soft-key tap. */
 fun View.hapticConfirm() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
