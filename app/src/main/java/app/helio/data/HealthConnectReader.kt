@@ -4,23 +4,37 @@ import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.*
-import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import app.helio.AppLog
+import app.helio.ble.HrMinutes
 import java.time.*
 
 /**
- * Reads what Zepp wrote into Health Connect. Every metric is optional: if a type has no
- * records (e.g. HRV may not arrive from Zepp), the field stays null.
+ * Reads what Zepp wrote into Health Connect. Every metric is optional: if a type has no records
+ * (e.g. HRV may not arrive from Zepp), the field stays null.
+ *
+ * One value, one source. Records are grouped by the app that wrote them, and each metric for each
+ * day is taken from a single app: the strap when it wrote anything for that day, otherwise one
+ * other app. Two apps' numbers are never averaged and never added together, because a blend is a
+ * number neither app measured. Which app a value came from is stored with it, so the screen can
+ * say when something is not the strap's.
  */
-class HealthConnectReader(private val ctx: Context) {
+class HealthConnectReader(
+    private val ctx: Context,
+    /**
+     * Live strap minutes from the Bluetooth heart rate link, epoch minute to bpm. Empty when the link
+     * has not been used. Health Connect stays the history store; this only fills the minutes the strap
+     * measured live.
+     */
+    private val bleMinutes: Map<Long, Double> = emptyMap(),
+) {
     /** Every read permission Aeon would like, before asking the device what it knows about. */
     private val wantedReadPermissions = setOf(
         HeartRateRecord::class, HeartRateVariabilityRmssdRecord::class, RestingHeartRateRecord::class,
         SleepSessionRecord::class, StepsRecord::class, OxygenSaturationRecord::class,
         RespiratoryRateRecord::class, ExerciseSessionRecord::class, DistanceRecord::class,
-        TotalCaloriesBurnedRecord::class, ActiveCaloriesBurnedRecord::class,
+        TotalCaloriesBurnedRecord::class, ActiveCaloriesBurnedRecord::class, SkinTemperatureRecord::class,
     ).map { HealthPermission.getReadPermission(it) }
 
     /**
@@ -103,115 +117,180 @@ class HealthConnectReader(private val ctx: Context) {
         return out
     }
 
+    /** Records of one type, grouped by local day and then by the package of the app that wrote them. */
+    private fun <T : Record> byDayThenOrigin(recs: List<T>, day: (T) -> LocalDate): Map<LocalDate, Map<String, List<T>>> =
+        recs.groupBy(day).mapValues { (_, v) -> v.groupBy { it.metadata.dataOrigin.packageName } }
+
+    /** Heart-rate samples, grouped by the local day of the sample and then by the app that wrote it. */
+    private fun samplesByDayThenOrigin(
+        recs: List<HeartRateRecord>,
+        zone: ZoneId,
+    ): Map<LocalDate, Map<String, List<HeartRateRecord.Sample>>> {
+        val out = HashMap<LocalDate, HashMap<String, MutableList<HeartRateRecord.Sample>>>()
+        for (r in recs) {
+            val origin = r.metadata.dataOrigin.packageName
+            for (s in r.samples) {
+                out.getOrPut(s.time.atZone(zone).toLocalDate()) { HashMap() }
+                    .getOrPut(origin) { mutableListOf() }.add(s)
+            }
+        }
+        return out
+    }
+
+    /**
+     * The one app a day's value comes from, and only that app's records. Null when the day has none,
+     * which is what makes an absent value absent instead of a blend or a zero.
+     */
+    private fun <T> oneSource(byOrigin: Map<String, List<T>>?): Pair<String, List<T>>? {
+        if (byOrigin.isNullOrEmpty()) return null
+        val origin = Origins.pick(byOrigin.mapValues { it.value.size }) ?: return null
+        val recs = byOrigin[origin] ?: return null
+        return origin to recs
+    }
+
     suspend fun readDays(days: Int, zone: ZoneId = ZoneId.systemDefault(), profile: app.helio.domain.Profile = app.helio.domain.Profile()): List<DailyMetrics> {
         val hc = HealthConnectClient.getOrCreate(ctx)
         val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
         val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
 
-        val rhr = all(hc, RestingHeartRateRecord::class, range)
-            .groupBy { it.time.atZone(zone).toLocalDate() }.mapValues { e -> e.value.map { it.beatsPerMinute }.average() }
-        val hrv = all(hc, HeartRateVariabilityRmssdRecord::class, range)
-            .groupBy { it.time.atZone(zone).toLocalDate() }.mapValues { e -> e.value.map { it.heartRateVariabilityMillis }.average() }
-        val spo2 = all(hc, OxygenSaturationRecord::class, range)
-            .groupBy { it.time.atZone(zone).toLocalDate() }.mapValues { e -> e.value.map { it.percentage.value }.average() }
-        val resp = all(hc, RespiratoryRateRecord::class, range)
-            .groupBy { it.time.atZone(zone).toLocalDate() }.mapValues { e -> e.value.map { it.rate }.average() }
+        val rhrDay = byDayThenOrigin(all(hc, RestingHeartRateRecord::class, range)) { it.time.atZone(zone).toLocalDate() }
+            .mapValues { oneSource(it.value) }
+        val hrvDay = byDayThenOrigin(all(hc, HeartRateVariabilityRmssdRecord::class, range)) { it.time.atZone(zone).toLocalDate() }
+            .mapValues { oneSource(it.value) }
+        val spo2Day = byDayThenOrigin(all(hc, OxygenSaturationRecord::class, range)) { it.time.atZone(zone).toLocalDate() }
+            .mapValues { oneSource(it.value) }
+        val respDay = byDayThenOrigin(all(hc, RespiratoryRateRecord::class, range)) { it.time.atZone(zone).toLocalDate() }
+            .mapValues { oneSource(it.value) }
         // Sleep is attributed to the day the session ends.
-        val sleep = all(hc, SleepSessionRecord::class, range)
-            .groupBy { it.endTime.atZone(zone).toLocalDate() }
-            .mapValues { e -> e.value.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }.toInt() }
-        val mainSleep = all(hc, SleepSessionRecord::class, range)
-            .groupBy { it.endTime.atZone(zone).toLocalDate() }
-            .mapValues { e -> e.value.maxByOrNull { Duration.between(it.startTime, it.endTime).toMinutes() }!! }
-        val steps = runCatching {
-            hc.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
-                setOf(StepsRecord.COUNT_TOTAL), range,
-                Period.ofDays(1))).associate { it.startTime.toLocalDate() to it.result[StepsRecord.COUNT_TOTAL]?.toInt() }
-        }.getOrElse { emptyMap() }
-        // Separate requests per metric rather than one mixed request: a single unsupported metric
-        // in a combined request fails the whole read, and a missing type must not cost us the rest.
-        // Distance is summed from the records rather than aggregated, because each record carries the
-        // app that wrote it. The strap has no GPS, so an outdoor session's distance can come from the
-        // phone instead, and the screen has to be able to say which number it is showing.
-        val distanceRows = all(hc, DistanceRecord::class, range)
-        val distance = distanceRows.groupBy { it.startTime.atZone(zone).toLocalDate() }
-            .mapValues { e -> e.value.sumOf { it.distance.inMeters } }
-        val distanceOrigin = distanceRows.groupBy { it.startTime.atZone(zone).toLocalDate() }
-            .mapValues { e -> e.value.map { it.metadata.dataOrigin.packageName }.distinct() }
-        // Calories are summed from the records rather than aggregated: the aggregate metric
-        // constants differ between Health Connect client versions, and the record's own energy
-        // field is the stable way in.
-        val activeKcal = all(hc, ActiveCaloriesBurnedRecord::class, range)
-            .groupBy { it.startTime.atZone(zone).toLocalDate() }
-            .mapValues { e -> e.value.sumOf { it.energy.inKilocalories } }
-        val totalKcal = all(hc, TotalCaloriesBurnedRecord::class, range)
-            .groupBy { it.startTime.atZone(zone).toLocalDate() }
-            .mapValues { e -> e.value.sumOf { it.energy.inKilocalories } }
+        val sleepDay = byDayThenOrigin(all(hc, SleepSessionRecord::class, range)) { it.endTime.atZone(zone).toLocalDate() }
+            .mapValues { oneSource(it.value) }
+        val stepsDay = byDayThenOrigin(all(hc, StepsRecord::class, range)) { it.startTime.atZone(zone).toLocalDate() }
+            .mapValues { oneSource(it.value) }
+        // Distance and energy are summed from the records rather than aggregated, because each record
+        // carries the app that wrote it: an aggregate over every origin would add the phone's number
+        // to the strap's. Summed within one origin, they are that origin's total.
+        val distanceDay = byDayThenOrigin(all(hc, DistanceRecord::class, range)) { it.startTime.atZone(zone).toLocalDate() }
+            .mapValues { oneSource(it.value) }
+        val activeDay = byDayThenOrigin(all(hc, ActiveCaloriesBurnedRecord::class, range)) { it.startTime.atZone(zone).toLocalDate() }
+            .mapValues { oneSource(it.value) }
+        val totalDay = byDayThenOrigin(all(hc, TotalCaloriesBurnedRecord::class, range)) { it.startTime.atZone(zone).toLocalDate() }
+            .mapValues { oneSource(it.value) }
+        // Skin temperature: the permission is requested and can be granted, but the read is not
+        // implemented yet. In this client version the record is not the one-reading-per-record shape
+        // the other types use, and guessing its shape produced code that did not compile twice. Until
+        // it is read against the real class, the field stays null and the screen says so in words
+        // rather than reporting it as an empty dataset.
+        val hrDay = samplesByDayThenOrigin(all(hc, HeartRateRecord::class, range), zone)
+            .mapValues { oneSource(it.value) }
+        // The live strap's minutes, by local day, so they can be merged minute by minute below.
+        val bleByDay: Map<LocalDate, Map<Long, Double>> = bleMinutes.entries
+            .groupBy { Instant.ofEpochSecond(it.key * 60).atZone(zone).toLocalDate() }
+            .mapValues { e -> e.value.associate { it.key to it.value } }
 
-        val hrByDay = HashMap<LocalDate, HashMap<Long, MutableList<Long>>>()
-        for (r in all(hc, HeartRateRecord::class, range)) for (smp in r.samples) {
-            hrByDay.getOrPut(smp.time.atZone(zone).toLocalDate()) { HashMap() }
-                .getOrPut(smp.time.epochSecond / 60) { mutableListOf() }.add(smp.beatsPerMinute)
-        }
-        val recentRhr = rhr.entries.sortedByDescending { it.key }.take(14).map { it.value }
+        // The strain baseline is the median of the last 14 days that have a resting HR, each day
+        // already reduced to one app's number.
+        val recentRhr = rhrDay.entries.sortedByDescending { it.key }.take(14)
+            .mapNotNull { it.value?.second?.map { r -> r.beatsPerMinute }?.average() }
         val dayResting = if (recentRhr.isNotEmpty()) app.helio.domain.Stats.median(recentRhr) else 60.0
         val maxHr = profile.maxHrOrEstimate()
 
         return (0 until days).map { i ->
             val d = start.plusDays(i.toLong())
-            DailyMetrics(d.toString(), rhr[d]?.toInt(), hrv[d], sleep[d], steps[d], spo2[d],
-                null /* skin temp: read later once verified on a real Helio */, resp[d],
-                bedMinute = mainSleep[d]?.let { s -> s.startTime.atZone(zone).let { z -> z.hour * 60 + z.minute }.let { m -> if (m < 720) m + 1440 else m } },
-                wakeMinute = mainSleep[d]?.let { s -> s.endTime.atZone(zone).let { z -> z.hour * 60 + z.minute } },
-                strain = hrByDay[d]?.let { m -> app.helio.domain.Load.strainForDay(m.mapValues { it.value.average() }, dayResting, maxHr, profile.male, d == end) },
-                distanceM = distance[d],
-                distanceOrigin = distanceOrigin[d]?.let { origins -> origins.joinToString(",") },
-                activeKcal = activeKcal[d],
-                totalKcal = totalKcal[d],
-                deepMin = stageMin(mainSleep[d], SleepSessionRecord.STAGE_TYPE_DEEP),
-                lightMin = stageMin(mainSleep[d], SleepSessionRecord.STAGE_TYPE_LIGHT),
-                remMin = stageMin(mainSleep[d], SleepSessionRecord.STAGE_TYPE_REM),
-                awakeMin = stageMin(mainSleep[d], SleepSessionRecord.STAGE_TYPE_AWAKE),
+            val sleep = sleepDay[d]
+            val sessions = sleep?.second.orEmpty()
+            val main = sessions.maxByOrNull { Duration.between(it.startTime, it.endTime).toMinutes() }
+            // Strain from one app's samples only: a minute is that app's reading, not the mean of two.
+            // A minute the live strap measured replaces the Health Connect minute outright.
+            val hcMinuteHr = hrDay[d]?.second
+                ?.groupBy { it.time.epochSecond / 60 }
+                ?.mapValues { e -> e.value.map { it.beatsPerMinute }.average() }
+                .orEmpty()
+            val bleToday = bleByDay[d].orEmpty()
+            val minuteHr = HrMinutes.merge(hcMinuteHr, bleToday)
+            DailyMetrics(
+                day = d.toString(),
+                restingHr = rhrDay[d]?.second?.map { it.beatsPerMinute }?.average()?.toInt(),
+                hrvMs = hrvDay[d]?.second?.map { it.heartRateVariabilityMillis }?.average(),
+                sleepMinutes = sleep?.let { p -> p.second.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }.toInt() },
+                steps = stepsDay[d]?.second?.sumOf { it.count }?.toInt(),
+                spo2Pct = spo2Day[d]?.second?.map { it.percentage.value }?.average(),
+                skinTempDeltaC = null,
+                respRate = respDay[d]?.second?.map { it.rate }?.average(),
+                strain = minuteHr.takeIf { it.isNotEmpty() }?.let { app.helio.domain.Load.strainForDay(it, dayResting, maxHr, profile.male, d == end) },
+                bedMinute = main?.let { s -> s.startTime.atZone(zone).let { z -> z.hour * 60 + z.minute }.let { m -> if (m < 720) m + 1440 else m } },
+                wakeMinute = main?.let { s -> s.endTime.atZone(zone).let { z -> z.hour * 60 + z.minute } },
+                distanceM = distanceDay[d]?.second?.sumOf { it.distance.inMeters },
+                distanceOrigin = distanceDay[d]?.first,
+                activeKcal = activeDay[d]?.second?.sumOf { it.energy.inKilocalories },
+                totalKcal = totalDay[d]?.second?.sumOf { it.energy.inKilocalories },
+                deepMin = stageMin(main, SleepSessionRecord.STAGE_TYPE_DEEP),
+                lightMin = stageMin(main, SleepSessionRecord.STAGE_TYPE_LIGHT),
+                remMin = stageMin(main, SleepSessionRecord.STAGE_TYPE_REM),
+                awakeMin = stageMin(main, SleepSessionRecord.STAGE_TYPE_AWAKE),
+                restingHrSrc = rhrDay[d]?.first,
+                hrvSrc = hrvDay[d]?.first,
+                sleepSrc = sleep?.first,
+                stepsSrc = stepsDay[d]?.first,
+                spo2Src = spo2Day[d]?.first,
+                respSrc = respDay[d]?.first,
+                strainSrc = if (bleToday.isNotEmpty()) Origins.BLE else hrDay[d]?.first,
+                activeKcalSrc = activeDay[d]?.first,
+                totalKcalSrc = totalDay[d]?.first,
+                skinTempSrc = null,
             )
         }
     }
 
     /**
-     * Heart rate per minute for the last few days, averaged within each minute. This is what the day
-     * chart draws. A day with no samples produces no rows at all, so the chart can say it has nothing
-     * rather than draw a flat line at zero.
+     * Heart rate per minute for the last few days, averaged within each minute and taken from one
+     * app per day. This is what the day chart draws. A day with no samples produces no rows at all,
+     * so the chart can say it has nothing rather than draw a flat line at zero.
      */
     suspend fun readHrSamples(days: Int, zone: ZoneId = ZoneId.systemDefault()): List<HrSample> {
         val hc = HealthConnectClient.getOrCreate(ctx)
         val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
         val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
-        val out = HashMap<Pair<String, Int>, MutableList<Long>>()
-        for (r in all(hc, HeartRateRecord::class, range)) for (smp in r.samples) {
-            val z = smp.time.atZone(zone)
-            out.getOrPut(z.toLocalDate().toString() to (z.hour * 60 + z.minute)) { mutableListOf() }.add(smp.beatsPerMinute)
+        val out = LinkedHashMap<Pair<String, Int>, HrSample>()
+        for ((day, byOrigin) in samplesByDayThenOrigin(all(hc, HeartRateRecord::class, range), zone)) {
+            val pick = oneSource(byOrigin) ?: continue
+            pick.second.groupBy { s -> s.time.atZone(zone).let { z -> z.hour * 60 + z.minute } }
+                .forEach { (minute, v) -> out[day.toString() to minute] = HrSample(day.toString(), minute, v.map { it.beatsPerMinute }.average(), pick.first) }
         }
-        return out.map { (k, v) -> HrSample(k.first, k.second, v.average()) }.sortedWith(compareBy({ it.day }, { it.minute }))
+        // A minute the live strap measured replaces the Health Connect minute for that minute, and
+        // is marked as the strap's: it carries no marker on screen because it is the same strap.
+        for ((epochMinute, bpm) in bleMinutes) {
+            val z = Instant.ofEpochSecond(epochMinute * 60).atZone(zone)
+            val day = z.toLocalDate().toString()
+            val minute = z.hour * 60 + z.minute
+            out[day to minute] = HrSample(day, minute, bpm, Origins.BLE)
+        }
+        return out.values.sortedWith(compareBy({ it.day }, { it.minute }))
     }
 
     /**
-     * Oxygen saturation readings over the last few days, at the minute they were recorded. A night
-     * with no readings produces no rows, so the trend can say it has nothing instead of drawing a
-     * flat line at a number nobody measured.
+     * Oxygen saturation readings over the last few days, at the minute they were recorded, from one
+     * app per day. A night with no readings produces no rows, so the trend can say it has nothing
+     * instead of drawing a flat line at a number nobody measured.
      */
     suspend fun readSpo2Samples(days: Int, zone: ZoneId = ZoneId.systemDefault()): List<Spo2Sample> {
         val hc = HealthConnectClient.getOrCreate(ctx)
         val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
         val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
-        return all(hc, OxygenSaturationRecord::class, range).map { r ->
-            val z = r.time.atZone(zone)
-            Spo2Sample(z.toLocalDate().toString(), z.hour * 60 + z.minute, r.percentage.value)
-        }.sortedWith(compareBy({ it.day }, { it.minute }))
+        val out = mutableListOf<Spo2Sample>()
+        for ((day, byOrigin) in byDayThenOrigin(all(hc, OxygenSaturationRecord::class, range)) { it.time.atZone(zone).toLocalDate() }) {
+            val pick = oneSource(byOrigin) ?: continue
+            for (r in pick.second) {
+                val z = r.time.atZone(zone)
+                out += Spo2Sample(day.toString(), z.hour * 60 + z.minute, r.percentage.value, pick.first)
+            }
+        }
+        return out.sortedWith(compareBy({ it.day }, { it.minute }))
     }
 
     /**
      * Minutes in one sleep stage for a session, or null when the session carries no stages at all.
-     * Null and zero mean different things here: Zepp sending no stage detail is not a night with no
-     * deep sleep, and the screen must be able to say which.
+     * Null and zero mean different things here: no stage detail is not a night with no deep sleep,
+     * and the screen must be able to say which.
      */
     private fun stageMin(s: SleepSessionRecord?, type: Int): Int? {
         val stages = s?.stages ?: return null
@@ -225,19 +304,29 @@ class HealthConnectReader(private val ctx: Context) {
      * Exercise sessions as Health Connect holds them. typeId is left unresolved on purpose: the
      * label mapping belongs with the screen that shows it, so a wrong constant cannot silently
      * relabel a workout here.
+     *
+     * The same workout written by two apps is one workout: the strap's copy wins, and the app that
+     * wrote it is kept so the screen can name it.
      */
     suspend fun readSessions(days: Int, zone: ZoneId = ZoneId.systemDefault()): List<ExerciseSession> {
         val hc = HealthConnectClient.getOrCreate(ctx)
         val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
         val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
-        return all(hc, ExerciseSessionRecord::class, range).map { r ->
-            ExerciseSession(
-                id = r.metadata.id,
-                typeId = r.exerciseType,
-                startMs = r.startTime.toEpochMilli(),
-                endMs = r.endTime.toEpochMilli(),
-                title = r.title?.takeIf { it.isNotBlank() },
-            )
-        }
+        return all(hc, ExerciseSessionRecord::class, range)
+            .groupBy { Triple(it.exerciseType, it.startTime.toEpochMilli(), it.endTime.toEpochMilli()) }
+            .map { (_, group) ->
+                val r = group.firstOrNull { Origins.isStrap(it.metadata.dataOrigin.packageName) }
+                    ?: group.minByOrNull { it.metadata.id }
+                    ?: group.first()
+                ExerciseSession(
+                    id = r.metadata.id,
+                    typeId = r.exerciseType,
+                    startMs = r.startTime.toEpochMilli(),
+                    endMs = r.endTime.toEpochMilli(),
+                    title = r.title?.takeIf { it.isNotBlank() },
+                    origin = r.metadata.dataOrigin.packageName,
+                )
+            }
+            .sortedByDescending { it.startMs }
     }
 }

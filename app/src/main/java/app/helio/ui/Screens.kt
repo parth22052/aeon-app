@@ -51,6 +51,7 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import app.helio.data.DailyMetrics
 import app.helio.data.ExerciseSession
 import app.helio.data.HrSample
+import app.helio.data.Origins
 import app.helio.data.Spo2Sample
 import app.helio.data.SyncStatus
 import app.helio.domain.*
@@ -64,7 +65,31 @@ import kotlin.math.roundToInt
 
 val LocalProfile = compositionLocalOf { app.helio.domain.Profile() }
 
-private const val NP = "not provided by Zepp"
+private const val NP = "not provided"
+
+/**
+ * What a row says when it has no value. "not allowed" and "not provided" are different problems:
+ * one is a permission this phone never gave, the other is an empty dataset, and a screen that prints
+ * the same words for both leaves the user to guess which. The key is the permission's short name.
+ */
+private fun absent(missing: Set<String>, key: String) = if (missing.contains(key)) "not allowed" else NP
+
+/**
+ * The one line that names any value on a card that did not come from the strap, and says nothing
+ * when every value on it did. Values from the same app share one line, so a card whose numbers all
+ * come from one place reads as one sentence rather than a repeated package name.
+ */
+@Composable
+private fun SourceNote(vararg items: Pair<String, String?>) {
+    val bySource = items
+        .mapNotNull { (name, pkg) -> Origins.marker(pkg)?.let { it to name } }
+        .groupBy({ it.first }, { it.second })
+        .map { (marker, names) -> names.joinToString(", ") + " " + marker }
+    if (bySource.isNotEmpty()) {
+        Spacer(Modifier.height(6.dp))
+        Text(bySource.joinToString(". "), style = T.caption, color = C.Amber)
+    }
+}
 
 fun syncLabel(state: String?): String = when (state) {
     null -> "Not synced yet"
@@ -151,11 +176,14 @@ private fun stateText(n: Night?): Pair<String, Color> = when {
 private fun nights(days: List<DailyMetrics>) = Illness.evaluate(days.reversed())
 
 @Composable
-fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, go: (Tab) -> Unit) {
+fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, missing: Set<String> = emptySet(), go: (Tab) -> Unit) {
     val t = days.firstOrNull()
     val r = ReadinessModel.compute(days, LocalProfile.current)
     val age = BodyAge.estimate(days, LocalProfile.current)
     val (hText, hColor) = stateText(nights(days).lastOrNull())
+    // Readiness is built from HRV, resting HR, breathing and sleep, so it is marked when any of its
+    // inputs is: a ring fed by the phone is a phone number even though no record has its own ring.
+    val readinessSrc = listOf(t?.hrvSrc, t?.restingHrSrc, t?.respSrc, t?.sleepSrc).firstOrNull { Origins.isMarked(it) }
     val weekday = SimpleDateFormat("EEEE", Locale.getDefault()).format(Date())
     Page("Today", weekday, syncLabel(status?.state), syncTone(status?.state)) {
         val problem = when (status?.state) {
@@ -204,6 +232,11 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, 
                     Modifier.weight(1f), onClick = { go(Tab.Health) },
                 )
             }
+            SourceNote(
+                "Sleep" to t?.sleepSrc,
+                "Readiness" to readinessSrc,
+                "Strain" to t?.strainSrc,
+            )
             val note = when (r) {
                 is Readiness.NotEnoughData -> r.reason
                 is Readiness.Scored -> if (r.phase == "learning") "Still learning your baseline." else null
@@ -249,9 +282,9 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, 
         AeonCard(tint = C.Teal) {
             Label("Vitals")
             Spacer(Modifier.height(6.dp))
-            Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: "Not provided")
-            Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: "Not provided")
-            Row2("SpO₂", t?.spo2Pct?.let { "%.0f%%".format(it) } ?: "Not provided")
+            Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: absent(missing, "restingheartrate"), sub = Origins.marker(t?.restingHrSrc))
+            Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: absent(missing, "heartratevariability"), sub = Origins.marker(t?.hrvSrc))
+            Row2("SpO₂", t?.spo2Pct?.let { "%.0f%%".format(it) } ?: absent(missing, "oxygensaturation"), sub = Origins.marker(t?.spo2Src))
         }
         Footer(sample)
     }
@@ -262,6 +295,8 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, 
 private fun StepsCard(days: List<DailyMetrics>) {
     val week = days.take(7).reversed()
     val today = days.firstOrNull()?.steps
+    val todaySrc = days.firstOrNull()?.stepsSrc
+    val weekSources = week.mapNotNull { it.stepsSrc }.distinct()
     val recorded = week.mapNotNull { it.steps }
     val peak = recorded.maxOrNull() ?: 0
     val avg = recorded.takeIf { it.isNotEmpty() }?.average()?.toInt()
@@ -305,7 +340,13 @@ private fun StepsCard(days: List<DailyMetrics>) {
         }
         }
         Spacer(Modifier.height(10.dp))
-        Text("From your Helio, through Zepp. Days with no record stay blank.", style = T.caption, color = C.Dim)
+        Text("Days with no record stay blank.", style = T.caption, color = C.Dim)
+        // Derived from the stored origin, never a fixed line: this caption used to claim the strap on
+        // every day, including the ones the phone counted.
+        SourceNote("Steps" to todaySrc)
+        if (weekSources.size > 1) {
+            Text("Some days this week come from another source.", style = T.caption, color = C.Amber)
+        }
     }
 }
 
@@ -318,7 +359,7 @@ private fun StepsCard(days: List<DailyMetrics>) {
 private fun DistanceCard(days: List<DailyMetrics>) {
     val t = days.firstOrNull()
     val km = t?.distanceM?.let { it / 1000.0 }
-    val source = t?.distanceOrigin?.let { distanceSourceLabel(it) }
+    val source = Origins.marker(t?.distanceOrigin)
     AeonCard(tint = C.Teal) {
         Label("Distance and energy")
         Spacer(Modifier.height(6.dp))
@@ -334,7 +375,7 @@ private fun DistanceCard(days: List<DailyMetrics>) {
                     Spacer(Modifier.width(8.dp))
                     Text("km today", style = T.caption, color = C.Dim, modifier = Modifier.padding(bottom = 7.dp))
                 }
-                if (source != null) Text(source, style = T.caption, color = if (source.contains("phone")) C.Amber else C.Dim)
+                if (source != null) Text("Distance $source", style = T.caption, color = C.Amber)
             }
             if (t?.activeKcal != null || t?.totalKcal != null) {
                 Hairline()
@@ -350,16 +391,6 @@ private fun DistanceCard(days: List<DailyMetrics>) {
                 "Active energy is what you burned moving; total energy adds your resting burn.",
             style = T.caption, color = C.Dim,
         )
-    }
-}
-
-/** Which app wrote the distance records behind today's number. */
-private fun distanceSourceLabel(origins: String): String {
-    val parts = origins.split(",").filter { it.isNotBlank() }
-    return when {
-        parts.isEmpty() -> "Source not recorded"
-        parts.any { it.contains("zepp", ignoreCase = true) } -> "Measured by the strap, through Zepp"
-        else -> "Measured by the phone, not the strap"
     }
 }
 
@@ -419,12 +450,14 @@ fun HealthScreen(
     sample: Boolean,
     sessions: List<ExerciseSession> = emptyList(),
     hr: List<HrSample> = emptyList(),
+    missing: Set<String> = emptySet(),
 ) {
     val ns = nights(days)
     val n = ns.lastOrNull()
     val (title, color) = stateText(n)
     val t = days.firstOrNull()
     Page("Health check", "Signals", "Baseline ${n?.baselineNights ?: 0} nights") {
+        LiveHrCard()
         AeonCard(tint = color, hero = true) {
             Text(title, style = T.title, color = color)
             val flags = n?.flags.orEmpty()
@@ -447,13 +480,23 @@ fun HealthScreen(
             Spacer(Modifier.height(10.dp))
             Hairline()
             Spacer(Modifier.height(4.dp))
-            Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: "Not provided")
+            Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: absent(missing, "restingheartrate"), sub = Origins.marker(t?.restingHrSrc))
             Hairline()
-            Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: "Not provided")
+            Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: absent(missing, "heartratevariability"), sub = Origins.marker(t?.hrvSrc))
             Hairline()
-            Row2("Skin temp", t?.skinTempDeltaC?.let { "%+.1f °C".format(it) } ?: "Not provided")
+            // No value and no permission problem is its own state: the read is not built yet, and
+            // saying "not provided" would blame the dataset for something Aeon has not implemented.
+            val skinMissing = missing.contains("skintemperature")
+            Row2(
+                "Skin temp",
+                t?.skinTempDeltaC?.let { "%+.1f °C".format(it) } ?: absent(missing, "skintemperature"),
+                sub = when {
+                    skinMissing || t?.skinTempDeltaC != null -> Origins.marker(t?.skinTempSrc)
+                    else -> "not read by this build yet"
+                },
+            )
             Hairline()
-            Row2("Breathing", t?.respRate?.let { "%.1f/min".format(it) } ?: "Not provided")
+            Row2("Breathing", t?.respRate?.let { "%.1f/min".format(it) } ?: absent(missing, "respiratoryrate"), sub = Origins.marker(t?.respSrc))
             Insights.rhrTrendBpm(days)?.let {
                 Hairline()
                 Row2("RHR trend", "%+.1f bpm".format(it), sub = "7 days against the 3 weeks before")
@@ -488,7 +531,8 @@ fun HealthScreen(
                 Spacer(Modifier.height(10.dp))
                 HrChart(todayHr)
                 Spacer(Modifier.height(8.dp))
-                Text("Each point is one minute Zepp recorded.", style = T.caption, color = C.Dim)
+                Text("Each point is one minute of heart rate.", style = T.caption, color = C.Dim)
+                SourceNote("Heart rate" to todayHr.firstOrNull()?.origin)
             }
         }
         AeonCard(tint = C.Teal) {
@@ -502,7 +546,7 @@ fun HealthScreen(
                     Row2(
                         workoutName(s.typeId),
                         workoutDuration(s.endMs - s.startMs),
-                        sub = workoutDay(s.startMs),
+                        sub = listOfNotNull(workoutDay(s.startMs), Origins.marker(s.origin)).joinToString(" · "),
                     )
                 }
                 if (sessions.size > 5) {
@@ -544,6 +588,10 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
                 if (i > 0) Hairline()
                 Row2(fmtDay(d.day), fmtSleep(d.sleepMinutes))
             }
+            SourceNote("Sleep" to week.firstOrNull()?.sleepSrc)
+            if (week.mapNotNull { it.sleepSrc }.distinct().size > 1) {
+                Text("Some nights this week come from another source.", style = T.caption, color = C.Amber)
+            }
         }
         AeonCard(tint = C.Blue) {
             Label("Stages")
@@ -555,13 +603,14 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
             val awake = d?.awakeMin
             if (deep == null && light == null && rem == null) {
                 Text(
-                    "Zepp did not send stage detail for this night. Aeon shows nothing rather than a guess.",
+                    "No stage detail for this night. Aeon shows nothing rather than a guess.",
                     style = T.body, color = C.Dim,
                 )
             } else {
                 Text(d?.let { fmtDay(it.day) } ?: "", style = T.caption, color = C.Dim)
                 Spacer(Modifier.height(8.dp))
                 StageBar(deep ?: 0, light ?: 0, rem ?: 0, awake ?: 0)
+                SourceNote("Stages" to d?.sleepSrc)
                 Spacer(Modifier.height(10.dp))
                 Row2("Deep", fmtSleep(deep), sub = pctOf(deep, deep, light, rem))
                 Hairline()
@@ -591,6 +640,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
                 val hi = night.maxOf { it.pct }
                 Text("${"%.0f".format(lo)} to ${"%.0f".format(hi)} %", style = T.title, color = C.Text)
                 Text("${night.size} ${if (night.size == 1) "reading" else "readings"} between midnight and noon", style = T.caption, color = C.Dim)
+                SourceNote("Oxygen" to night.firstOrNull()?.origin)
                 Spacer(Modifier.height(10.dp))
                 TrendLine(night.map { it.minute / 720f to it.pct }, C.Teal)
                 Spacer(Modifier.height(8.dp))

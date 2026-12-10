@@ -1,0 +1,403 @@
+package app.helio.ble
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.bluetooth.*
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import app.helio.AppLog
+import app.helio.data.AppDb
+import app.helio.data.BleHrMinute
+import app.helio.ui.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/**
+ * The live strap link: scan for a heart-rate device, connect, subscribe to the standard Heart Rate
+ * Measurement characteristic, and keep the session alive with the screen off.
+ *
+ * Everything here is the public Heart Rate Service. No Zepp protocol is spoken, nothing is sniffed,
+ * and the strap's own Zepp connection is left alone: this takes the second of the two slots the
+ * strap allows, and if the strap refuses it the service says so instead of pretending.
+ */
+class BleHrService : Service() {
+    companion object {
+        const val ACTION_SCAN = "app.helio.ble.SCAN"
+        const val ACTION_CONNECT = "app.helio.ble.CONNECT"
+        const val ACTION_STOP = "app.helio.ble.STOP"
+        const val ACTION_PROBE = "app.helio.ble.PROBE"
+        const val EXTRA_ADDRESS = "address"
+        const val EXTRA_NAME = "name"
+        private const val CHANNEL = "ble-hr"
+        private const val NOTIF_ID = 4711
+        private const val CONNECT_TIMEOUT_MS = 15_000L
+        private const val SILENCE_LIMIT_MS = 30_000L
+
+        fun scan(ctx: Context) = send(ctx, Intent(ctx, BleHrService::class.java).setAction(ACTION_SCAN))
+        fun connect(ctx: Context, d: BleDevice) = send(ctx, Intent(ctx, BleHrService::class.java)
+            .setAction(ACTION_CONNECT).putExtra(EXTRA_ADDRESS, d.address).putExtra(EXTRA_NAME, d.name))
+        fun stop(ctx: Context) = send(ctx, Intent(ctx, BleHrService::class.java).setAction(ACTION_STOP))
+        /** Diagnostic only: asks the strap whether it implements the standard find-me service. */
+        fun probe(ctx: Context) = send(ctx, Intent(ctx, BleHrService::class.java).setAction(ACTION_PROBE))
+
+        private fun send(ctx: Context, i: Intent) {
+            runCatching { ctx.startForegroundService(i) }
+                .onFailure { AppLog.e("ble", "Could not start the heart rate service", it) }
+        }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val handler = Handler(Looper.getMainLooper())
+    private var gatt: BluetoothGatt? = null
+    private var scanning = false
+    private var liveName = ""
+    private var lastSampleMs = 0L
+    /** Last battery reading, or null when the strap exposes no Battery Service. Never a zero stand-in. */
+    private var battery: Int? = null
+    private var batteryChar: BluetoothGattCharacteristic? = null
+    private var lastBatteryMs = 0L
+    private var lastBpm: Int? = null
+    private var lastContact: Contact = Contact.NotSupported
+    private val found = LinkedHashMap<String, BleDevice>()
+
+    private val watchdog = object : Runnable {
+        override fun run() {
+            val s = BleHr.state.value
+            if (s is BleHrState.Live && System.currentTimeMillis() - lastSampleMs > SILENCE_LIMIT_MS) {
+                BleHr.set(BleHrState.Lost("The strap stopped sending heart rate. Tap retry, or check that the broadcast is still on."))
+            }
+            // Battery is re-read on the connection that is already open, every five minutes.
+            if (s is BleHrState.Live && System.currentTimeMillis() - lastBatteryMs > 5 * 60_000) {
+                runCatching { gatt?.let { g -> batteryChar?.let { g.readCharacteristic(it) } } }
+                    .onFailure { AppLog.e("ble", "Battery re-read failed", it) }
+            }
+            handler.postDelayed(this, 5_000)
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Live heart rate", NotificationManager.IMPORTANCE_LOW))
+        handler.postDelayed(watchdog, 5_000)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startInForeground()
+        when (intent?.action) {
+            ACTION_SCAN -> beginScan()
+            ACTION_CONNECT -> {
+                val address = intent.getStringExtra(EXTRA_ADDRESS)
+                val name = intent.getStringExtra(EXTRA_NAME) ?: address ?: "the strap"
+                if (address == null) BleHr.set(BleHrState.Refused("No device to connect to.")) else beginConnect(address, name)
+            }
+            ACTION_PROBE -> runProbe()
+            ACTION_STOP -> { shutdown(); return START_NOT_STICKY }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        closeGatt()
+        stopScan()
+        super.onDestroy()
+    }
+
+    // ---- notification ----
+
+    private fun startInForeground() {
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n: Notification = Notification.Builder(this, CHANNEL)
+            .setContentTitle("Aeon")
+            .setContentText(liveName.ifEmpty { "Live heart rate from the strap" })
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } else {
+            startForeground(NOTIF_ID, n)
+        }
+    }
+
+    // ---- permissions and adapter ----
+
+    private fun permitted(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+    } else {
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun adapter(): BluetoothAdapter? =
+        (getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+
+    // ---- scanning ----
+
+    private fun beginScan() {
+        if (!permitted()) { BleHr.set(BleHrState.NoPermission); return }
+        val a = adapter()
+        if (a == null) { BleHr.set(BleHrState.Unsupported); return }
+        if (!a.isEnabled) { BleHr.set(BleHrState.BluetoothOff); return }
+        closeGatt()
+        stopScan()
+        found.clear()
+        BleHr.set(BleHrState.Scanning)
+        val scanner = a.bluetoothLeScanner ?: run { BleHr.set(BleHrState.Unsupported); return }
+        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        try {
+            scanner.startScan(emptyList(), settings, callback)
+            scanning = true
+        } catch (e: SecurityException) {
+            AppLog.e("ble", "Scan refused", e); BleHr.set(BleHrState.NoPermission)
+        }
+        // A scan that found nothing still has to end somewhere: the list is published either way, so
+        // the screen can say "nothing found" instead of spinning for ever.
+        handler.postDelayed({ stopScan(); BleHr.set(BleHrState.Found(found.values.sortedBy { it.name })) }, 12_000)
+    }
+
+    private fun stopScan() {
+        if (!scanning) return
+        scanning = false
+        runCatching { adapter()?.bluetoothLeScanner?.stopScan(callback) }
+    }
+
+    private val callback = object : ScanCallback() {
+        override fun onScanResult(callbackType: Int, result: ScanResult) = add(result)
+
+        override fun onBatchScanResults(results: MutableList<ScanResult>) = results.forEach { add(it) }
+
+        override fun onScanFailed(errorCode: Int) {
+            AppLog.e("ble", "Scan failed $errorCode", null)
+            BleHr.set(BleHrState.Refused("Bluetooth scan failed (code $errorCode)."))
+        }
+    }
+
+    private fun add(r: ScanResult) {
+        val d = r.device ?: return
+        val name = runCatching { d.name }.getOrNull().orEmpty()
+        val services = r.scanRecord?.serviceUuids?.map { it.uuid } ?: emptyList()
+        val hr = services.contains(Hrs.SERVICE)
+        // Unnamed devices are not offered: a list of MAC addresses is not a choice anyone can make.
+        if (name.isBlank()) return
+        found[d.address] = BleDevice(d.address, name, hr)
+        if (scanning) BleHr.set(BleHrState.Found(found.values.sortedWith(compareByDescending<BleDevice> { it.advertisesHr }.thenBy { it.name })))
+    }
+
+    // ---- connecting ----
+
+    private fun beginConnect(address: String, name: String) {
+        if (!permitted()) { BleHr.set(BleHrState.NoPermission); return }
+        val a = adapter()
+        if (a == null) { BleHr.set(BleHrState.Unsupported); return }
+        if (!a.isEnabled) { BleHr.set(BleHrState.BluetoothOff); return }
+        stopScan()
+        closeGatt()
+        liveName = name
+        BleHr.set(BleHrState.Connecting(name))
+        startInForeground()
+        val device = try { a.getRemoteDevice(address) } catch (e: Exception) {
+            AppLog.e("ble", "Bad device address", e); BleHr.set(BleHrState.Refused("That device is no longer paired to this phone.")); return
+        }
+        gatt = try {
+            device.connectGatt(this, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        } catch (e: SecurityException) {
+            AppLog.e("ble", "Connect refused", e); BleHr.set(BleHrState.NoPermission); null
+        }
+        handler.postDelayed({
+            if (BleHr.state.value is BleHrState.Connecting) {
+                closeGatt()
+                BleHr.set(BleHrState.Refused("The strap did not answer. Zepp may be holding its connection, or the broadcast is off."))
+            }
+        }, CONNECT_TIMEOUT_MS)
+    }
+
+    private val gattCallback = object : BluetoothGattCallback() {
+        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                // 133 is the one everyone meets: the strap is at its two-connection limit, or the
+                // peripheral refused this central. Saying so is the whole point of this state.
+                closeGatt()
+                BleHr.set(BleHrState.Refused(
+                    if (status == 133) "The strap refused the connection (GATT 133). It may already be at its two connections, for example with Zepp and another app."
+                    else "The strap refused the connection (GATT $status)."
+                ))
+                return
+            }
+            if (newState == BluetoothProfile.STATE_CONNECTED) {
+                runCatching { g.discoverServices() }
+                    .onFailure { AppLog.e("ble", "Service discovery failed", it) }
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                closeGatt()
+                val s = BleHr.state.value
+                BleHr.set(if (s is BleHrState.Live) BleHrState.Lost("The strap disconnected.") else BleHrState.Refused("The strap closed the connection."))
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                closeGatt(); BleHr.set(BleHrState.Refused("Could not read the strap's services (GATT $status).")); return
+            }
+            val service = g.getService(Hrs.SERVICE)
+            val ch = service?.getCharacteristic(Hrs.MEASUREMENT)
+            if (ch == null) {
+                closeGatt()
+                BleHr.set(BleHrState.Refused("This device does not offer the standard heart rate service. Check that Heart Rate Broadcast is on."))
+                return
+            }
+            // Heart rate first: the reading is what the link exists for, and Android's GATT stack
+            // takes one descriptor write at a time.
+            runCatching {
+                g.setCharacteristicNotification(ch, true)
+                ch.getDescriptor(Hrs.CCCD)?.let { d ->
+                    d.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                    g.writeDescriptor(d)
+                }
+            }.onFailure {
+                AppLog.e("ble", "Subscribe failed", it)
+                closeGatt(); BleHr.set(BleHrState.Refused("The strap would not start sending heart rate."))
+            }
+            // The Battery Service is optional and is discovered in this same pass, on this same
+            // connection: a second GATT link for one byte would cost one of the strap's two slots.
+            // A strap that does not expose it leaves battery null, which the card says out loud.
+            batteryChar = g.getService(Hrs.BATTERY_SERVICE)?.getCharacteristic(Hrs.BATTERY_LEVEL)
+            runCatching { batteryChar?.let { g.readCharacteristic(it) } }
+                .onFailure { AppLog.e("ble", "Battery read failed", it) }
+        }
+
+        override fun onCharacteristicRead(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+            if (characteristic.uuid == Hrs.BATTERY_LEVEL) onBattery(value, status)
+        }
+
+        @Suppress("DEPRECATION")
+        override fun onCharacteristicRead(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            if (characteristic.uuid != Hrs.BATTERY_LEVEL) return
+            onBattery(characteristic.value ?: return, status)
+        }
+
+        override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            if (characteristic.uuid == Hrs.ALERT_LEVEL) {
+                val prev = BleHr.probe.value.orEmpty()
+                BleHr.setProbe(prev + (if (status == BluetoothGatt.GATT_SUCCESS) " The strap accepted the write." else " The strap rejected the write (GATT $status)."))
+            }
+        }
+
+        override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                closeGatt(); BleHr.set(BleHrState.Refused("The strap would not start sending heart rate (GATT $status)."))
+            }
+        }
+
+        override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
+            if (characteristic.uuid == Hrs.MEASUREMENT) onFrame(value)
+        }
+
+        @Suppress("DEPRECATION")
+        override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+            if (characteristic.uuid != Hrs.MEASUREMENT) return
+            val v = characteristic.value ?: return
+            onFrame(v)
+        }
+    }
+
+    /**
+     * Find-my-device, asked as a question rather than offered as a feature.
+     *
+     * The standard Immediate Alert Service is optional and Amazfit's own find-device does not use it,
+     * so the likely answer is that the strap does not implement it. This reports what actually
+     * happened: no service, a refused write, or a write the strap accepted. Whether the strap then
+     * buzzes is something only the person holding it can see, so the text says to watch it.
+     */
+    private fun runProbe() {
+        val g = gatt
+        if (g == null) { BleHr.setProbe("Connect to the strap first, then run the check."); return }
+        val ch = g.getService(Hrs.IMMEDIATE_ALERT)?.getCharacteristic(Hrs.ALERT_LEVEL)
+        if (ch == null) {
+            BleHr.setProbe("No Immediate Alert service (0x1802) on this strap, so find-my-device is not available over the standard profile.")
+            return
+        }
+        val queued = runCatching {
+            @Suppress("DEPRECATION")
+            ch.value = byteArrayOf(0x02)   // Alert Level: high
+            @Suppress("DEPRECATION")
+            g.writeCharacteristic(ch)
+        }.getOrElse { BleHr.setProbe("Alert Level found, but the write failed: ${it.javaClass.simpleName}"); return }
+        BleHr.setProbe(if (queued) "Alert Level found. High alert sent: watch the strap." else "Alert Level found, but Android refused to send the write.")
+        handler.postDelayed({
+            runCatching {
+                @Suppress("DEPRECATION")
+                ch.value = byteArrayOf(0x01)   // Alert Level: mild
+                @Suppress("DEPRECATION")
+                g.writeCharacteristic(ch)
+            }
+            val prev = BleHr.probe.value.orEmpty()
+            BleHr.setProbe(prev + " Mild level also sent: say whether the strap's reaction differed.")
+        }, 4_000)
+    }
+
+    private fun onFrame(value: ByteArray) {
+        val f = HrParser.parse(value) ?: return
+        lastSampleMs = System.currentTimeMillis()
+        lastBpm = f.bpm
+        lastContact = f.contact
+        BleHr.set(BleHrState.Live(f.bpm, f.contact, lastSampleMs, battery))
+        val minute = lastSampleMs / 60_000
+        scope.launch {
+            runCatching { AppDb.get(applicationContext).dao().upsertBle(listOf(BleHrMinute(minute, f.bpm.toDouble()))) }
+                .onFailure { AppLog.e("ble", "Could not store a live sample", it) }
+        }
+    }
+
+    /**
+     * Battery is a display value, not a measurement: a strap that has no Battery Service simply never
+     * calls this, and the card keeps saying the level is unknown instead of showing zero.
+     */
+    private fun onBattery(value: ByteArray, status: Int) {
+        if (status != BluetoothGatt.GATT_SUCCESS) {
+            AppLog.e("ble", "Battery read failed $status", null)
+            return
+        }
+        val level = HrParser.batteryLevel(value) ?: return
+        battery = level
+        lastBatteryMs = System.currentTimeMillis()
+        val bpm = lastBpm
+        if (bpm != null) BleHr.set(BleHrState.Live(bpm, lastContact, lastSampleMs, battery))
+    }
+
+    private fun closeGatt() {
+        runCatching { gatt?.disconnect() }
+        runCatching { gatt?.close() }
+        gatt = null
+    }
+
+    private fun shutdown() {
+        stopScan()
+        closeGatt()
+        BleHr.set(BleHrState.Idle)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+}

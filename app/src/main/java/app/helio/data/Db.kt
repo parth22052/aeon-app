@@ -16,8 +16,8 @@ data class DailyMetrics(
     // Distance and energy. Distance can come from the phone's GPS during an outdoor session, not
     // from the strap (it has no GPS), so the UI must say which it is rather than comparing them.
     val distanceM: Double? = null,
-    // Which apps wrote the distance records behind distanceM, comma separated. The strap has no GPS,
-    // so an outdoor session's distance can come from the phone, and the UI says which it is.
+    // The package of the app whose distance records made distanceM. The strap has no GPS, so an
+    // outdoor session's distance can come from the phone, and the UI names it when it does.
     val distanceOrigin: String? = null,
     val activeKcal: Double? = null,
     val totalKcal: Double? = null,
@@ -27,6 +27,18 @@ data class DailyMetrics(
     val lightMin: Int? = null,
     val remMin: Int? = null,
     val awakeMin: Int? = null,
+    // The package of the app each value came from. One app per value, never a blend. Null means the
+    // value is absent; a package that is not Zepp is what the screen marks as not the strap's.
+    val restingHrSrc: String? = null,
+    val hrvSrc: String? = null,
+    val sleepSrc: String? = null,
+    val stepsSrc: String? = null,
+    val spo2Src: String? = null,
+    val respSrc: String? = null,
+    val strainSrc: String? = null,
+    val activeKcalSrc: String? = null,
+    val totalKcalSrc: String? = null,
+    val skinTempSrc: String? = null,
 )
 
 /** One Health Connect exercise session. typeId is the Health Connect exercise type, unresolved. */
@@ -37,15 +49,24 @@ data class ExerciseSession(
     val startMs: Long,
     val endMs: Long,
     val title: String?,
+    /** The app that wrote it, so the screen can name anything that is not the strap. */
+    val origin: String? = null,
 )
 
-/** One minute of heart rate, averaged from the samples Health Connect holds for that minute. */
+/** One minute of heart rate, averaged from one app's samples for that minute. */
 @Entity(tableName = "hr_samples", primaryKeys = ["day", "minute"])
-data class HrSample(val day: String, val minute: Int, val bpm: Double)
+data class HrSample(val day: String, val minute: Int, val bpm: Double, val origin: String? = null)
 
-/** One oxygen saturation reading, at the minute Health Connect recorded it. */
+/** One oxygen saturation reading, at the minute it was recorded, from one app. */
 @Entity(tableName = "spo2_samples", primaryKeys = ["day", "minute"])
-data class Spo2Sample(val day: String, val minute: Int, val pct: Double)
+data class Spo2Sample(val day: String, val minute: Int, val pct: Double, val origin: String? = null)
+
+/**
+ * One minute of live heart rate from the strap over the standard Bluetooth heart rate service.
+ * Keyed by epoch minute so it can be lined up against a Health Connect minute without a zone.
+ */
+@Entity(tableName = "ble_hr_minutes")
+data class BleHrMinute(@PrimaryKey val epochMinute: Long, val bpm: Double)
 
 @Entity(tableName = "sync_status")
 data class SyncStatus(
@@ -67,12 +88,15 @@ data class SyncStatus(
     @Query("SELECT * FROM spo2_samples ORDER BY day DESC, minute ASC LIMIT 1200") fun recentSpo2(): Flow<List<Spo2Sample>>
     @Query("DELETE FROM spo2_samples") suspend fun clearSpo2()
     @Upsert suspend fun upsertSpo2(rows: List<Spo2Sample>)
+    @Query("SELECT * FROM ble_hr_minutes WHERE epochMinute >= :from") suspend fun bleSince(from: Long): List<BleHrMinute>
+    @Upsert suspend fun upsertBle(rows: List<BleHrMinute>)
+    @Query("DELETE FROM ble_hr_minutes WHERE epochMinute < :before") suspend fun pruneBle(before: Long)
     @Query("SELECT * FROM sync_status WHERE id=1") fun status(): Flow<SyncStatus?>
     @Query("SELECT * FROM sync_status WHERE id=1") suspend fun statusOnce(): SyncStatus?
     @Upsert suspend fun setStatus(s: SyncStatus)
 }
 
-@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class], version = 7, exportSchema = false)
+@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class, BleHrMinute::class], version = 10, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): MetricsDao
     companion object {
