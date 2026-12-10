@@ -176,8 +176,15 @@ class HealthConnectReader(
         val totalDay = byDayThenOrigin(all(hc, TotalCaloriesBurnedRecord::class, range)) { it.startTime.atZone(zone).toLocalDate() }
             .mapValues { oneSource(it.value) }
         // Skin temperature is a delta from the wearer's own baseline, which is what the field holds:
-        // a bare temperature would be a number without the person it belongs to.
-        val skinDay = byDayThenOrigin(all(hc, SkinTemperatureRecord::class, range)) { it.time.atZone(zone).toLocalDate() }
+        // a bare temperature would be a number without the person it belongs to. This client version
+        // models it as a series of samples rather than one reading per record, so it is flattened to
+        // samples first and then grouped by day and app like every other metric.
+        val skinSamples = all(hc, SkinTemperatureRecord::class, range).flatMap { r ->
+            r.samples.map { s -> s to r.metadata.dataOrigin.packageName }
+        }
+        val skinDay = skinSamples
+            .groupBy { it.first.time.atZone(zone).toLocalDate() }
+            .mapValues { (_, v) -> v.groupBy { it.second } }
             .mapValues { oneSource(it.value) }
         val hrDay = samplesByDayThenOrigin(all(hc, HeartRateRecord::class, range), zone)
             .mapValues { oneSource(it.value) }
@@ -213,7 +220,7 @@ class HealthConnectReader(
                 sleepMinutes = sleep?.let { p -> p.second.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }.toInt() },
                 steps = stepsDay[d]?.second?.sumOf { it.count }?.toInt(),
                 spo2Pct = spo2Day[d]?.second?.map { it.percentage.value }?.average(),
-                skinTempDeltaC = skinDay[d]?.second?.mapNotNull { it.delta?.inCelsius }?.takeIf { it.isNotEmpty() }?.average(),
+                skinTempDeltaC = skinDay[d]?.second?.mapNotNull { it.first.delta?.inCelsius }?.takeIf { it.isNotEmpty() }?.average(),
                 respRate = respDay[d]?.second?.map { it.rate }?.average(),
                 strain = minuteHr.takeIf { it.isNotEmpty() }?.let { app.helio.domain.Load.strainForDay(it, dayResting, maxHr, profile.male, d == end) },
                 bedMinute = main?.let { s -> s.startTime.atZone(zone).let { z -> z.hour * 60 + z.minute }.let { m -> if (m < 720) m + 1440 else m } },
