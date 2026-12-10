@@ -15,32 +15,9 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
-      # One debug keystore for the repo, kept across runs.
-      #
-      # A GitHub runner is a fresh machine, so Gradle generated a new debug key on every build. Each
-      # APK was therefore signed by a different key, and Android refuses to install an update whose
-      # signature changed: "You cannot install the app on your device". Caching the keystore is what
-      # makes successive builds install over each other. It is a debug key, so it lives in the cache
-      # rather than in the repo or a secret.
-      - name: Restore the debug keystore
-        uses: actions/cache@v4
-        with:
-          path: keystore
-          key: aeon-debug-keystore-v2
-      - name: Install the debug keystore
-        run: |
-          mkdir -p ~/.android keystore
-          if [ -f keystore/debug.keystore ]; then
-            cp keystore/debug.keystore ~/.android/debug.keystore
-          elif [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android \
-              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
-          # Keep a copy for the cache, and print the key so a changed signature is visible in the log
-          # rather than showing up later as "You cannot install the app on your device".
-          cp ~/.android/debug.keystore keystore/debug.keystore
-          keytool -list -v -keystore ~/.android/debug.keystore -storepass android | grep -i "SHA256:" 
+      # The debug key is the keystore committed at the repo root (see app/build.gradle.kts), so
+      # every CI build carries the same signature and installs over the last one. The fingerprint
+      # is printed after the build so a changed signature shows up in the log.
       - run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Signing key fingerprint
         run: |
@@ -52,6 +29,14 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with: { name: aeon-debug-apk, path: app/build/outputs/apk/debug/*.apk }
+      # A copy named after the commit, so five downloads never all land as "app-debug.apk".
+      - name: Name the APK after the commit
+        run: |
+          mkdir -p named
+          cp app/build/outputs/apk/debug/app-debug.apk "named/aeon-debug-$(git rev-parse --short HEAD).apk"
+          ls -l named
+      - uses: actions/upload-artifact@v4
+        with: { name: aeon-debug-named, path: named/*.apk }
       - uses: actions/upload-artifact@v4
         with: { name: seed-test-apk, path: app/build/outputs/apk/androidTest/debug/*.apk }
       - run: gradle -PciSeed :app:assembleDebug
