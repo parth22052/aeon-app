@@ -334,10 +334,15 @@ Whether or not that lands, three rules from `apple-design` §12 are not yet in t
 - **Never stack a light translucent surface on another.** `SettingsScreen`'s error log box uses
   `.glass(18.dp, C.Text, 0.05f)` inside a screen that is itself translucent. That is the collapse
   case: it should be a solid `C.Card` fill with a hairline, not a third glass layer.
-- **Scroll edge, not divider.** The 170dp bottom scrim in `MainActivity` is a good start and is
-  already the right shape (transparent to solid, only where the bar overlaps). It should fade in
-  with scroll position rather than being permanently painted: at scroll top there is nothing behind
-  the bar, so the gradient is dimming content that is not there.
+- **Scroll edge, not divider, and never zero.** The 170dp bottom scrim in `MainActivity` is the
+  right shape (transparent to solid, only where the bar overlaps). It must be painted whenever
+  content sits under the bar, which includes a screen at rest. The first version of this item said
+  the scrim should fade in with scroll because at scroll top nothing is behind the bar. That was
+  wrong, and the 6c286ed frames show it: on Today the Distance and energy card runs under the bar
+  at rest, on You the Settings row does, and at `fontScale` 1.3 on You the primary button itself
+  sits behind it. Gate the scrim on whether content is under the bar
+  (`scroll.canScrollForward || scroll.value > 0`), not on scroll offset, and leave it unpainted
+  only when the whole screen fits the viewport.
 
 ## 10. Typography: `Theme.kt`, `object T`
 
@@ -457,12 +462,18 @@ repository (see §1).
 
 Every item here is a pixel claim, so each one is checked on a rendered frame, not in code review.
 
-- Slow the emulator's animation scale to 5x and capture the press, the tab change and the card
-  reveal. At 5x a 90ms press floor is visible as a held state; without it, a fast tap shows nothing.
+- Slow the emulator's animation scale and capture the press, the tab change and the card reveal.
+  At 10x a 90ms press floor is visible as a held state; without it, a fast tap shows nothing. The
+  capture has to land inside the transition, so tap and screenshot in one breath. A helper that
+  settles for two seconds after the tap captures the end state at any scale and the frame then
+  proves nothing: the first version of this item said 5x, was run through the settling helper, and
+  its four stills came out identical. Use the clip as the second source, because it records at 1x
+  and holds two to four frames of every transition.
 - Frame-step the tab transition and confirm the outgoing screen's fade ends before the incoming
   screen's slide finishes.
 - Confirm the reveal does not re-run: switch Today to Sleep and back, and check that Today's cards
-  are already at full opacity.
+  are already at full opacity. Check the positive case too, a frame caught in the first second
+  after a cold launch, or the set proves only that the reveal is absent and not that it works.
 - Count the cards on a 320x640 render and confirm the stagger total is under 400ms.
 - With `fontScale` at 1.3, check that the ring centre text and its caption do not collide.
 - With animations off in system settings, check the skeleton still moves (opacity) and nothing
