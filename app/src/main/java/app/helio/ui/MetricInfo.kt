@@ -1,5 +1,6 @@
 package app.helio.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -22,7 +24,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -149,9 +154,11 @@ object Info {
         ),
         "energy" to MetricInfo(
             title = "Energy burned",
-            what = "Active and total calories burned, as the device that wrote them to Health Connect reported them.",
+            what = "Active calories burned, as the app that wrote them to Health Connect reported them, and a total only when that same app wrote one.",
             noEstablishedNormal = true,
-            note = "There is no normal daily calorie figure; it depends on your body and on what you did. Aeon sets no target.",
+            note = "There is no normal daily calorie figure; it depends on your body and on what you did. Aeon sets no target. " +
+                "A total has to include the active figure, so Aeon shows a total only when one app wrote both and the total is at least the active number. " +
+                "When the app that wrote active energy wrote no total, the total reads not provided: a total from a different app would be counting different activity, and a total below active cannot be true.",
         ),
     )
 
@@ -176,17 +183,41 @@ fun InfoDot(key: String, onOpen: (String) -> Unit, tint: Color = C.Dim) {
 @Composable
 fun InfoPage(key: String, onClose: () -> Unit) {
     val p = Info.get(key)
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(C.Bg)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 18.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Close", style = T.bodyStrong, color = C.Teal, modifier = Modifier.clickable { onClose() })
+    Column(Modifier.fillMaxSize().background(C.Bg)) {
+        // The way out sits in a pinned bar at the top right, inside the status bar inset. It used to
+        // be a "Close" word at the top left of the scrolling column, which drew underneath the status
+        // bar: the page had no visible control at all. The bar is pinned so it is still there after
+        // scrolling to the end of a long page, and the touch target is 48dp with a 36dp disc drawn
+        // inside it, so it is easy to hit. Every info page is this one composable, so all of them get it.
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClose),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.size(36.dp).background(C.Card, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(Modifier.size(14.dp)) {
+                        val w = 2.dp.toPx()
+                        drawLine(C.Text, Offset(0f, 0f), Offset(size.width, size.height), w, StrokeCap.Round)
+                        drawLine(C.Text, Offset(size.width, 0f), Offset(0f, size.height), w, StrokeCap.Round)
+                    }
+                }
+            }
         }
-        Spacer(Modifier.height(18.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(top = 6.dp),
+        ) {
         if (p == null) {
             Text("No page for this metric yet.", style = T.body, color = C.Dim)
             return@Column
@@ -230,6 +261,7 @@ fun InfoPage(key: String, onClose: () -> Unit) {
         ) {
             Text("Aeon shows these numbers. It does not diagnose anything. If a reading worries you, take it to a doctor.", style = T.caption, color = C.Dim)
         }
-        Spacer(Modifier.height(60.dp))
+            Spacer(Modifier.height(60.dp))
+        }
     }
 }

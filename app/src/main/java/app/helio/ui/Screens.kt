@@ -425,13 +425,22 @@ private fun DistanceCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}
                 Row2("Active energy", t.activeKcal?.let { "%.0f kcal".format(it) } ?: "Not provided")
                 Hairline()
                 Row2("Total energy", t.totalKcal?.let { "%.0f kcal".format(it) } ?: "Not provided")
+                if (t.totalKcal == null && t.activeKcal != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "No total is shown because the app that wrote active energy did not write a total. " +
+                            "A total has to include active energy, and a total from a different app would " +
+                            "be counting different activity, so Aeon shows neither rather than a total below active.",
+                        style = T.caption, color = C.Dim,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
         Text(
             "The strap has no GPS, so an outdoor session's distance can come from your phone instead. " +
                 "That is a different measurement from the strap's and will not match Zepp's number. " +
-                "Active energy is what you burned moving; total energy adds your resting burn.",
+                "Active energy is what you burned moving; a total is shown only when the same app wrote both.",
             style = T.caption, color = C.Dim,
         )
     }

@@ -222,6 +222,20 @@ class HealthConnectReader(
                 .orEmpty()
             val bleToday = bleByDay[d].orEmpty()
             val minuteHr = HrMinutes.merge(hcMinuteHr, bleToday)
+            // Energy: a total has to include the active figure, so the pair is only usable when one
+            // app wrote both. Zepp writes activity energy and not always a total, and the phone writes
+            // a total that covers only what the phone itself tracked. Taking the strap's active next
+            // to the phone's total is what put "Active energy 117 kcal" above "Total energy 32 kcal"
+            // on the same card, which cannot be true. Where the two do not come from one app, or the
+            // total is below active, the total is stored as absent rather than as a wrong number.
+            val activeKcalToday = activeDay[d]?.second?.sumOf { it.energy.inKilocalories }
+            val rawTotalKcal = totalDay[d]?.second?.sumOf { it.energy.inKilocalories }
+            val totalUsable = rawTotalKcal != null && when {
+                activeDay[d] == null -> true
+                totalDay[d]?.first != activeDay[d]?.first -> false
+                activeKcalToday == null -> true
+                else -> rawTotalKcal >= activeKcalToday
+            }
             DailyMetrics(
                 day = d.toString(),
                 restingHr = rhrDay[d]?.second?.map { it.beatsPerMinute }?.average()?.toInt(),
@@ -237,8 +251,8 @@ class HealthConnectReader(
                 wakeMinute = main?.let { s -> s.endTime.atZone(zone).let { z -> z.hour * 60 + z.minute } },
                 distanceM = distanceDay[d]?.second?.sumOf { it.distance.inMeters },
                 distanceOrigin = distanceDay[d]?.first,
-                activeKcal = activeDay[d]?.second?.sumOf { it.energy.inKilocalories },
-                totalKcal = totalDay[d]?.second?.sumOf { it.energy.inKilocalories },
+                activeKcal = activeKcalToday,
+                totalKcal = if (totalUsable) rawTotalKcal else null,
                 deepMin = stageMin(main, SleepSessionRecord.STAGE_TYPE_DEEP),
                 lightMin = stageMin(main, SleepSessionRecord.STAGE_TYPE_LIGHT),
                 remMin = stageMin(main, SleepSessionRecord.STAGE_TYPE_REM),
@@ -251,7 +265,7 @@ class HealthConnectReader(
                 respSrc = respDay[d]?.first,
                 strainSrc = if (bleToday.isNotEmpty()) Origins.BLE else hrDay[d]?.first,
                 activeKcalSrc = activeDay[d]?.first,
-                totalKcalSrc = totalDay[d]?.first,
+                totalKcalSrc = if (totalUsable) totalDay[d]?.first else null,
                 skinTempSrc = skinDay[d]?.first,
             )
         }
