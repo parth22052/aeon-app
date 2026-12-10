@@ -224,6 +224,10 @@ for spec in "960x1920:480:2x" "1440x2880:720:3x"; do
   shot "06-${TAG}-Today-bottom"
   tap_text "Health"; sleep 2; on_app "$TAG-health"; shot "06-${TAG}-Health"
 done
+# The selected pill's own corner at both ends of the bar. Today is the leftmost position and You the
+# rightmost, where the pill used to run parallel to the bar's own curve; a middle tab is the control,
+# so a fix at the ends cannot quietly regress the middle. Still at 3x from the loop above.
+for t in Today Age You; do tap_text "$t"; sleep 2; shot "09-pill-$t"; done
 adb shell wm size reset; adb shell wm density reset; sleep 2
 
 # ---- Text at 1.3x. The ring's centre text is sized from its own width, so this is the frame that
