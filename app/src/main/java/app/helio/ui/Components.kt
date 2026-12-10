@@ -1,7 +1,6 @@
 package app.helio.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -91,8 +90,24 @@ fun Modifier.pressable(onClick: () -> Unit, haptic: HapticFeedbackType? = null):
 private const val PressScale = 0.972f
 private const val PressFloorMs = 90L
 
-/** Counter so cards on one page fade and slide in one after another. */
-val LocalReveal = compositionLocalOf { intArrayOf(0) }
+/**
+ * Reveal state for the cards on one screen: a counter so they arrive in order, and whether they
+ * should animate at all. A screen that has already been seen appears complete, because a reveal
+ * that re-runs on every tab switch is an animation a user meets twenty times a day.
+ */
+class RevealState(val animate: Boolean = true) { var index = 0 }
+
+val LocalReveal = compositionLocalOf { RevealState() }
+
+/**
+ * Stagger between cards, non-uniform and capped: the first waits longest, the fourth onward share
+ * the last step. Four steps plus the entrance is 350ms, which is as much arriving content as a
+ * screen can carry before it reads as slow.
+ */
+private val StaggerMs = intArrayOf(40, 34, 30, 26)
+
+private fun staggerFor(idx: Int): Long =
+    (0 until idx.coerceAtMost(StaggerMs.size)).sumOf { StaggerMs[it] }.toLong()
 
 /**
  * The one card shape in the app. Staggered reveal on first composition, glass surface, optional
@@ -106,21 +121,24 @@ fun AeonCard(
     padding: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val counter = LocalReveal.current
-    val idx = remember { counter[0]++ }
+    val reveal = LocalReveal.current
+    val idx = remember { reveal.index++ }
     val motion = LocalMotion.current
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        if (!motion) {
+        if (!motion || !reveal.animate) {
             a.snapTo(1f)
         } else {
-            kotlinx.coroutines.delay(idx * Motion.staggerMs.toLong())
-            a.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+            kotlinx.coroutines.delay(staggerFor(idx))
+            // Ease.out, not FastOutSlowInEasing: an ease-in-out starts slowly, which is the frame
+            // the user is already watching.
+            a.animateTo(1f, tween(Motion.enterMs, easing = Ease.out))
         }
     }
     var m = modifier
         .fillMaxWidth()
-        .graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 16.dp.toPx() }
+        // 8dp, not 16: at 16 the card reads as arriving from off-screen rather than settling in.
+        .graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 8.dp.toPx() }
         .glass(26.dp, tint)
     if (onClick != null) m = m.pressable(onClick)
     Column(m.padding(padding), content = content)

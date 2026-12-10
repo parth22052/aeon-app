@@ -97,7 +97,10 @@ private fun Page(
             Spacer(Modifier.height(8.dp))
             Text(title, style = T.display, color = C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        CompositionLocalProvider(LocalReveal provides intArrayOf(0)) {
+        // A fresh counter per screen, so cards on this page number from zero, while the decision to
+        // animate at all comes from whoever put the screen on display: a tab seen before is complete
+        // on arrival.
+        CompositionLocalProvider(LocalReveal provides RevealState(LocalReveal.current.animate)) {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
         }
         // Clear the floating bar at the bottom of the scroll, whatever the system navigation

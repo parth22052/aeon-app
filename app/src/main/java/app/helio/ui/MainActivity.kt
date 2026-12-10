@@ -65,6 +65,13 @@ class MainActivity : ComponentActivity() {
                     // Sync on app open and when returning to the app (this also catches permission revoked in settings).
                     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.syncNow() }
                     var tab by remember { mutableStateOf(Tab.Today) }
+                    // Tabs already opened once. The card reveal is for a screen's first appearance,
+                    // not for navigation between screens the user has already seen; without this the
+                    // whole stagger re-ran on every tab switch, which is the animation a user meets
+                    // most often and the one they should meet least.
+                    var visited by remember { mutableStateOf(setOf<Tab>()) }
+                    val animateReveal = remember(tab) { tab !in visited }
+                    LaunchedEffect(tab) { if (tab !in visited) visited = visited + tab }
                     var settings by remember { mutableStateOf(false) }
                     var granted by remember { mutableStateOf(false) }
                     LaunchedEffect(status) {
@@ -119,6 +126,7 @@ class MainActivity : ComponentActivity() {
                                 // screenshot path only, where it is invoked explicitly.
                                 val days = real
                                 val motion = LocalMotion.current
+                                CompositionLocalProvider(LocalReveal provides RevealState(animateReveal)) {
                                 AnimatedContent(tab, transitionSpec = {
                                     val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
                                     val slide: FiniteAnimationSpec<IntOffset> =
@@ -133,6 +141,7 @@ class MainActivity : ComponentActivity() {
                                         Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples)
                                         Tab.You -> YouScreen(status, granted, grant, syncNow, { settings = true }, openHc, permMsg, false)
                                     }
+                                }
                                 }
                             }
                             // Scrim under the floating bar so scrolling content never collides with it.
