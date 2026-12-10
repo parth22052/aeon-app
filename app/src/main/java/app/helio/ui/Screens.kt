@@ -312,8 +312,7 @@ fun TodayScreen(
                 Text(note, style = T.caption, color = C.Dim)
             }
         }
-        StepsCard(days, onInfo)
-        DistanceCard(days, onInfo)
+        MovementCard(days, onInfo)
         AeonCard(tint = C.Blue) {
             Label("Insight")
             Spacer(Modifier.height(6.dp))
@@ -359,19 +358,27 @@ fun TodayScreen(
     }
 }
 
-/** Steps: today's count, the last seven days as bars, and the week's average. */
+/**
+ * Movement: steps as the one large figure, the last seven days as bars, and distance and energy as
+ * lines under it. These were two cards, each with its own large number and its own footnote, which
+ * made two figures of very different importance look equally important and cost a card boundary to
+ * say so. One card, one headline figure, the rest on a line.
+ */
 @Composable
-private fun StepsCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}) {
+private fun MovementCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}) {
     val week = days.take(7).reversed()
-    val today = days.firstOrNull()?.steps
-    val todaySrc = days.firstOrNull()?.stepsSrc
+    val t = days.firstOrNull()
+    val today = t?.steps
+    val todaySrc = t?.stepsSrc
     val weekSources = week.mapNotNull { it.stepsSrc }.distinct()
     val recorded = week.mapNotNull { it.steps }
     val peak = recorded.maxOrNull() ?: 0
     val avg = recorded.takeIf { it.isNotEmpty() }?.average()?.toInt()
+    val km = t?.distanceM?.let { it / 1000.0 }
+    val distanceSource = Origins.marker(t?.distanceOrigin)
     AeonCard(tint = C.Blue) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Label("Steps")
+            Label("Movement")
             Spacer(Modifier.width(6.dp))
             InfoDot("steps", onInfo)
             Spacer(Modifier.weight(1f))
@@ -389,26 +396,26 @@ private fun StepsCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}) {
         // No bars at all when the week has no counts: seven minimum-height stubs read as a broken
         // chart, which is worse than saying nothing.
         if (peak > 0) {
-        Spacer(Modifier.height(16.dp))
-        Row(
-            Modifier.fillMaxWidth().height(54.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            week.forEachIndexed { i, d ->
-                val frac = if (peak > 0 && d.steps != null) d.steps.toFloat() / peak else 0f
-                val isToday = i == week.lastIndex
-                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(frac.coerceIn(0.05f, 1f))
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (isToday) C.Blue else C.Blue.copy(alpha = 0.26f))
-                    )
+            Spacer(Modifier.height(16.dp))
+            Row(
+                Modifier.fillMaxWidth().height(54.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                week.forEachIndexed { i, d ->
+                    val frac = if (peak > 0 && d.steps != null) d.steps.toFloat() / peak else 0f
+                    val isToday = i == week.lastIndex
+                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(frac.coerceIn(0.05f, 1f))
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (isToday) C.Blue else C.Blue.copy(alpha = 0.26f))
+                        )
+                    }
                 }
             }
-        }
         }
         Spacer(Modifier.height(10.dp))
         Text("Days with no record stay blank.", style = T.caption, color = C.Dim)
@@ -416,63 +423,36 @@ private fun StepsCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}) {
         // every day, including the ones the phone counted.
         SourceNote("Steps" to todaySrc)
         if (weekSources.size > 1) {
-            Text("Some days this week come from another source.", style = T.caption, color = C.Amber)
+            Text("Some days this week come from another source.", style = T.caption, color = C.Dim)
         }
-    }
-}
-
-/**
- * Distance and energy. The strap has no GPS, so an outdoor session's distance can come from the
- * phone, and that is a different number from anything the strap would say. The card names the source
- * rather than leaving him to compare two distances and wonder which one moved.
- */
-@Composable
-private fun DistanceCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}) {
-    val t = days.firstOrNull()
-    val km = t?.distanceM?.let { it / 1000.0 }
-    val source = Origins.marker(t?.distanceOrigin)
-    AeonCard(tint = C.Teal) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Label("Distance and energy")
-            Spacer(Modifier.width(6.dp))
-            InfoDot("distance", onInfo)
-        }
-        Spacer(Modifier.height(6.dp))
-        if (km == null && t?.activeKcal == null && t?.totalKcal == null) {
+        Hairline()
+        Row2(
+            "Distance",
+            km?.let { "%.2f km".format(it) } ?: "Not provided",
+            if (km == null) C.Dim else C.Text,
+            sub = distanceSource?.let { "Distance $it" },
+            infoKey = "distance", onInfo = onInfo,
+        )
+        Hairline()
+        Row2(
+            "Active energy",
+            t?.activeKcal?.let { "%.0f kcal".format(it) } ?: "Not provided",
+            infoKey = "energy", onInfo = onInfo,
+        )
+        Hairline()
+        Row2("Total energy", t?.totalKcal?.let { "%.0f kcal".format(it) } ?: "Not provided")
+        if (t?.totalKcal == null && t?.activeKcal != null) {
+            Spacer(Modifier.height(6.dp))
             Text(
-                "No distance or energy for today. Zepp sends distance for the sessions it tracks, and energy only if it writes it to Health Connect.",
-                style = T.body, color = C.Dim,
+                "No total: the app that wrote active energy did not write a total, and a total from a " +
+                    "different app would count different activity.",
+                style = T.caption, color = C.Dim,
             )
-        } else {
-            if (km != null) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("%.2f".format(km), style = T.metric, color = C.Text)
-                    Spacer(Modifier.width(8.dp))
-                    Text("km today", style = T.caption, color = C.Dim, modifier = Modifier.padding(bottom = 7.dp))
-                }
-                if (source != null) Text("Distance $source", style = T.caption, color = C.Amber)
-            }
-            if (t?.activeKcal != null || t?.totalKcal != null) {
-                Hairline()
-                Row2("Active energy", t.activeKcal?.let { "%.0f kcal".format(it) } ?: "Not provided")
-                Hairline()
-                Row2("Total energy", t.totalKcal?.let { "%.0f kcal".format(it) } ?: "Not provided")
-                if (t.totalKcal == null && t.activeKcal != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "No total is shown because the app that wrote active energy did not write a total. " +
-                            "A total has to include active energy, and a total from a different app would " +
-                            "be counting different activity, so Aeon shows neither rather than a total below active.",
-                        style = T.caption, color = C.Dim,
-                    )
-                }
-            }
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "The strap has no GPS, so an outdoor session's distance can come from your phone instead. " +
-                "That is a different measurement from the strap's and will not match Zepp's number. " +
-                "Active energy is what you burned moving; a total is shown only when the same app wrote both.",
+            "The strap has no GPS, so distance can come from your phone instead. That is a different " +
+                "measurement from the strap's and will not match Zepp's number.",
             style = T.caption, color = C.Dim,
         )
     }
@@ -745,7 +725,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
             }
             SourceNote("Sleep" to week.firstOrNull()?.sleepSrc)
             if (week.mapNotNull { it.sleepSrc }.distinct().size > 1) {
-                Text("Some nights this week come from another source.", style = T.caption, color = C.Amber)
+                Text("Some nights this week come from another source.", style = T.caption, color = C.Dim)
             }
         }
         AeonCard(tint = C.Blue) {
