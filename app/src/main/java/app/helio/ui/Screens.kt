@@ -346,6 +346,8 @@ fun TodayScreen(
                 "Strain" to t?.strainSrc,
             )
         }
+        // The battery gets its own card now that the rings card is gone: one value, one bar.
+        AeonCard(tint = C.Teal) {
             // The strap's battery, as last recorded, with when. A disconnected strap must not make the
             // number vanish: the last reading stays, labelled with its age, and a fresh reading replaces
             // it whenever a session is open.
