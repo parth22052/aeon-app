@@ -31,6 +31,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.helio.domain.Zones
@@ -174,9 +176,13 @@ object Info {
 /** The small i beside a value. Deliberately an i in a circle, the usual mark for an explanation. */
 @Composable
 fun InfoDot(key: String, onOpen: (String) -> Unit, tint: Color = C.Dim) {
+    // Named for a screen reader, which otherwise announces a bare "i". It is also what makes the
+    // page reachable by name: the mark is a glyph, and a glyph is not a label.
+    val name = Info.get(key)?.title ?: key
     Box(
         Modifier
             .size(16.dp)
+            .semantics { contentDescription = "About $name" }
             .border(1.dp, tint.copy(alpha = 0.65f), CircleShape)
             .clickable { onOpen(key) },
         contentAlignment = Alignment.Center,

@@ -140,8 +140,12 @@ tap_text "You"; sleep 2
 tap_text "Strap controls"; sleep 2; shot 06-strap
 tap_text "Close"; sleep 2
 tap_text "Health"; sleep 2
-tap_text "i"; sleep 2; shot 05-info-close
+# By name, not by the glyph: the info marks announce what page they open, so the frame that matters
+# can be the zones page rather than whichever dot happened to come first on the screen.
+tap_text "About Heart rate"; sleep 2; shot 05-info-close
 tap_text "Close"; sleep 2; shot 05-info-closed
+tap_text "About Heart rate zones"; sleep 2; shot 05-info-zones
+tap_text "Close"; sleep 2
 launch 18   # back to Aeon: the Health tab's "Grant access" row leaves it for Health Connect
 shot 03-after-grant
 # Scroll each long screen to the bottom: the last card and its footnote must clear the floating
