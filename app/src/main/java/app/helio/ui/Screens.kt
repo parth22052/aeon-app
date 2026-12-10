@@ -484,7 +484,17 @@ fun HealthScreen(
             Hairline()
             Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: absent(missing, "heartratevariability"), sub = Origins.marker(t?.hrvSrc))
             Hairline()
-            Row2("Skin temp", t?.skinTempDeltaC?.let { "%+.1f °C".format(it) } ?: absent(missing, "skintemperature"), sub = Origins.marker(t?.skinTempSrc))
+            // No value and no permission problem is its own state: the read is not built yet, and
+            // saying "not provided" would blame the dataset for something Aeon has not implemented.
+            val skinMissing = missing.contains("skintemperature")
+            Row2(
+                "Skin temp",
+                t?.skinTempDeltaC?.let { "%+.1f °C".format(it) } ?: absent(missing, "skintemperature"),
+                sub = when {
+                    skinMissing || t?.skinTempDeltaC != null -> Origins.marker(t?.skinTempSrc)
+                    else -> "not read by this build yet"
+                },
+            )
             Hairline()
             Row2("Breathing", t?.respRate?.let { "%.1f/min".format(it) } ?: absent(missing, "respiratoryrate"), sub = Origins.marker(t?.respSrc))
             Insights.rhrTrendBpm(days)?.let {
