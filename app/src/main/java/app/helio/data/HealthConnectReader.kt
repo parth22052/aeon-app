@@ -286,6 +286,7 @@ class HealthConnectReader(private val ctx: Context) {
             .map { (_, group) ->
                 val r = group.firstOrNull { Origins.isStrap(it.metadata.dataOrigin.packageName) }
                     ?: group.minByOrNull { it.metadata.id }
+                    ?: group.first()
                 ExerciseSession(
                     id = r.metadata.id,
                     typeId = r.exerciseType,
