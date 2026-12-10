@@ -35,7 +35,7 @@ class HealthConnectReader(private val ctx: Context) {
      * as "no access" while the data sat there. A permission the platform cannot grant simply never
      * appears in the granted set, so it is the granted set that decides, not the ask.
      */
-    val permissions: Set<String> = wantedReadPermissions
+    val permissions: Set<String> = wantedReadPermissions.toSet()
 
     /** What the manifest declares, which is not the same thing as what the app asks for. */
     private fun declared(): Set<String> = runCatching {
