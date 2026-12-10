@@ -65,6 +65,11 @@ fun FloatingTabBar(
             .padding(horizontal = 20.dp, vertical = 10.dp)
             .fillMaxWidth()
             .height(66.dp)
+            // A dark base under the glass. The fill alone is 12% white, which let the page's own
+            // cards read straight through the bar: card text sat under the tab labels and the bar
+            // stopped saying which tab was which. The rim and the tint still do the glass work, but
+            // nothing behind the bar is legible through it now.
+            .background(C.Bg.copy(alpha = 0.90f), SmoothCornerShape(33.dp))
             .glass(33.dp, C.Teal, 0.08f)
             .padding(6.dp)
     ) {

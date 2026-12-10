@@ -167,7 +167,11 @@ private fun Page(
             // The title owns its line, and the context sits under it as one quiet line. The earlier
             // header stacked a tracked uppercase eyebrow above the title, so two things competed for
             // the first place the eye lands and neither won.
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // Bottom, not centre. Centred on a 32sp line box, the pill floated at the title's cap
+            // height with clear air under it, which read as detached from the title and from the
+            // line below. Its bottom edge now sits on the title's own line box, so the header reads
+            // as one row at any font scale.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Text(
                     title, style = T.display, color = C.Text, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
@@ -443,18 +447,11 @@ private fun MovementCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}
         Row2("Total energy", t?.totalKcal?.let { "%.0f kcal".format(it) } ?: "Not provided")
         if (t?.totalKcal == null && t?.activeKcal != null) {
             Spacer(Modifier.height(6.dp))
-            Text(
-                "No total: the app that wrote active energy did not write a total, and a total from a " +
-                    "different app would count different activity.",
-                style = T.caption, color = C.Dim,
-            )
+            // One line. The reasoning is on the energy info page, which is where a paragraph belongs.
+            Text("No total: the app that wrote active energy wrote no total.", style = T.caption, color = C.Dim)
         }
         Spacer(Modifier.height(8.dp))
-        Text(
-            "The strap has no GPS, so distance can come from your phone instead. That is a different " +
-                "measurement from the strap's and will not match Zepp's number.",
-            style = T.caption, color = C.Dim,
-        )
+        Text("Distance can come from your phone; the strap has no GPS.", style = T.caption, color = C.Dim)
     }
 }
 
