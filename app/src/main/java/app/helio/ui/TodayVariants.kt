@@ -326,11 +326,15 @@ fun VariantToday(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(140.dp)
+                    .height(200.dp)
                     .background(
+                        // Reaches the page colour well before the capsule's top edge, not at the very
+                        // bottom: a ramp still at 50% where the bar begins leaves a word half-legible
+                        // at the seam, which is the thing this is here to prevent.
                         Brush.verticalGradient(
                             0f to p.bg.copy(alpha = 0f),
-                            0.55f to p.bg.copy(alpha = 0.92f),
+                            0.26f to p.bg.copy(alpha = 0.30f),
+                            0.54f to p.bg.copy(alpha = 0.95f),
                             1f to p.bg,
                         )
                     ),
