@@ -206,6 +206,9 @@ class MainActivity : ComponentActivity() {
                                     }
                                     if (Build.VERSION.SDK_INT >= 31) {
                                         glassBlur.renderEffect = BlurEffect(26f, 26f, TileMode.Clamp)
+                                        // The blur is an enhancement over a solid capsule, not the
+                                        // thing holding it up, so it is drawn at partial strength.
+                                        glassBlur.alpha = 0.55f
                                         glassBlur.record(this, layoutDirection, px) {
                                             this@drawWithContent.drawContent()
                                         }

@@ -156,7 +156,7 @@ fun FloatingTabBar(
                     // drawn, and only drawn here: drawing it is what a layer is for. Recording one
                     // layer into another produced nothing, which is why the first build showed a
                     // tint with sharp text reading straight through it.
-                    translate(-at.x, -at.y) { drawLayer(blur, alpha = 0.55f) }
+                    translate(-at.x, -at.y) { drawLayer(blur) }
                     // Refraction at the edge. A uniformly blurred rectangle is what makes glass read
                     // as frosted plastic, so the same blurred copy is drawn again, magnified about
                     // the capsule's centre, inside two thin rings near the rim. Content there bends
@@ -169,10 +169,10 @@ fun FloatingTabBar(
                     val outerRing = Path().apply { op(capsulePath(w, h), capsulePath(w, h, ring1), PathOperation.Difference) }
                     val innerRing = Path().apply { op(capsulePath(w, h, ring1), capsulePath(w, h, ring2), PathOperation.Difference) }
                     clipPath(innerRing) {
-                        scale(1.02f, 1.02f, center) { translate(-at.x, -at.y) { drawLayer(blur, alpha = 0.55f) } }
+                        scale(1.02f, 1.02f, center) { translate(-at.x, -at.y) { drawLayer(blur) } }
                     }
                     clipPath(outerRing) {
-                        scale(1.06f, 1.06f, center) { translate(-at.x, -at.y) { drawLayer(blur, alpha = 0.55f) } }
+                        scale(1.06f, 1.06f, center) { translate(-at.x, -at.y) { drawLayer(blur) } }
                     }
                 }
                 // Specular: light falling through the top edge, brightest near the centre of that
