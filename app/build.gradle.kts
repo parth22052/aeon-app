@@ -12,6 +12,9 @@ android {
         minSdk = 28; targetSdk = 35; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         versionName = "0.1+" + (System.getenv("GITHUB_SHA")?.take(7) ?: "local")
+        // The debug keystore is restored from the Actions cache by the build workflow, so every build
+        // is signed by the same key and a new APK installs over the last one. A keystore generated
+        // fresh per run gives each APK a different signature, and Android refuses that update.
         buildConfigField("String", "COMMIT", "\"" + (System.getenv("GITHUB_SHA")?.take(7) ?: "local") + "\"")
     }
     // CI emulator only: -PciSeed adds write permissions so the test can seed Health Connect. Never in the APK you install.
