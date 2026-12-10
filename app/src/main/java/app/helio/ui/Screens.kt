@@ -451,6 +451,8 @@ fun HealthScreen(
     sessions: List<ExerciseSession> = emptyList(),
     hr: List<HrSample> = emptyList(),
     missing: Set<String> = emptySet(),
+    /** False when this Health Connect has no skin temperature support at all, which is a device state. */
+    skinTempAvailable: Boolean = true,
 ) {
     val ns = nights(days)
     val n = ns.lastOrNull()
@@ -484,15 +486,22 @@ fun HealthScreen(
             Hairline()
             Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: absent(missing, "heartratevariability"), sub = Origins.marker(t?.hrvSrc))
             Hairline()
-            // No value and no permission problem is its own state: the read is not built yet, and
-            // saying "not provided" would blame the dataset for something Aeon has not implemented.
+            // Three ways for this row to have no number, and they are not the same thing: the
+            // permission is missing, this Health Connect cannot serve the type at all, or the strap
+            // simply wrote none. Each says which it is.
             val skinMissing = missing.contains("skintemperature")
             Row2(
                 "Skin temp",
-                t?.skinTempDeltaC?.let { "%+.1f °C".format(it) } ?: absent(missing, "skintemperature"),
+                t?.skinTempDeltaC?.let { "%+.1f °C".format(it) }
+                    ?: when {
+                        skinMissing -> absent(missing, "skintemperature")
+                        !skinTempAvailable -> "not available"
+                        else -> absent(missing, "skintemperature")
+                    },
                 sub = when {
                     skinMissing || t?.skinTempDeltaC != null -> Origins.marker(t?.skinTempSrc)
-                    else -> "not read by this build yet"
+                    !skinTempAvailable -> "this Health Connect has no skin temperature"
+                    else -> null
                 },
             )
             Hairline()

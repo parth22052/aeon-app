@@ -99,6 +99,9 @@ class MainActivity : ComponentActivity() {
                     // can, and the screen has to say which parts are missing rather than imply all of
                     // them arrived.
                     var missing by remember { mutableStateOf(setOf<String>()) }
+                    // A device that cannot serve skin temperature is a state of the device, not a
+                    // missing permission and not an empty dataset.
+                    var skinTempOk by remember { mutableStateOf(true) }
                     LaunchedEffect(status) {
                         runCatching {
                             val ok = reader.available() && reader.hasPermissions()
@@ -107,9 +110,9 @@ class MainActivity : ComponentActivity() {
                             val miss = if (reader.available()) reader.missingPermissions()
                                 .map { it.substringAfterLast('.').removePrefix("READ_").removePrefix("WRITE_").lowercase() }
                                 .toSet() else emptySet()
-                            ok to miss
+                            Triple(ok, miss, !reader.skinTempUnsupported)
                         }.onFailure { AppLog.e("hc", "Permission check failed", it) }.getOrNull()
-                            ?.let { (ok, miss) -> granted = ok; missing = miss }
+                            ?.let { (ok, miss, skinOk) -> granted = ok; missing = miss; skinTempOk = skinOk }
                     }
                     var permMsg by remember { mutableStateOf<String?>(null) }
                     var launchedAt by remember { mutableStateOf(0L) }
@@ -185,7 +188,7 @@ class MainActivity : ComponentActivity() {
                                         Tab.Today -> TodayScreen(days, false, status, missing) { tab = it }
                                         Tab.Sleep -> SleepScreen(days, false, spo2Samples)
                                         Tab.Age -> AgeScreen(days, false)
-                                        Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing)
+                                        Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing, skinTempOk)
                                         Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false)
                                     }
                                 }
