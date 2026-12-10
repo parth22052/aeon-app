@@ -186,13 +186,16 @@ private fun Page(
             // height with clear air under it, which read as detached from the title and from the
             // line below. Its bottom edge now sits on the title's own line box, so the header reads
             // as one row at any font scale.
+            // The title is measured first and the chip is capped at half the row, so a long chip
+            // can no longer squeeze a title down to "He...". The title is the one thing in this row
+            // that must always be readable.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Text(
                     title, style = T.display, color = C.Text, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.weight(1f))
-                if (right != null) StatusPill(right, rightTone)
+                if (right != null) StatusPill(right, rightTone, Modifier.weight(1f, fill = false))
             }
             if (eyebrow != null) {
                 Spacer(Modifier.height(Space.xs))
@@ -339,11 +342,6 @@ fun TodayScreen(
                 t?.strain?.let { "%.1f".format(it) } ?: "\u2014",
                 sub = Origins.marker(t?.strainSrc),
                 infoKey = "strain", onInfo = onInfo,
-            )
-            SourceNote(
-                "Sleep" to t?.sleepSrc,
-                "Readiness" to readinessSrc,
-                "Strain" to t?.strainSrc,
             )
         }
         // The battery gets its own card now that the rings card is gone: one value, one bar.
@@ -631,7 +629,7 @@ fun HealthScreen(
     val n = ns.lastOrNull()
     val (title, color) = stateText(n)
     val t = days.firstOrNull()
-    Page("Health check", "Signals", "Baseline ${n?.baselineNights ?: 0} nights") {
+    Page("Health check", "Baseline ${n?.baselineNights ?: 0} nights", null) {
         LiveHrCard(onOpenStrap = onStrap)
         ZonesCard(hr, onInfo)
         AeonCard(tint = color, hero = true) {

@@ -164,10 +164,26 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
                 Text("This phone has no Bluetooth LE, so the strap's live heart rate cannot be read here. Everything else still comes from Health Connect.", style = T.body, color = C.TextSoft)
             }
             BleHrState.Idle -> {
+                // The same anchor as the live state: a big dash where the number goes. Without it
+                // the card collapses to a paragraph and a button, and the screen loses the one
+                // element it is supposed to be about.
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        "\u2014",
+                        style = T.display.copy(fontSize = 96.sp, lineHeight = 100.sp, letterSpacing = (-3).sp),
+                        color = C.Dim, maxLines = 1,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "not connected", style = T.body, color = C.Dim,
+                        modifier = Modifier.padding(bottom = 14.dp),
+                    )
+                }
+                Spacer(Modifier.height(Space.s))
                 Text(
                     "The strap can send heart rate straight to Aeon over Bluetooth, without waiting for Zepp to write it. " +
                         "Heart rate only: sleep, HRV, oxygen, steps and energy stay on Health Connect.",
-                    style = T.body, color = C.TextSoft,
+                    style = T.caption, color = C.TextSoft,
                 )
                 Spacer(Modifier.height(Space.m))
                 if (last != null) {

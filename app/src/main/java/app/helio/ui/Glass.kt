@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -160,7 +161,7 @@ fun StatusPill(text: String, tone: Color = C.Dim, modifier: Modifier = Modifier)
         modifier.clip(RoundedCornerShape(50)).background(tone.copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = T.caption, color = tone, maxLines = 1)
+        Text(text, style = T.caption, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

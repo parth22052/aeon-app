@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -406,9 +407,9 @@ private fun StrapPhotoHero() {
             .clip(SmoothCornerShape(Radius.media))
             .background(
                 Brush.verticalGradient(
-                    0f to Color(0xFF232A34),
-                    0.55f to Color(0xFF12161D),
-                    1f to Color(0xFF06080C),
+                    0f to Color(0xFF1C222B),
+                    0.62f to Color(0xFF10141A),
+                    1f to Color(0xFF0A0D12),
                 )
             )
             .clipToBounds(),
@@ -419,7 +420,7 @@ private fun StrapPhotoHero() {
         Canvas(Modifier.fillMaxSize()) {
             drawOval(
                 brush = Brush.radialGradient(
-                    listOf(Color.White.copy(alpha = 0.13f * v), Color.Transparent),
+                    listOf(Color.White.copy(alpha = 0.21f * v), Color.Transparent),
                     center = Offset(size.width * 0.5f, size.height * 0.46f),
                     radius = size.width * 0.56f,
                 ),
@@ -445,9 +446,29 @@ private fun StrapPhotoHero() {
                         translationY = (1f - v) * 16.dp.toPx()
                     },
             )
-            // The floor. A mirrored copy under the strap, faded out as it goes down, so it reads as
-            // a reflection on the sweep and not as a second strap.
-            Box(Modifier.height(74.dp).aspectRatio(1f)) {
+            // The floor. A mirrored copy under the strap, masked to nothing as it goes down.
+            //
+            // The mask is alpha, not a colour painted over the top. Fading the reflection into a
+            // solid colour left a visible rectangle edge wherever that colour did not match the
+            // sweep behind it, which on a card with a gradient behind it is always. Masking the
+            // reflection's own pixels cannot leave a seam, because nothing is drawn on top.
+            Box(
+                Modifier
+                    .height(74.dp)
+                    .aspectRatio(1f)
+                    .graphicsLayer()
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                listOf(Color.White, Color.White.copy(alpha = 0.35f), Color.Transparent),
+                                startY = 0f,
+                                endY = size.height,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    },
+            ) {
                 Image(
                     painter = strap,
                     contentDescription = null,
@@ -455,20 +476,9 @@ private fun StrapPhotoHero() {
                         .fillMaxSize()
                         .graphicsLayer {
                             scaleY = -1f
-                            alpha = 0.20f * v
+                            alpha = 0.26f * v
                             translationY = (1f - v) * -10.dp.toPx()
                         },
-                )
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color(0x0006080C),
-                                0.45f to Color(0xE606080C),
-                                1f to Color(0xFF06080C),
-                            )
-                        )
                 )
             }
         }
