@@ -35,6 +35,12 @@ tap_text() { # tap, then settle: for stepping through screens
   find_xy "$1"
   if [ -s /tmp/xy ]; then adb shell input tap $(cat /tmp/xy); echo "tapped $1"; sleep 2; else echo "NOT FOUND: $1"; fi
 }
+burst() { # consecutive raw frames, numbered. One screencap costs about 0.4s on this AVD, which is
+  # longer than the gap between a tap and the frame it causes: the first capture after a tap always
+  # showed the previous screen. A burst covers the window instead of guessing where in it to shoot.
+  n=$1; tag=$2
+  for i in $(seq 1 "$n"); do shot_raw "$(printf '%s-%02d' "$tag" "$i")"; done
+}
 tap_now() { # tap without the settle: for catching a transition in flight
   find_xy "$1"
   if [ -s /tmp/xy ]; then adb shell input tap $(cat /tmp/xy); echo "tapped $1 (no settle)"; else echo "NOT FOUND: $1"; fi
@@ -125,26 +131,28 @@ done
 # first version ran at 5x and used tap_text, which ends with a 2 second settle: both transitions
 # were over before the shutter, and the four stills came out byte-identical. These use shot_raw,
 # which skips the on-screen check because the check costs the frame; every one is inspected by eye.
-adb shell settings put global animator_duration_scale 10
+adb shell settings put global animator_duration_scale 20
 launch 20
-# A first appearance, so the reveal has a positive case: cards must be caught arriving.
+# A first appearance, so the reveal has a positive case: cards must be caught arriving. Twenty
+# times real time turns the 220ms enter and 40ms stagger into a sequence long enough that a burst
+# lands inside it; the earlier version captured three frames before the first card had painted and
+# all three came out identical, which proved nothing.
 adb shell am force-stop app.helio.aeon
 adb shell am start -n app.helio.aeon/app.helio.ui.MainActivity
-shot_raw "07-reveal-first-launch-1"
-shot_raw "07-reveal-first-launch-2"
-shot_raw "07-reveal-first-launch-3"
-sleep 8; shot_raw "07-reveal-first-launch-settled"
-# A screen already seen must arrive complete: no stagger on the way back.
+burst 10 07-reveal-first-launch
+sleep 6; shot_raw "07-reveal-first-launch-settled"
+# A screen already seen must arrive complete: no stagger on the way back. Same burst, so a frame
+# exists on either side of the moment the reveal would have re-run.
 tap_text "Sleep"; sleep 5
-tap_now "Today"; shot_raw "07-reveal-return-today-early"; shot_raw "07-reveal-return-today-2"
+tap_now "Today"; burst 6 07-reveal-return-today
 sleep 5; shot_raw "07-reveal-return-today-settled"
 # One direction, 220 in and 160 out.
-tap_now "Health"; shot_raw "07-tab-transition-1"; shot_raw "07-tab-transition-2"; shot_raw "07-tab-transition-3"
+tap_now "Health"; burst 6 07-tab-transition
 sleep 5
 # Settings is a push from the right; the bar answers in place rather than sliding down.
 tap_text "You"; sleep 5
-open_settings; shot_raw "07-settings-push-1"; shot_raw "07-settings-push-2"
-sleep 4; shot_raw "07-settings-push-3"; settings_on_screen
+open_settings; burst 6 07-settings-push
+sleep 4; settings_on_screen
 adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell settings put global animator_duration_scale 1
 
