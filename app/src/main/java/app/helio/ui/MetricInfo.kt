@@ -129,6 +129,18 @@ object Info {
             noEstablishedNormal = true,
             note = "This is not a measured biological age and there is no clinical normal for it. It is a rough estimate, and the screen labels it as one.",
         ),
+        "distance" to MetricInfo(
+            title = "Distance",
+            what = "Distance covered in the sessions your strap recorded, as written to Health Connect.",
+            noEstablishedNormal = true,
+            note = "There is no clinical threshold for a daily distance. It depends on how you move and how far you go, so Aeon shows what was recorded and sets no target. It also only counts what Zepp wrote, so a walk it did not track will not appear.",
+        ),
+        "workout" to MetricInfo(
+            title = "Workouts",
+            what = "Exercise sessions written to Health Connect, with the time the recording app gives them.",
+            noEstablishedNormal = true,
+            note = "There is no normal number of workouts or normal session length. A session appears here because another app recorded it, and Aeon does not score it.",
+        ),
         "battery" to MetricInfo(
             title = "Strap battery",
             what = "The battery level the strap last reported, read from the standard Battery Service (0x180F, level 0x2A19) over the same connection as heart rate. The time under the value is when that reading was taken.",

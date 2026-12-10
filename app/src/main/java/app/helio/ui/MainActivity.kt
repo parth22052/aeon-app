@@ -188,7 +188,7 @@ class MainActivity : ComponentActivity() {
                                 }, label = "tab") { t ->
                                     when (t) {
                                         Tab.Today -> TodayScreen(days, false, status, missing, { tab = it }, onInfo = { infoKey = it })
-                                        Tab.Sleep -> SleepScreen(days, false, spo2Samples)
+                                        Tab.Sleep -> SleepScreen(days, false, spo2Samples, onInfo = { infoKey = it })
                                         Tab.Age -> AgeScreen(days, false)
                                         Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing, skinTempOk, onInfo = { infoKey = it })
                                         Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false)

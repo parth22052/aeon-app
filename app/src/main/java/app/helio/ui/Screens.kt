@@ -276,7 +276,7 @@ fun TodayScreen(
             }
         }
         StepsCard(days, onInfo)
-        DistanceCard(days)
+        DistanceCard(days, onInfo)
         AeonCard(tint = C.Blue) {
             Label("Insight")
             Spacer(Modifier.height(6.dp))
@@ -390,12 +390,16 @@ private fun StepsCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}) {
  * rather than leaving him to compare two distances and wonder which one moved.
  */
 @Composable
-private fun DistanceCard(days: List<DailyMetrics>) {
+private fun DistanceCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}) {
     val t = days.firstOrNull()
     val km = t?.distanceM?.let { it / 1000.0 }
     val source = Origins.marker(t?.distanceOrigin)
     AeonCard(tint = C.Teal) {
-        Label("Distance and energy")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label("Distance and energy")
+            Spacer(Modifier.width(6.dp))
+            InfoDot("distance", onInfo)
+        }
         Spacer(Modifier.height(6.dp))
         if (km == null && t?.activeKcal == null && t?.totalKcal == null) {
             Text(
@@ -586,7 +590,11 @@ fun HealthScreen(
             }
         }
         AeonCard(tint = C.Teal) {
-            Label("Workouts")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("Workouts")
+                Spacer(Modifier.width(6.dp))
+                InfoDot("workout", onInfo)
+            }
             Spacer(Modifier.height(2.dp))
             if (sessions.isEmpty()) {
                 Text("No workouts in the last 30 days.", style = T.body, color = C.Dim)
@@ -623,7 +631,7 @@ fun HealthScreen(
 }
 
 @Composable
-fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample> = emptyList()) {
+fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample> = emptyList(), onInfo: (String) -> Unit = {}) {
     val week = days.take(7)
     val debt = Scores.sleepDebtMinutes(days, LocalProfile.current.sleepNeedMin)
     val consistency = Insights.sleepConsistency(days)
@@ -674,7 +682,11 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
             }
         }
         AeonCard(tint = C.Teal) {
-            Label("Oxygen overnight")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("Oxygen overnight")
+                Spacer(Modifier.width(6.dp))
+                InfoDot("spo2", onInfo)
+            }
             Spacer(Modifier.height(4.dp))
             // Overnight only: readings from the sleep window of the latest night, so a daytime spot
             // check is not mistaken for an overnight trend.
