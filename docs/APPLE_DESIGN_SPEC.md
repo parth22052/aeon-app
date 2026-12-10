@@ -168,17 +168,51 @@ pointer is captured, and the grab offset is preserved so the element does not ju
 
 Three real gaps.
 
-1. **The haptic is the wrong kind.** Every press fires `HapticFeedbackType.LongPress`, the pattern
-   the platform uses for a long press, on a tap. Compose 1.7 (BOM 2024.09.00) has the newer types.
-   Match the character to the action:
+1. **The haptic is the wrong kind, and the right one is not in this Compose version.** Every press
+   fires `HapticFeedbackType.LongPress`, the pattern the platform uses for a long press, on a tap.
 
-   | Action | Haptic |
+   The constraint, stated plainly because a spec that hands over an uncompilable table is worse than
+   no table. This project is on `compose-bom:2024.09.00`, which resolves to Compose UI 1.7.2. On
+   1.7.2, `HapticFeedbackType` has exactly two values:
+
+   | `HapticFeedbackType` value on 1.7.2 | Reads as |
    |---|---|
-   | Card tap that navigates | none, the scale plus the screen change is the feedback |
-   | Tab selection | `HapticFeedbackType.SegmentTick` |
-   | Save profile, grant access, sync | `HapticFeedbackType.Confirm` |
-   | Validation failure, permission denied | `HapticFeedbackType.Reject` |
-   | Slider snapping to a step | `HapticFeedbackType.SegmentFrequentTick` |
+   | `LongPress` | a long press |
+   | `TextHandleMove` | a text selection handle moving |
+
+   Everything else people quote is Compose 1.8: `Confirm`, `Reject`, `SegmentTick`,
+   `SegmentFrequentTick`, `ToggleOn`, `ToggleOff`, `GestureStart`, `GestureEnd`,
+   `GestureThresholdActivate`, `ContextClick`, `VirtualKey`, `DragStart`. Writing any of them here
+   fails the build with `Unresolved reference`, which is exactly what happened when this was tried
+   (commit `ead04ef` reverts it).
+
+   The equivalent until the BOM moves is the platform constant, called through the view. The API
+   floor per constant is from the official API diff pages: `CONFIRM` and `REJECT` arrived in API 30,
+   `SEGMENT_TICK`, `SEGMENT_FREQUENT_TICK`, `TOGGLE_ON`, `TOGGLE_OFF` and `GESTURE_THRESHOLD_ACTIVATE`
+   in API 34. `minSdk` is 28, so each call needs a guard and a fallback.
+
+   | Action | What to fire | Floor | On 28 and 29 |
+   |---|---|---|---|
+   | Card tap that navigates | nothing: the scale plus the screen change is the feedback | | |
+   | Tab selection | `HapticFeedbackConstants.SEGMENT_TICK` | API 34 | `KEYBOARD_TAP` |
+   | Save, grant access, sync | `HapticFeedbackConstants.CONFIRM` | API 30 | `KEYBOARD_TAP` |
+   | Validation failure, permission denied | `HapticFeedbackConstants.REJECT` | API 30 | `KEYBOARD_TAP` |
+   | Slider snapping to a step | `HapticFeedbackConstants.SEGMENT_FREQUENT_TICK` | API 34 | `CLOCK_TICK` |
+   | Toggle on or off | `HapticFeedbackConstants.TOGGLE_ON` / `TOGGLE_OFF` | API 34 | `KEYBOARD_TAP` |
+
+   ```kotlin
+   // Called from the action's own lambda, not from pressable, because the right pattern depends on
+   // whether the action succeeded: a confirm on a rejected save is feedback that lies.
+   val view = LocalView.current
+   view.performHapticFeedback(
+       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM
+       else HapticFeedbackConstants.KEYBOARD_TAP
+   )
+   ```
+
+   `Modifier.pressable` keeps its `HapticFeedbackType?` parameter, since that is what compiles today
+   and it still covers the two values that exist. When the BOM moves to 1.8, the typed values replace
+   the platform calls one for one, and the guards and the fallbacks come out.
 
 2. **Press state does not survive a fast tap.** `animateFloatAsState` with a 640 stiffness spring
    can be most of the way back to 1.0 before a 60ms tap ends, so a quick tap shows almost nothing.
@@ -359,7 +393,7 @@ Both belong in `Theme.kt` next to `rememberMotionEnabled()`, exposed as one
 | `ui/FloatingTabBar.kt` | Pill slide to `Motion.move`; icon pop off `bouncy`; per-item press state; haptic `SegmentTick` | Apple §1, §13; Emil press |
 | `ui/MainActivity.kt` | Tab transition to `Motion.move` + `Ease.out` at 220/160; settings push and bar fade share one direction; visited-tab set for reveal | Apple §7; Emil duration |
 | `ui/Screens.kt` | `TrendLine` entrance; `StageBar` segment stagger; ring centre text honours `fontScale`; scroll-edge scrim fades with scroll | Apple §8, §15; Emil "animate rarely" |
-| `ui/SettingsScreen.kt` | Solid or clearly glassed panel (not 0.96 over aurora); "Saved, syncing" label swap crossfades with a 2px blur; `Slider` snapping haptic | Apple §12; Emil blur-on-crossfade |
+| `ui/SettingsScreen.kt` | Solid or clearly glassed panel (not 0.96 over aurora); "Saved, syncing" label swap crossfades with a 2px blur; `Slider` snapping haptic through the platform constant and its API floor (§6) | Apple §12; Emil blur-on-crossfade |
 | `widgets/AeonWidgets.kt` | Out of scope for motion (Glance has no springs). Only the type tokens apply |  |
 
 ## 14. Current code, before and after
@@ -414,3 +448,5 @@ Every item here is a pixel claim, so each one is checked on a rendered frame, no
 - With `fontScale` at 1.3, check that the ring centre text and its caption do not collide.
 - With animations off in system settings, check the skeleton still moves (opacity) and nothing
   translates.
+- On an API 28 or 29 image the save tick is a soft-key tap, not a confirm; on API 30 and up it is
+  the confirm pattern. Both are correct, and the difference is the platform, not a bug.
