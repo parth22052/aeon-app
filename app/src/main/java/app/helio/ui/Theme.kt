@@ -1,6 +1,8 @@
 package app.helio.ui
 
 import android.provider.Settings
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.material3.MaterialTheme
@@ -52,7 +54,41 @@ object Motion {
     val snappy: SpringSpec<Float> = spring<Float>(dampingRatio = 0.7f, stiffness = 640f)
     val bouncy: SpringSpec<Float> = spring<Float>(dampingRatio = 0.45f, stiffness = 520f)
     val gentle: SpringSpec<Float> = spring<Float>(dampingRatio = 0.95f, stiffness = 180f)
-    const val staggerMs = 55
+    const val staggerMs = 40
+
+    // Apple parameterises a spring by damping ratio and response (seconds to reach the target);
+    // Compose takes a stiffness. For unit mass, stiffness = (2*PI/response)^2, so a pair quoted in a
+    // design conversation can be checked against the code without arithmetic. The pair is in the
+    // comment above each one. See docs/APPLE_DESIGN_SPEC.md section 4.
+
+    /** Position and size changes. Critically damped, so no overshoot. (d 1.0, r 0.34) */
+    val move: SpringSpec<Float> = spring(dampingRatio = 1.0f, stiffness = 340f)
+    /** Small travel such as a press scale. Same response, snappier. (d 1.0, r 0.25) */
+    val press: SpringSpec<Float> = spring(dampingRatio = 1.0f, stiffness = 640f)
+    /** A panel travelling a long distance, thrown by a gesture. (d 0.8, r 0.35) */
+    val sheet: SpringSpec<Float> = spring(dampingRatio = 0.8f, stiffness = 322f)
+    /** Value sweeps: ring fills, counters. Flat so the number stays readable. (d 0.95, r 0.47) */
+    val sweep: SpringSpec<Float> = spring(dampingRatio = 0.95f, stiffness = 180f)
+    /** Only for a release that carried momentum. Never for a tap or a timed entrance. (d 0.8, r 0.3) */
+    val flick: SpringSpec<Float> = spring(dampingRatio = 0.8f, stiffness = 439f)
+
+    /** Entrance and exit lengths for scripted transitions. Exit stays shorter than enter. */
+    const val enterMs = 220
+    const val exitMs = 160
+}
+
+/**
+ * Easing curves for the transitions that are scripted rather than driven by a finger.
+ * There is no ease-in on purpose: it delays the first movement, which is the frame the user is
+ * watching. See docs/APPLE_DESIGN_SPEC.md section 4.
+ */
+object Ease {
+    /** Entrances: fast start, long settle. cubic-bezier(0.23, 1, 0.32, 1). */
+    val out: Easing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+    /** On-screen movement between two visible states. cubic-bezier(0.77, 0, 0.175, 1). */
+    val inOut: Easing = CubicBezierEasing(0.77f, 0f, 0.175f, 1f)
+    /** iOS-like drawer curve, for a pushed panel. cubic-bezier(0.32, 0.72, 0, 1). */
+    val drawer: Easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 }
 
 /** False when the user turned animations off in system settings. */

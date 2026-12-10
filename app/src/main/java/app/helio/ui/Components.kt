@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -39,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -57,18 +55,41 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Press feedback: springs to 97% while held, with a haptic tick so the touch lands. */
-fun Modifier.pressable(onClick: () -> Unit, haptic: Boolean = true): Modifier = composed {
+/**
+ * Press feedback: springs to 97% on touch-down, with an optional haptic on commit.
+ *
+ * The scale starts on press, not on release, which is the one rule that matters most: a control that
+ * only reacts when the finger lifts feels dead. The press is held for a floor of [PressFloorMs] so a
+ * fast tap still shows a visible state instead of snapping back before the frame is seen, and the
+ * transform is a graphicsLayer so no child recomposes and no layout runs per frame.
+ */
+fun Modifier.pressable(onClick: () -> Unit, haptic: HapticFeedbackType? = null): Modifier = composed {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val haptics = LocalHapticFeedback.current
     val motion = LocalMotion.current
-    val s by animateFloatAsState(if (pressed) 0.972f else 1f, Motion.snappy, label = "press")
-    this.scale(if (motion) s else 1f).clickable(src, null) {
-        if (haptic) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        onClick()
+    val s = remember { Animatable(1f) }
+    LaunchedEffect(pressed, motion) {
+        when {
+            !motion -> s.snapTo(if (pressed) PressScale else 1f)
+            pressed -> s.animateTo(PressScale, Motion.press)
+            else -> {
+                kotlinx.coroutines.delay(PressFloorMs)
+                s.animateTo(1f, Motion.press)
+            }
+        }
     }
+    this.graphicsLayer { scaleX = s.value; scaleY = s.value }
+        .clickable(src, null) {
+            // The haptic belongs on the commit, and its pattern belongs to the action: Confirm for a
+            // save or a grant, SegmentTick for a selection, none for a card that merely navigates.
+            haptic?.let { haptics.performHapticFeedback(it) }
+            onClick()
+        }
 }
+
+private const val PressScale = 0.972f
+private const val PressFloorMs = 90L
 
 /** Counter so cards on one page fade and slide in one after another. */
 val LocalReveal = compositionLocalOf { intArrayOf(0) }
@@ -127,7 +148,7 @@ fun Ring(
         val target = (fraction ?: 0f).coerceIn(0f, 1f)
         if (!motion) anim.snapTo(target) else anim.animateTo(target, Motion.gentle)
     }
-    val base = if (onClick != null) modifier.pressable(onClick, haptic = false) else modifier
+    val base = if (onClick != null) modifier.pressable(onClick) else modifier
     Column(
         base.semantics(mergeDescendants = true) { contentDescription = "$caption $centerText" },
         horizontalAlignment = Alignment.CenterHorizontally,
