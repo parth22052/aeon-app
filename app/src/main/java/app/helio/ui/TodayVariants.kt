@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.helio.data.DailyMetrics
+import app.helio.data.SyncStatus
 import app.helio.domain.Readiness
 import app.helio.domain.ReadinessModel
 import app.helio.domain.Stats
