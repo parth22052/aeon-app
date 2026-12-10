@@ -376,7 +376,7 @@ fun TodayScreen(
         }
         Footer(sample)
     }
-
+}
 
 /**
  * Movement: steps as the one large figure, the last seven days as bars, and distance and energy as
