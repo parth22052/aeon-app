@@ -88,11 +88,10 @@ class MainActivity : ComponentActivity() {
                     // released immediately. Skipped when a reading is recent, and skipped by the service
                     // itself when a heart-rate session is already open, since that link reads it anyway.
                     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-                        val ctxBle = LocalContext.current
-                        val cached = app.helio.ble.BleHr.cachedBattery(ctxBle)
+                        val cached = app.helio.ble.BleHr.cachedBattery(ctx)
                         val stale = cached == null || System.currentTimeMillis() - cached.atMs > 30 * 60_000L
-                        if (stale && app.helio.ble.BleHr.lastDevice(ctxBle) != null) {
-                            app.helio.ble.BleHrService.batteryOnce(ctxBle)
+                        if (stale && app.helio.ble.BleHr.lastDevice(ctx) != null) {
+                            app.helio.ble.BleHrService.batteryOnce(ctx)
                         }
                     }
                     var tab by remember { mutableStateOf(Tab.Today) }
