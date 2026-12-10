@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.helio.ble.BleDevice
 import app.helio.ble.BleHr
@@ -67,9 +68,11 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
     }
     val last = remember { BleHr.lastDevice(ctx) }
 
-    AeonCard(tint = C.Teal) {
+    // The heart rate is the one thing on Health that is happening now, so it owns the screen: the
+    // number is drawn at display scale, and the state, the battery and the button sit under it.
+    AeonCard(tint = C.Teal, hero = true) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Label("Live heart rate")
+            Label("Heart rate")
             Spacer(Modifier.weight(1f))
             Text("Bluetooth", style = T.caption, color = C.Dim)
         }
@@ -79,12 +82,16 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
                 val fresh = BleHr.fresh(s, now)
                 val age = ((now - s.atMs) / 1000).coerceAtLeast(0)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(if (fresh) "${s.bpm}" else "—", style = T.metric, color = if (fresh) C.Text else C.Dim)
+                    Text(
+                        if (fresh) "${s.bpm}" else "\u2014",
+                        style = T.display.copy(fontSize = 96.sp, lineHeight = 100.sp, letterSpacing = (-3).sp),
+                        color = if (fresh) C.Text else C.Dim, maxLines = 1,
+                    )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (fresh) "bpm, live from the strap" else "not receiving",
-                        style = T.caption, color = if (fresh) C.Dim else C.Amber,
-                        modifier = Modifier.padding(bottom = 7.dp),
+                        if (fresh) "bpm, live" else "not receiving",
+                        style = T.body, color = if (fresh) C.Dim else C.Amber,
+                        modifier = Modifier.padding(bottom = 14.dp),
                     )
                 }
                 if (!fresh) {
@@ -94,7 +101,11 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
                 }
                 Spacer(Modifier.height(Space.s))
                 // Null means the strap exposed no Battery Service, which is a fact worth printing.
-                Row2("Strap battery", s.battery?.let { "$it%" } ?: "not reported by the strap")
+                Row2(
+                    "Strap battery",
+                    s.battery?.let { "$it%" } ?: "not provided",
+                    valueSlot = { BatteryBar(s.battery) },
+                )
                 Spacer(Modifier.height(Space.m))
                 GlassButton("Stop live heart rate", { BleHrService.stop(ctx) }, primary = false)
 
