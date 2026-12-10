@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.ScrollState
@@ -52,6 +54,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.sp
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import app.helio.data.DailyMetrics
@@ -257,7 +261,7 @@ fun TodayScreen(
             }
         }
         if (sample) {
-            AeonCard(onClick = { go(Tab.You) }, tint = C.Blue) {
+            AeonCard(onClick = { go(Tab.You) }, tint = C.Teal) {
                 Label("No data yet")
                 Spacer(Modifier.height(Space.s))
                 Text("Showing sample numbers. Tap to connect Health Connect so Zepp data shows up here.", style = T.body, color = C.TextSoft)
@@ -305,17 +309,19 @@ fun TodayScreen(
             val batteryCtx = androidx.compose.ui.platform.LocalContext.current
             val bleNow by app.helio.ble.BleHr.state.collectAsState()
             val cachedBattery = remember(bleNow) { app.helio.ble.BleHr.cachedBattery(batteryCtx) }
-            cachedBattery?.let {
-                Spacer(Modifier.height(Space.m))
-                Hairline()
-                Row2(
-                    "Strap battery",
-                    "${it.percent}%",
-                    sub = batteryWhen(it.atMs),
-                    infoKey = "battery",
-                    onInfo = onInfo,
-                )
-            }
+            // Always a row, never a disappearance. A strap that has not reported a charge says so,
+            // and the bar is drawn empty rather than full: an empty bar beside "not provided" is the
+            // truth, a full-looking bar would be the one lie this row could tell.
+            Spacer(Modifier.height(Space.m))
+            Hairline()
+            Row2(
+                "Strap battery",
+                cachedBattery?.let { "${it.percent}%" } ?: "not provided",
+                sub = cachedBattery?.let { batteryWhen(it.atMs) } ?: "the strap has not reported a charge",
+                infoKey = "battery",
+                onInfo = onInfo,
+                valueSlot = { BatteryBar(cachedBattery?.percent) },
+            )
             val note = when (r) {
                 is Readiness.NotEnoughData -> r.reason
                 is Readiness.Scored -> if (r.phase == "learning") "Still learning your baseline." else null
@@ -327,12 +333,12 @@ fun TodayScreen(
             }
         }
         MovementCard(days, onInfo)
-        AeonCard(tint = C.Blue) {
+        AeonCard(tint = C.Teal) {
             Label("Insight")
             Spacer(Modifier.height(Space.s))
             Text(Insights.insightLine(days, LocalProfile.current) ?: "Nothing stands out today.", style = T.body, color = C.Text)
         }
-        AeonCard(onClick = { go(Tab.Age) }, tint = C.Blue) {
+        AeonCard(onClick = { go(Tab.Age) }, tint = C.Teal) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Label("Body age (estimate)")
                 Spacer(Modifier.width(6.dp))
@@ -370,6 +376,80 @@ fun TodayScreen(
         }
         Footer(sample)
     }
+    if (hcOpen) {
+        Dialog(
+            onDismissRequest = { hcOpen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .background(C.Bg)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Space.gutter, vertical = Space.l),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Health Connect", style = T.display, color = C.Text, maxLines = 1, modifier = Modifier.weight(1f))
+                    Text("Close", style = T.bodyStrong, color = C.Teal, modifier = Modifier.clickable { hcOpen = false })
+                }
+                Spacer(Modifier.height(Space.l))
+                Text(
+                    "Aeon reads what Zepp writes to Health Connect. Nothing leaves your phone.",
+                    style = T.body, color = C.TextSoft,
+                )
+                Spacer(Modifier.height(Space.l))
+                val full = hasPermission && missing.isEmpty()
+                val partial = hasPermission && missing.isNotEmpty()
+                Hairline()
+                Row2(
+                    "Permissions",
+                    when {
+                        full -> "Granted"
+                        partial -> "Partial"
+                        else -> "Needed"
+                    },
+                    if (full) C.Teal else C.Amber,
+                )
+                if (partial) {
+                    Spacer(Modifier.height(Space.s))
+                    Text(
+                        "Not allowed on this phone: ${missing.sorted().joinToString(", ") { prettyPermission(it) }}. " +
+                            "The cards that need them say they have nothing, rather than showing a zero.",
+                        style = T.caption, color = C.TextSoft,
+                    )
+                }
+                Hairline()
+                Row2("Sync", syncLabel(status?.state), syncTone(status?.state))
+                status?.lastGoodSyncMs?.let {
+                    Hairline()
+                    Row2("Last good sync", SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(it)))
+                }
+                status?.lastError?.let {
+                    Spacer(Modifier.height(Space.s))
+                    Text(it, style = T.caption, color = C.Red)
+                }
+                if (message != null) {
+                    Spacer(Modifier.height(Space.m))
+                    Text(message, style = T.caption, color = C.Amber)
+                }
+                Spacer(Modifier.height(Space.l))
+                val label = when {
+                    !hasPermission -> "Grant access"
+                    missing.isNotEmpty() -> "Grant the rest"
+                    else -> "Sync now"
+                }
+                val primary: () -> Unit = {
+                    view.hapticConfirm()
+                    if (hasPermission && missing.isEmpty()) onSync() else onGrant()
+                }
+                GlassButton(label, primary, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
+                GlassButton("HC settings", onOpenHc, Modifier.fillMaxWidth(), primary = false)
+            }
+        }
+    }
 }
 
 /**
@@ -390,7 +470,7 @@ private fun MovementCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}
     val avg = recorded.takeIf { it.isNotEmpty() }?.average()?.toInt()
     val km = t?.distanceM?.let { it / 1000.0 }
     val distanceSource = Origins.marker(t?.distanceOrigin)
-    AeonCard(tint = C.Blue) {
+    AeonCard(tint = C.Teal) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Label("Movement")
             Spacer(Modifier.width(6.dp))
@@ -490,7 +570,7 @@ fun AgeScreen(days: List<DailyMetrics>, sample: Boolean) {
                 }
             }
         }
-        AeonCard(tint = C.Blue) {
+        AeonCard(tint = C.Teal) {
             Label("What moves it")
             Spacer(Modifier.height(Space.s))
             if (age is BodyAge.Out.Ok) {
@@ -720,7 +800,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
     val debt = Scores.sleepDebtMinutes(days, LocalProfile.current.sleepNeedMin)
     val consistency = Insights.sleepConsistency(days)
     Page("Sleep", "Last 7 nights", week.firstOrNull()?.let { fmtDay(it.day) }) {
-        AeonCard(tint = C.Blue) {
+        AeonCard(tint = C.Teal) {
             Label("Nights")
             Spacer(Modifier.height(Space.xs))
             if (week.isEmpty()) {
@@ -735,7 +815,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
                 Text("Some nights this week come from another source.", style = T.caption, color = C.Dim)
             }
         }
-        AeonCard(tint = C.Blue) {
+        AeonCard(tint = C.Teal) {
             Label("Stages")
             Spacer(Modifier.height(Space.s))
             val d = week.firstOrNull()
@@ -840,6 +920,19 @@ fun YouScreen(
     // the current scroll, so it stays right whether the measurement lands before or after a scroll.
     var controlsY by remember { mutableStateOf(0f) }
     var focusPending by remember { mutableStateOf(false) }
+    var hcOpen by remember { mutableStateOf(false) }
+    // The one line the collapsed row shows: what access looks like, and how fresh the data is.
+    val hcSummary = buildString {
+        append(
+            when {
+                hasPermission && missing.isEmpty() -> "Granted"
+                hasPermission -> "Partial, ${missing.size} not allowed"
+                else -> "Access needed"
+            }
+        )
+        append(" \u00b7 ")
+        append(syncLabel(status?.state))
+    }
     LaunchedEffect(deviceFocus) { if (deviceFocus > 0) focusPending = true }
     LaunchedEffect(focusPending, controlsY) {
         if (focusPending && controlsY > 0f) {
@@ -850,83 +943,25 @@ fun YouScreen(
     Page("You", "Connection", syncLabel(status?.state), syncTone(status?.state), scroll = scroll) {
         // The hero the reels always open with: the device itself, then its name and state.
         DeviceHero(status)
-        AeonCard(tint = C.Teal) {
-            Label("Health Connect")
-            Spacer(Modifier.height(Space.s))
-            Text("Aeon reads what Zepp writes to Health Connect. Nothing leaves your phone.", style = T.body, color = C.TextSoft)
-            Spacer(Modifier.height(Space.m))
-            // Three states, not two: everything, some, none. A phone holding some of the permissions
-            // reads the parts it holds, so the screen says "Partial" and names the rest instead of
-            // claiming "Granted" while cards sit empty for a reason the user cannot see.
-            val full = hasPermission && missing.isEmpty()
-            val partial = hasPermission && missing.isNotEmpty()
-            Row2(
-                "Permissions",
-                when {
-                    full -> "Granted"
-                    partial -> "Partial"
-                    else -> "Needed"
-                },
-                if (full) C.Teal else C.Amber,
-            )
-            if (partial) {
-                Spacer(Modifier.height(Space.s))
-                // The names arrive as Health Connect's own identifiers, so they are read out in
-                // words: a screen that prints "skin_temperature" to someone who has never seen the
-                // permission list is showing them the plumbing. "Partial" beside the row above is
-                // the warning; this is the explanation, so it is not painted as one.
-                Text(
-                    "Not allowed on this phone: ${missing.sorted().joinToString(", ") { prettyPermission(it) }}. " +
-                        "The cards that need them say they have nothing, rather than showing a zero.",
-                    style = T.caption, color = C.TextSoft,
-                )
-            }
-            Hairline()
-            Row2("Sync", syncLabel(status?.state), syncTone(status?.state))
-            status?.lastGoodSyncMs?.let {
-                Hairline()
-                Row2("Last good sync", SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(it)))
-            }
-            status?.lastError?.let {
-                Spacer(Modifier.height(Space.s))
-                Text(it, style = T.caption, color = C.Red)
-            }
-            if (message != null) {
-                Spacer(Modifier.height(Space.m))
-                Text(message, style = T.caption, color = C.Amber)
-            }
-            Spacer(Modifier.height(Space.l))
-            val label = when {
-                !hasPermission -> "Grant access"
-                missing.isNotEmpty() -> "Grant the rest"
-                else -> "Sync now"
-            }
-            // A grant and a sync both complete something, so both answer with the confirm pattern
-            // rather than the generic press haptic.
-            val primary: () -> Unit = {
-                view.hapticConfirm()
-                if (hasPermission && missing.isEmpty()) onSync() else onGrant()
-            }
-            if (missing.isNotEmpty()) {
-                // Two side-by-side buttons halve the width, and "Grant the rest" does not fit in
-                // half of a 360dp screen at a large font scale. When there is a remainder to grant
-                // the action gets the full width and the second button sits under it.
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GlassButton(label, primary, Modifier.fillMaxWidth())
-                    GlassButton("HC settings", onOpenHc, Modifier.fillMaxWidth(), primary = false)
+        // One row for Health Connect. The permission names, the sync state and the two buttons used
+        // to fill a card of their own, which made this screen a settings list: four rows of equal
+        // weight, and no reason for the eye to land anywhere. The detail is one tap away.
+        AeonCard(onClick = { hcOpen = true }, tint = C.Teal) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Health Connect", style = T.headline, color = C.Text)
+                    Spacer(Modifier.height(Space.xxs))
+                    Text(hcSummary, style = T.caption, color = C.Dim, maxLines = 2)
                 }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GlassButton(label, primary, Modifier.weight(1f))
-                    GlassButton("HC settings", onOpenHc, Modifier.weight(1f), primary = false)
-                }
+                Spacer(Modifier.width(12.dp))
+                Text("Open", style = T.bodyStrong, color = C.Teal)
             }
         }
         DeviceControls(
             status,
             Modifier.onGloballyPositioned { c -> controlsY = c.positionInWindow().y + scroll.value },
         )
-        AeonCard(onClick = onSettings, tint = C.Blue) {
+        AeonCard(onClick = onSettings, tint = C.Teal) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Settings and error log", style = T.headline, color = C.Text)

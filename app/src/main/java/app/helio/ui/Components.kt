@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -243,6 +244,8 @@ fun Row2(
     sub: String? = null,
     infoKey: String? = null,
     onInfo: (String) -> Unit = {},
+    /** Drawn to the left of the value, for a value that is a shape rather than words. */
+    valueSlot: (@Composable () -> Unit)? = null,
 ) {
     Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -256,6 +259,10 @@ fun Row2(
             if (sub != null) Text(sub, style = T.caption, color = C.Dim)
         }
         Spacer(Modifier.width(14.dp))
+        if (valueSlot != null) {
+            valueSlot()
+            Spacer(Modifier.width(6.dp))
+        }
         // One line: a value that wraps breaks the row's alignment against its label. A value too long
         // for the row is a bug the screenshot catches, not something the layout should absorb.
         Text(value, style = T.value, color = valueColor, textAlign = TextAlign.End, maxLines = 1)
@@ -345,6 +352,53 @@ fun CloseControl(onClose: () -> Unit) {
                 val w = 2.dp.toPx()
                 drawLine(C.Text, Offset(0f, 0f), Offset(size.width, size.height), w, StrokeCap.Round)
                 drawLine(C.Text, Offset(size.width, 0f), Offset(0f, size.height), w, StrokeCap.Round)
+            }
+        }
+    }
+}
+
+
+/**
+ * iPhone-style battery: an outlined body with a nub, filled in proportion.
+ *
+ * The reading is the strap's own, over the standard Bluetooth Battery Service. When the strap has
+ * reported nothing the bar is drawn empty and grey, and the words beside it say so; a full-looking
+ * bar with no reading behind it would be the one lie this row could tell.
+ */
+@Composable
+fun BatteryBar(percent: Int?, modifier: Modifier = Modifier, width: Dp = 26.dp, height: Dp = 13.dp) {
+    val known = percent != null
+    val pct = percent ?: 0
+    val tone = when {
+        !known -> C.Dim.copy(alpha = 0.45f)
+        pct <= 15 -> C.Amber
+        else -> C.Teal
+    }
+    val outline = if (known) C.TextSoft.copy(alpha = 0.75f) else C.Dim.copy(alpha = 0.45f)
+    Canvas(modifier.size(width, height)) {
+        val stroke = 1.3.dp.toPx()
+        val nubW = (size.width * 0.07f).coerceAtLeast(1.5f)
+        val bodyW = size.width - nubW - stroke
+        val r = size.height * 0.32f
+        drawRoundRect(
+            color = outline, topLeft = Offset(stroke / 2f, stroke / 2f),
+            size = Size(bodyW - stroke, size.height - stroke),
+            cornerRadius = CornerRadius(r), style = Stroke(stroke),
+        )
+        drawRoundRect(
+            color = outline, topLeft = Offset(bodyW + stroke / 2f, size.height * 0.34f),
+            size = Size(nubW, size.height * 0.32f), cornerRadius = CornerRadius(nubW / 2f),
+        )
+        val fill = pct.coerceIn(0, 100) / 100f
+        if (fill > 0f) {
+            val inset = stroke + 1.2.dp.toPx()
+            val fw = ((bodyW - stroke) - inset * 2f) * fill
+            if (fw > 0.5f) {
+                drawRoundRect(
+                    color = tone, topLeft = Offset(inset, inset),
+                    size = Size(fw, size.height - inset * 2f),
+                    cornerRadius = CornerRadius(r * 0.5f),
+                )
             }
         }
     }

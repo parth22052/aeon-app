@@ -6,7 +6,10 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +20,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,15 +43,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -198,7 +206,7 @@ fun DeviceHero(status: SyncStatus?, modifier: Modifier = Modifier) {
     val look = StrapLooks.byId(lookId)
     AeonCard(modifier, tint = C.Teal, hero = true) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            StrapHero(live = d.state is BleHrState.Live, look = look)
+            StrapPhotoHero()
             Spacer(Modifier.height(Space.l))
             Text(
                 d.name ?: "No strap remembered yet",
@@ -208,8 +216,10 @@ fun DeviceHero(status: SyncStatus?, modifier: Modifier = Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(connectionLabel(d.state), style = T.body, color = connectionTone(d.state))
                 Text("  \u00b7  ", style = T.body, color = C.Dim)
+                BatteryBar(d.batteryPercent, width = 30.dp, height = 14.dp)
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    d.batteryPercent?.let { "$it%" } ?: "battery not read",
+                    d.batteryPercent?.let { "$it%" } ?: "not provided",
                     style = T.body, color = C.TextSoft,
                 )
             }
@@ -221,24 +231,10 @@ fun DeviceHero(status: SyncStatus?, modifier: Modifier = Modifier) {
                 )
             }
             Spacer(Modifier.height(Space.m))
-            // Which strap you own, chosen once. Three looks, so the choice is provable without a
-            // catalogue of device art Aeon has no right to ship.
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
-                StrapLooks.all.forEach { l ->
-                    val on = l.id == look.id
-                    Box(
-                        Modifier
-                            .size(if (on) 30.dp else 24.dp)
-                            .clip(CircleShape)
-                            .background(Brush.verticalGradient(listOf(l.bandTop, l.bandBottom)))
-                            .border(if (on) 2.dp else 1.dp, if (on) C.Teal else C.Hairline, CircleShape)
-                            .semantics { contentDescription = l.label }
-                            .clickable { lookId = l.id; store.saveStrapLook(l.id) }
-                    )
-                }
-            }
-            Spacer(Modifier.height(Space.s))
-            Text(look.label, style = T.caption, color = C.Dim)
+            // The colourway picker lived here. It chose between six drawn loops; with Amazfit's own
+            // photograph of the strap in the hero it changed nothing on screen, and a control that
+            // does nothing is worse than one that is not there. The stored choice is untouched, so
+            // the picker comes back the moment there is a photograph per colourway to switch between.
         }
         Spacer(Modifier.height(Space.l))
         Hairline()
@@ -369,117 +365,57 @@ fun DeviceControls(status: SyncStatus?, modifier: Modifier = Modifier) {
  * up. It is a drawing of the geometry the app already knows about, not a photograph of anyone's
  * product.
  */
+/**
+ * The strap at hero scale, from Amazfit's own product photograph of the Helio Strap loop.
+ *
+ * The motion is an entrance, not a loop. It runs once each time this screen is composed, takes 1.8
+ * seconds, and settles on a still frame. Leaving the You tab disposes this content, so coming back
+ * composes it again and the entrance replays; nothing moves while the screen sits idle, so the
+ * animation costs no frames and no battery once it has finished.
+ */
 @Composable
-private fun StrapHero(live: Boolean, look: StrapLook) {
+private fun StrapPhotoHero() {
+    val motion = LocalMotion.current
+    val entrance = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (!motion) entrance.snapTo(1f) else entrance.animateTo(1f, tween(1800, easing = Ease.out))
+    }
+    val v = entrance.value
     Box(
         Modifier
             .fillMaxWidth()
-            .height(184.dp)
+            .height(316.dp)
             .clip(SmoothCornerShape(Radius.media))
-            .background(
-                Brush.radialGradient(
-                    listOf(C.Teal.copy(alpha = if (live) 0.16f else 0.08f), Color.Transparent),
-                )
-            ),
+            .background(Brush.verticalGradient(listOf(Color(0xFF1B2028), Color(0xFF0B0E13))))
+            .clipToBounds(),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.fillMaxWidth().height(152.dp)) {
-            val w = size.width
-            val h = size.height
-            val cx = w / 2f
-            val cy = h / 2f - h * 0.03f
-            // A loop seen at a three-quarter angle, not a flat bar. The ellipse is the loop; the near
-            // arc is thicker than the far one, which is the whole of the perspective trick.
-            val loopW = w * 0.56f
-            val loopH = h * 0.78f
-            val topLeft = Offset(cx - loopW / 2f, cy - loopH / 2f)
-            val loopSize = Size(loopW, loopH)
-            val farBand = loopH * 0.135f
-            val nearBand = loopH * 0.185f
-            val tilt = -7f
-
-            // Contact shadow on the ground, before anything is drawn on top of it.
+        // A shadow on the ground under the product, neutral. Not a coloured glow: the glow was the
+        // thing that read as a smudge behind the drawn loop.
+        Canvas(Modifier.fillMaxWidth().height(58.dp).align(Alignment.BottomCenter)) {
             drawOval(
                 brush = Brush.radialGradient(
-                    listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent),
-                    center = Offset(cx, cy + loopH * 0.52f),
-                    radius = loopW * 0.62f,
+                    listOf(Color.Black.copy(alpha = 0.55f * v), Color.Transparent),
                 ),
-                topLeft = Offset(cx - loopW * 0.58f, cy + loopH * 0.30f),
-                size = Size(loopW * 1.16f, loopH * 0.46f),
+                topLeft = Offset(size.width * 0.20f, 0f),
+                size = Size(size.width * 0.60f, size.height),
             )
-
-            rotate(tilt, pivot = Offset(cx, cy)) {
-                val bandBrush = Brush.linearGradient(
-                    listOf(look.bandTop, look.bandBottom, look.bandTop),
-                    start = Offset(cx - loopW / 2f, cy - loopH / 2f),
-                    end = Offset(cx + loopW / 2f, cy + loopH / 2f),
-                )
-                // Far arc: the top half in screen angles.
-                drawArc(
-                    brush = bandBrush, startAngle = 182f, sweepAngle = 176f, useCenter = false,
-                    topLeft = topLeft, size = loopSize,
-                    style = Stroke(farBand, cap = StrokeCap.Round),
-                )
-                // Near arc: the front of the loop, thicker.
-                drawArc(
-                    brush = bandBrush, startAngle = 2f, sweepAngle = 176f, useCenter = false,
-                    topLeft = topLeft, size = loopSize,
-                    style = Stroke(nearBand, cap = StrokeCap.Round),
-                )
-                // Top light along the far arc, where a curved surface catches the room.
-                drawArc(
-                    color = Color.White.copy(alpha = 0.16f), startAngle = 208f, sweepAngle = 62f, useCenter = false,
-                    topLeft = topLeft, size = loopSize,
-                    style = Stroke(farBand * 0.38f, cap = StrokeCap.Round),
-                )
-
-                // The module sits on the front arc, so the band reads as entering it from both sides.
-                val modW = loopW * 0.42f
-                val modH = nearBand * 1.55f
-                val modCx = cx
-                val modCy = cy + loopH / 2f - nearBand * 0.10f
-                val modLeft = modCx - modW / 2f
-                val modTop = modCy - modH / 2f
-                // The taper: two short thick strokes from the arc into the module's ends.
-                val taperY = modCy - modH * 0.10f
-                drawLine(
-                    brush = bandBrush, start = Offset(cx - loopW * 0.30f, taperY + nearBand * 0.30f),
-                    end = Offset(modLeft, taperY), strokeWidth = nearBand * 0.92f, cap = StrokeCap.Round,
-                )
-                drawLine(
-                    brush = bandBrush, start = Offset(cx + loopW * 0.30f, taperY + nearBand * 0.30f),
-                    end = Offset(modLeft + modW, taperY), strokeWidth = nearBand * 0.92f, cap = StrokeCap.Round,
-                )
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        listOf(look.moduleTop, look.moduleBottom),
-                        startY = modTop, endY = modTop + modH,
-                    ),
-                    topLeft = Offset(modLeft, modTop),
-                    size = Size(modW, modH),
-                    cornerRadius = CornerRadius(modH * 0.30f),
-                )
-                // The face, and the specular along the module's top edge.
-                drawRoundRect(
-                    color = Color.Black.copy(alpha = 0.45f),
-                    topLeft = Offset(modLeft + modW * 0.12f, modTop + modH * 0.20f),
-                    size = Size(modW * 0.76f, modH * 0.34f),
-                    cornerRadius = CornerRadius(modH * 0.12f),
-                )
-                drawRoundRect(
-                    color = Color.White.copy(alpha = 0.18f),
-                    topLeft = Offset(modLeft + modW * 0.16f, modTop + modH * 0.08f),
-                    size = Size(modW * 0.68f, modH * 0.06f),
-                    cornerRadius = CornerRadius(modH * 0.03f),
-                )
-                drawCircle(
-                    color = if (live) C.Teal else C.Dim.copy(alpha = 0.65f),
-                    radius = modH * 0.085f,
-                    center = Offset(modCx, modTop + modH * 0.72f),
-                )
-            }
         }
+        Image(
+            painter = painterResource(R.drawable.helio_strap),
+            contentDescription = "Amazfit Helio Strap",
+            modifier = Modifier
+                .fillMaxHeight(0.84f)
+                .aspectRatio(1f)
+                .graphicsLayer {
+                    val s = 0.94f + 0.06f * v
+                    scaleX = s
+                    scaleY = s
+                    rotationZ = -2.2f + 2.2f * v
+                    alpha = 0.25f + 0.75f * v
+                    translationY = (1f - v) * 12.dp.toPx()
+                },
+        )
     }
 }
 

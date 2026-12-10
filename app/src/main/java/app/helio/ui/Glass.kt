@@ -179,7 +179,9 @@ fun GlassButton(
     val base = modifier.heightIn(min = 48.dp)
     val style = LocalSurfaceStyle.current
     val skin: Modifier = if (primary) {
-        val brush = if (style == SurfaceStyle.FLAT) SolidColor(C.Teal) else Brush.linearGradient(listOf(C.Teal, Color(0xFF35CE97)))
+        // One accent, one action. This used to run teal into a second, greener tone, which made the
+        // button a different colour from every other accent on the screen. It is the same teal now.
+        val brush = SolidColor(C.Teal)
         base.clip(SmoothCornerShape(16.dp)).background(brush)
     } else {
         base.glass(16.dp, C.Text, 0.07f)
