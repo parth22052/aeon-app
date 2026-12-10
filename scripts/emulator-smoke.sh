@@ -35,6 +35,19 @@ tap_text() { # tap, then settle: for stepping through screens
   find_xy "$1"
   if [ -s /tmp/xy ]; then adb shell input tap $(cat /tmp/xy); echo "tapped $1"; sleep 2; else echo "NOT FOUND: $1"; fi
 }
+wait_for_text() { # poll the UI dump until the app has drawn its own text. A burst fired at the
+  # moment of am start lands entirely before the first card exists: the three first-launch frames
+  # were byte-identical blank screens, and no animator scale can slow down an animation that has
+  # not begun. The dump costs about a second, so this starts the burst just after the first paint.
+  pat=$1
+  for i in $(seq 1 30); do
+    adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+    adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1
+    if grep -qE "$pat" /tmp/u.xml 2>/dev/null; then echo "app text after poll $i"; return 0; fi
+    sleep 0.2
+  done
+  echo "WARN app text never appeared"; return 1
+}
 burst() { # consecutive raw frames, numbered. One screencap costs about 0.4s on this AVD, which is
   # longer than the gap between a tap and the frame it causes: the first capture after a tap always
   # showed the previous screen. A burst covers the window instead of guessing where in it to shoot.
@@ -139,19 +152,20 @@ launch 20
 # all three came out identical, which proved nothing.
 adb shell am force-stop app.helio.aeon
 adb shell am start -n app.helio.aeon/app.helio.ui.MainActivity
-burst 10 07-reveal-first-launch
+wait_for_text "STEPS|Readiness|NIGHTS"
+burst 12 07-reveal-first-launch
 sleep 6; shot_raw "07-reveal-first-launch-settled"
 # A screen already seen must arrive complete: no stagger on the way back. Same burst, so a frame
 # exists on either side of the moment the reveal would have re-run.
 tap_text "Sleep"; sleep 5
-tap_now "Today"; burst 6 07-reveal-return-today
+tap_now "Today"; wait_for_text "STEPS|Readiness"; burst 8 07-reveal-return-today
 sleep 5; shot_raw "07-reveal-return-today-settled"
 # One direction, 220 in and 160 out.
-tap_now "Health"; burst 6 07-tab-transition
+tap_now "Health"; wait_for_text "HEART|Heart rate"; burst 8 07-tab-transition
 sleep 5
 # Settings is a push from the right; the bar answers in place rather than sliding down.
 tap_text "You"; sleep 5
-open_settings; burst 6 07-settings-push
+open_settings; wait_for_text "Sleep need"; burst 8 07-settings-push
 sleep 4; settings_on_screen
 adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell settings put global animator_duration_scale 1
