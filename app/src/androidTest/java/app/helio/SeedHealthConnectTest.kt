@@ -28,11 +28,15 @@ class SeedHealthConnectTest {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val recs = mutableListOf<Record>()
+        // Health Connect rejects any record dated in the future, and a CI run starts around midnight,
+        // so today's 06:30 sleep and 09:00 steps were being rejected and today came back empty.
+        val cap = Instant.now().minusSeconds(600)
+        fun at(d: LocalDate, h: Int, m: Int): Instant = minOf(d.atTime(h, m).atZone(zone).toInstant(), cap)
         for (i in 0..20) {
             val d = today.minusDays(i.toLong())
             val off = zone.rules.getOffset(d.atStartOfDay(zone).toInstant())
             val wiggle = (i * 7 % 5)
-            val end = d.atTime(6, 30).atZone(zone).toInstant()
+            val end = at(d, 6, 30)
             val start = end.minus(Duration.ofMinutes(430L + wiggle * 6))
             fun stage(a: Long, b: Long, t: Int) = SleepSessionRecord.Stage(start.plus(Duration.ofMinutes(a)), start.plus(Duration.ofMinutes(b)), t)
             val total = Duration.between(start, end).toMinutes()
@@ -45,7 +49,7 @@ class SeedHealthConnectTest {
                 recs += OxygenSaturationRecord(end.minusSeconds(7200), off, Percentage(96.0 + wiggle % 2))
                 recs += RespiratoryRateRecord(end.minusSeconds(7200), off, 14.0 + wiggle * 0.2)
             }
-            val ds = d.atTime(9, 0).atZone(zone).toInstant()
+            val ds = at(d, 9, 0)
             if (i > 0 && mode != "partial") recs += StepsRecord(ds, off, ds.plus(Duration.ofHours(10)), off, 6000L + wiggle * 900)
             val hr = (0 until 500).map { HeartRateRecord.Sample(d.atTime(9, 0).atZone(zone).toInstant().plusSeconds(60L * it), (70 + (it % 60) + wiggle).toLong()) }
             if (i == 0) {
@@ -58,7 +62,7 @@ class SeedHealthConnectTest {
             if (i > 0 && mode != "partial") {
                 // Workouts on the recent days, of three kinds so the screen has more than one label
                 // to show. Partial mode leaves them out: it models Zepp sharing only some types.
-                val s0 = d.atTime(18, 30).atZone(zone).toInstant()
+                val s0 = at(d, 18, 30)
                 val (type, mins, title) = when (i % 3) {
                     0 -> Triple(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, 38L + wiggle * 3, "Evening run")
                     1 -> Triple(ExerciseSessionRecord.EXERCISE_TYPE_WALKING, 26L + wiggle * 2, "Walk")

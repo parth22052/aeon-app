@@ -97,6 +97,8 @@ done
 adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" > shots/focus-after-grant.txt
 adb shell dumpsys package app.helio.aeon | grep -A3 "granted=" | head -20 > shots/perms.txt
 adb logcat -d > shots/logcat.txt
+# The app's own log, where a failed read or a missing permission lands. logcat does not carry it.
+adb shell run-as app.helio.aeon cat files/aeon.log > shots/aeon-log.txt 2>&1 || echo 'WARN could not read the app log'
 cat shots/focus-after-grant.txt
 
 # ---- Motion pass: the stills above are taken with animations off (clean frames). Turn them
