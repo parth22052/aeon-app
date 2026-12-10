@@ -53,8 +53,10 @@ class OriginsTest {
 
     @Test fun otherOriginsAreNamed() {
         assertEquals("from phone", Origins.marker(phone))
-        // A package the app cannot place is named as it is, rather than called the phone.
-        assertEquals("from app.helio.aeon.test", Origins.marker(other))
+        // A package the app cannot place is described, not printed: a package name is a developer
+        // identifier and has no business on a screen a stranger reads. It still never reads as the
+        // strap's, which is the claim that matters.
+        assertEquals("from another app", Origins.marker(other))
     }
 
     @Test fun markedMeansKnownAndNotStrap() {
