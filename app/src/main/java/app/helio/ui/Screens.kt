@@ -159,7 +159,7 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, 
                 Text("Showing sample numbers. Tap to connect Health Connect so Zepp data shows up here.", style = T.body, color = C.TextSoft)
             }
         }
-        AeonCard(tint = C.Teal) {
+        AeonCard(tint = C.Teal, hero = true) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Label("Today")
                 Spacer(Modifier.weight(1f))
@@ -347,7 +347,7 @@ private fun distanceSourceLabel(origins: String): String {
 fun AgeScreen(days: List<DailyMetrics>, sample: Boolean) {
     val age = BodyAge.estimate(days, LocalProfile.current)
     Page("Body age", "Estimate", "Updated " + SimpleDateFormat("EEE", Locale.getDefault()).format(Date())) {
-        AeonCard(tint = C.Teal) {
+        AeonCard(tint = C.Teal, hero = true) {
             Label("Your body age")
             when (age) {
                 is BodyAge.Out.Ok -> {
@@ -405,7 +405,7 @@ fun HealthScreen(
     val (title, color) = stateText(n)
     val t = days.firstOrNull()
     Page("Health check", "Signals", "Baseline ${n?.baselineNights ?: 0} nights") {
-        AeonCard(tint = color) {
+        AeonCard(tint = color, hero = true) {
             Text(title, style = T.title, color = color)
             val flags = n?.flags.orEmpty()
             // The body line has to agree with the title above it. "No data yet" next to "All signals
@@ -514,7 +514,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
     val debt = Scores.sleepDebtMinutes(days, LocalProfile.current.sleepNeedMin)
     val consistency = Insights.sleepConsistency(days)
     Page("Sleep", "Last 7 nights", week.firstOrNull()?.let { fmtDay(it.day) }) {
-        AeonCard(tint = C.Blue) {
+        AeonCard(tint = C.Blue, hero = true) {
             Label("Nights")
             Spacer(Modifier.height(4.dp))
             if (week.isEmpty()) {
@@ -614,7 +614,7 @@ fun YouScreen(
     sample: Boolean,
 ) {
     Page("You", "Connection", syncLabel(status?.state), syncTone(status?.state)) {
-        AeonCard(tint = C.Teal) {
+        AeonCard(tint = C.Teal, hero = true) {
             Label("Health Connect")
             Spacer(Modifier.height(6.dp))
             Text("Aeon reads what Zepp writes to Health Connect. Nothing leaves your phone.", style = T.body, color = C.TextSoft)

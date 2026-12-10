@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
@@ -50,7 +52,9 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
     Column(
         Modifier
             .fillMaxSize()
-            .background(C.Bg.copy(alpha = 0.96f))
+            // Solid, not 4% off solid: a pushed screen that lets a moving backdrop show through by
+            // four percent reads as a dirty screen, not as depth.
+            .background(C.Bg)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
@@ -151,7 +155,11 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 120.dp, max = 240.dp)
-                    .glass(18.dp, C.Text, 0.05f)
+                    // A solid fill with a hairline, not a third glass layer: a light translucent
+                    // surface stacked inside a translucent screen is the case that collapses into haze.
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(C.Card)
+                    .border(1.dp, C.Hairline, RoundedCornerShape(18.dp))
                     .padding(12.dp)
             ) {
                 Text(
