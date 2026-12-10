@@ -15,7 +15,27 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
+      # One debug keystore for the repo, kept across runs.
+      #
+      # A GitHub runner is a fresh machine, so Gradle generated a new debug key on every build. Each
+      # APK was therefore signed by a different key, and Android refuses to install an update whose
+      # signature changed: "You cannot install the app on your device". Caching the keystore is what
+      # makes successive builds install over each other. It is a debug key, so it lives in the cache
+      # rather than in the repo or a secret.
+      - name: Restore the debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: aeon-debug-keystore-v1
       - run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Signing key fingerprint
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)
+          if [ -x "$BT/apksigner" ]; then
+            "$BT/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep -i "SHA-256"
+          else
+            keytool -printcert -jarfile app/build/outputs/apk/debug/app-debug.apk | grep -i "SHA256"
+          fi
       - uses: actions/upload-artifact@v4
         with: { name: aeon-debug-apk, path: app/build/outputs/apk/debug/*.apk }
       - uses: actions/upload-artifact@v4
