@@ -73,7 +73,12 @@ private const val NP = "not provided"
  * one is a permission this phone never gave, the other is an empty dataset, and a screen that prints
  * the same words for both leaves the user to guess which. The key is the permission's short name.
  */
-private fun absent(missing: Set<String>, key: String) = if (missing.contains(key)) "not allowed" else NP
+// The permission set carries platform names (resting_heart_rate) while the rows ask in short form
+// (restingheartrate), so comparing them raw never matched and every refused permission read as
+// "not provided": the frame showed "Skin temp / not provided" on a phone where the permission had
+// simply not been granted. Underscores are ignored here so the mapping lives in one place.
+private fun absent(missing: Set<String>, key: String) =
+    if (missing.any { it.replace("_", "") == key }) "not allowed" else NP
 
 /**
  * The one line that names any value on a card that did not come from the strap, and says nothing
