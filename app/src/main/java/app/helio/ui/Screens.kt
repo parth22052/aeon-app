@@ -173,8 +173,12 @@ private fun Page(
             .distinctUntilChanged()
             .collect { under -> progress.value = if (under) 1f else 0f }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding()) {
-        Column(Modifier.padding(horizontal = Space.gutter).padding(top = Space.l, bottom = Space.l)) {
+    // The header is pinned, not scrolled. It used to travel with the content, so the sync chip could
+    // sit halfway down the screen over a card with no title beside it, which is exactly what it
+    // looked like: a chip floating over the app. The title row now stays where it belongs and only
+    // the body scrolls under it.
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.padding(horizontal = Space.gutter).padding(top = Space.l, bottom = Space.s)) {
             // The title owns its line, and the context sits under it as one quiet line. The earlier
             // header stacked a tracked uppercase eyebrow above the title, so two things competed for
             // the first place the eye lands and neither won.
@@ -195,16 +199,18 @@ private fun Page(
                 Text(eyebrow, style = T.caption, color = C.Dim, maxLines = 1)
             }
         }
-        // A fresh counter per screen, so cards on this page number from zero, while the decision to
-        // animate at all comes from whoever put the screen on display: a tab seen before is complete
-        // on arrival.
-        CompositionLocalProvider(LocalReveal provides RevealState(LocalReveal.current.animate)) {
-            Column(Modifier.padding(horizontal = Space.l), verticalArrangement = Arrangement.spacedBy(Space.cardGap), content = body)
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            // A fresh counter per screen, so cards on this page number from zero, while the decision
+            // to animate at all comes from whoever put the screen on display: a tab seen before is
+            // complete on arrival.
+            CompositionLocalProvider(LocalReveal provides RevealState(LocalReveal.current.animate)) {
+                Column(Modifier.padding(horizontal = Space.l), verticalArrangement = Arrangement.spacedBy(Space.cardGap), content = body)
+            }
+            // Clear the floating bar at the bottom of the scroll, whatever the system navigation
+            // insets are: 96dp covers the bar (66) plus its padding (2 x 10) plus a gap, and the nav
+            // inset is added on top so a tall three-button nav bar cannot swallow the last card.
+            Spacer(Modifier.height(96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
         }
-        // Clear the floating bar at the bottom of the scroll, whatever the system navigation
-        // insets are: 96dp covers the bar (66) plus its padding (2 x 10) plus a gap, and the nav
-        // inset is added on top so a tall three-button nav bar cannot swallow the last card.
-        Spacer(Modifier.height(96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
     }
 }
 
