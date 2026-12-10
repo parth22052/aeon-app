@@ -75,14 +75,22 @@ adb install -r seedapp/seed-app.apk || exit 1
 adb shell pm list packages | grep -i "health" > shots/hc-packages.txt
 adb shell dumpsys package com.google.android.apps.healthdata 2>/dev/null | grep -i versionName > shots/hc-version.txt
 adb install -r testapk/*.apk
+# The calorie permissions are named ..._CALORIES_BURNED. The old list said TOTAL_CALORIES and
+# ACTIVE_CALORIES, so both pm grants failed with "Unknown permission" and every emulator frame
+# reported those two metrics as "not allowed" while the app was fine. Skin temperature is here
+# because the app asks for it now; without it the run cannot tell "not granted" from "not built".
 for p in HEART_RATE HEART_RATE_VARIABILITY RESTING_HEART_RATE SLEEP STEPS OXYGEN_SATURATION RESPIRATORY_RATE \
-         EXERCISE DISTANCE TOTAL_CALORIES ACTIVE_CALORIES; do
+         EXERCISE DISTANCE TOTAL_CALORIES_BURNED ACTIVE_CALORIES_BURNED SKIN_TEMPERATURE; do
   adb shell pm grant app.helio.aeon android.permission.health.READ_$p
   adb shell pm grant app.helio.aeon android.permission.health.WRITE_$p
 done 2>&1 | tee shots/grant-log.txt
 # The seed runs in the test package, so it needs the write permissions too, including delete.
+# The calorie permissions are named ..._CALORIES_BURNED. The old list said TOTAL_CALORIES and
+# ACTIVE_CALORIES, so both pm grants failed with "Unknown permission" and every emulator frame
+# reported those two metrics as "not allowed" while the app was fine. Skin temperature is here
+# because the app asks for it now; without it the run cannot tell "not granted" from "not built".
 for p in HEART_RATE HEART_RATE_VARIABILITY RESTING_HEART_RATE SLEEP STEPS OXYGEN_SATURATION RESPIRATORY_RATE \
-         EXERCISE DISTANCE TOTAL_CALORIES ACTIVE_CALORIES; do
+         EXERCISE DISTANCE TOTAL_CALORIES_BURNED ACTIVE_CALORIES_BURNED SKIN_TEMPERATURE; do
   adb shell pm grant app.helio.aeon.test android.permission.health.WRITE_$p
 done 2>&1 | tee -a shots/grant-log.txt
 
