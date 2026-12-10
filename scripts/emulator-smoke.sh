@@ -168,7 +168,10 @@ tap_now "Health"; wait_for_text "HEART|Heart rate"; burst 8 07-tab-transition
 sleep 5
 # Settings is a push from the right; the bar answers in place rather than sliding down.
 tap_text "You"; sleep 5
-open_settings; wait_for_text "Sleep need"; burst 8 07-settings-push
+# No wait_for_text here: "Sleep need" is the destination screen's own text, so waiting for it means
+# bursting after the push has already finished, and all eight frames come out identical to the
+# settled screen. Tap, then shoot immediately.
+open_settings; burst 8 07-settings-push
 sleep 4; settings_on_screen
 adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell settings put global animator_duration_scale 1
