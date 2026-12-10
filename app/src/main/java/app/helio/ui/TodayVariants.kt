@@ -280,9 +280,11 @@ fun VariantToday(
     val scope = rememberCoroutineScope()
     val ink = if (p.light) p.text else p.text
 
-    Column(Modifier.fillMaxSize().pageBg(p).statusBarsPadding()) {
+    // The page background runs behind the status bar. Padding the whole column instead left a strip
+    // of the app's own backdrop above a paper-coloured page, which read as a rendering fault.
+    Column(Modifier.fillMaxSize().pageBg(p)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 10.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             Column(Modifier.weight(1f)) {
