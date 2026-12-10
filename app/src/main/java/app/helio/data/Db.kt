@@ -16,8 +16,8 @@ data class DailyMetrics(
     // Distance and energy. Distance can come from the phone's GPS during an outdoor session, not
     // from the strap (it has no GPS), so the UI must say which it is rather than comparing them.
     val distanceM: Double? = null,
-    // Which apps wrote the distance records behind distanceM, comma separated. The strap has no GPS,
-    // so an outdoor session's distance can come from the phone, and the UI says which it is.
+    // The package of the app whose distance records made distanceM. The strap has no GPS, so an
+    // outdoor session's distance can come from the phone, and the UI names it when it does.
     val distanceOrigin: String? = null,
     val activeKcal: Double? = null,
     val totalKcal: Double? = null,
@@ -27,6 +27,17 @@ data class DailyMetrics(
     val lightMin: Int? = null,
     val remMin: Int? = null,
     val awakeMin: Int? = null,
+    // The package of the app each value came from. One app per value, never a blend. Null means the
+    // value is absent; a package that is not Zepp is what the screen marks as not the strap's.
+    val restingHrSrc: String? = null,
+    val hrvSrc: String? = null,
+    val sleepSrc: String? = null,
+    val stepsSrc: String? = null,
+    val spo2Src: String? = null,
+    val respSrc: String? = null,
+    val strainSrc: String? = null,
+    val activeKcalSrc: String? = null,
+    val totalKcalSrc: String? = null,
 )
 
 /** One Health Connect exercise session. typeId is the Health Connect exercise type, unresolved. */
@@ -37,15 +48,17 @@ data class ExerciseSession(
     val startMs: Long,
     val endMs: Long,
     val title: String?,
+    /** The app that wrote it, so the screen can name anything that is not the strap. */
+    val origin: String? = null,
 )
 
-/** One minute of heart rate, averaged from the samples Health Connect holds for that minute. */
+/** One minute of heart rate, averaged from one app's samples for that minute. */
 @Entity(tableName = "hr_samples", primaryKeys = ["day", "minute"])
-data class HrSample(val day: String, val minute: Int, val bpm: Double)
+data class HrSample(val day: String, val minute: Int, val bpm: Double, val origin: String? = null)
 
-/** One oxygen saturation reading, at the minute Health Connect recorded it. */
+/** One oxygen saturation reading, at the minute it was recorded, from one app. */
 @Entity(tableName = "spo2_samples", primaryKeys = ["day", "minute"])
-data class Spo2Sample(val day: String, val minute: Int, val pct: Double)
+data class Spo2Sample(val day: String, val minute: Int, val pct: Double, val origin: String? = null)
 
 @Entity(tableName = "sync_status")
 data class SyncStatus(
@@ -72,7 +85,7 @@ data class SyncStatus(
     @Upsert suspend fun setStatus(s: SyncStatus)
 }
 
-@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class], version = 7, exportSchema = false)
+@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class], version = 8, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): MetricsDao
     companion object {
