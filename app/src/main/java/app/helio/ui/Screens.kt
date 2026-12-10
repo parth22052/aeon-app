@@ -316,7 +316,7 @@ fun TodayScreen(
             Spacer(Modifier.height(6.dp))
             Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: absent(missing, "restingheartrate"), sub = Origins.marker(t?.restingHrSrc), infoKey = "rhr", onInfo = onInfo)
             Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: absent(missing, "heartratevariability"), sub = Origins.marker(t?.hrvSrc), infoKey = "hrv", onInfo = onInfo)
-            Row2("SpO₂", t?.spo2Pct?.let { "%.0f%%".format(it) } ?: absent(missing, "oxygensaturation"), sub = Origins.marker(t?.spo2Src))
+            Row2("SpO₂", t?.spo2Pct?.let { "%.0f%%".format(it) } ?: absent(missing, "oxygensaturation"), sub = Origins.marker(t?.spo2Src), infoKey = "spo2", onInfo = onInfo)
         }
         Footer(sample)
     }
