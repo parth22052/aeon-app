@@ -69,14 +69,18 @@ private const val NP = "not provided"
 
 /**
  * The one line that names any value on a card that did not come from the strap, and says nothing
- * when every value on it did. A value with no source at all is absent, not labelled.
+ * when every value on it did. Values from the same app share one line, so a card whose numbers all
+ * come from one place reads as one sentence rather than a repeated package name.
  */
 @Composable
 private fun SourceNote(vararg items: Pair<String, String?>) {
-    val parts = items.mapNotNull { (name, pkg) -> Origins.marker(pkg)?.let { "$name $it" } }
-    if (parts.isNotEmpty()) {
+    val bySource = items
+        .mapNotNull { (name, pkg) -> Origins.marker(pkg)?.let { it to name } }
+        .groupBy({ it.first }, { it.second })
+        .map { (marker, names) -> names.joinToString(", ") + " " + marker }
+    if (bySource.isNotEmpty()) {
         Spacer(Modifier.height(6.dp))
-        Text(parts.joinToString(", "), style = T.caption, color = C.Amber)
+        Text(bySource.joinToString(". "), style = T.caption, color = C.Amber)
     }
 }
 
