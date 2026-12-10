@@ -154,6 +154,11 @@ class MainActivity : ComponentActivity() {
                                 val slide: FiniteAnimationSpec<IntOffset> =
                                     if (motion) spring(dampingRatio = 1.0f, stiffness = 340f) else tween(0)
                                 AnimatedContent(tab, transitionSpec = {
+                                    // Direction follows travel: a tab to the right of the current
+                                    // one enters from the right and leaves to the left, and a tab to
+                                    // the left does the reverse. Deliberate, not a fallthrough.
+                                    // dir is derived from the tab order and must never be hardcoded
+                                    // to 1.
                                     val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
                                     if (!motion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
                                     else (slideInHorizontally(slide) { dir * it / 6 } +
@@ -171,9 +176,11 @@ class MainActivity : ComponentActivity() {
                                 }
                                 }
                             }
-                            // Scrim under the floating bar so scrolling content never collides with it.
-                            // It fades in with scroll position: at the top of a screen there is nothing
-                            // behind the bar, so a permanently painted gradient was dimming empty space.
+                            // Scrim under the floating bar so content never collides with it. It is
+                            // painted whenever the screen has content under the bar, including at rest,
+                            // and left unpainted only when the whole screen fits the viewport. Fading it
+                            // by scroll offset alone dimmed nothing at the top of a screen that was
+                            // already overflowing, which is the case on every tab at a large font scale.
                             Box(
                                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(170.dp)
                                     .graphicsLayer { alpha = scrollProgress.value }
