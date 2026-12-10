@@ -20,7 +20,20 @@ android {
     // CI emulator only: -PciSeed adds write permissions so the test can seed Health Connect. Never in the APK you install.
     if (project.hasProperty("ciSeed")) sourceSets.getByName("debug").manifest.srcFile("src/ci/AndroidManifest.xml")
     buildFeatures { compose = true; buildConfig = true }
-    signingConfigs { getByName("debug") { storeFile = rootProject.file("aeon-debug.keystore"); storePassword = "aeonaeon"; keyAlias = "aeon"; keyPassword = "aeonaeon" } }
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("aeon-debug.keystore"); storePassword = "aeonaeon"; keyAlias = "aeon"; keyPassword = "aeonaeon"
+            // v1 alongside v2/v3: a device installer that only looks for the JAR signature still finds one.
+            enableV1Signing = true; enableV2Signing = true; enableV3Signing = true
+        }
+    }
+    buildTypes {
+        // The APK Parth installs. Same code and the same committed key as the debug build, so it
+        // installs over the last one, but not debuggable: Android 16/17 and some OEM installers
+        // refuse a debuggable APK opened from storage with the generic "You cannot install the app
+        // on your device", which is exactly what build-a07b7db hit on his phone.
+        release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") }
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }

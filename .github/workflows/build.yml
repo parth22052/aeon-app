@@ -18,7 +18,7 @@ jobs:
       # The debug key is the keystore committed at the repo root (see app/build.gradle.kts), so
       # every CI build carries the same signature and installs over the last one. The fingerprint
       # is printed after the build so a changed signature shows up in the log.
-      - run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+      - run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
       - name: Signing key fingerprint
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)
@@ -27,6 +27,14 @@ jobs:
           else
             keytool -printcert -jarfile app/build/outputs/apk/debug/app-debug.apk | grep -i "SHA256"
           fi
+      # The release build is the one Parth installs: not debuggable, same key as the debug build.
+      - name: Release APK key and manifest
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -i "SHA-256"
+          "$BT/aapt" dump badging app/build/outputs/apk/release/app-release.apk | grep -E "^package:|sdkVersion|targetSdkVersion|application-debuggable" || true
+      - uses: actions/upload-artifact@v4
+        with: { name: aeon-release-apk, path: app/build/outputs/apk/release/*.apk }
       - uses: actions/upload-artifact@v4
         with: { name: aeon-debug-apk, path: app/build/outputs/apk/debug/*.apk }
       # A copy named after the commit, so five downloads never all land as "app-debug.apk".
@@ -34,6 +42,7 @@ jobs:
         run: |
           mkdir -p named
           cp app/build/outputs/apk/debug/app-debug.apk "named/aeon-debug-$(git rev-parse --short HEAD).apk"
+          cp app/build/outputs/apk/release/app-release.apk "named/aeon-$(git rev-parse --short HEAD).apk"
           ls -l named
       - uses: actions/upload-artifact@v4
         with: { name: aeon-debug-named, path: named/*.apk }
