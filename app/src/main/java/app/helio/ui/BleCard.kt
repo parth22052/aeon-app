@@ -73,7 +73,7 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
             Spacer(Modifier.weight(1f))
             Text("Bluetooth", style = T.caption, color = C.Dim)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(Space.s))
         when (val s = state) {
             is BleHrState.Live -> {
                 val fresh = BleHr.fresh(s, now)
@@ -92,61 +92,61 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
                 } else if (s.contact == Contact.NoContact) {
                     Text("The strap is not detecting skin contact, so this reading may be wrong.", style = T.caption, color = C.Amber)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Space.s))
                 // Null means the strap exposed no Battery Service, which is a fact worth printing.
                 Row2("Strap battery", s.battery?.let { "$it%" } ?: "not reported by the strap")
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Space.m))
                 GlassButton("Stop live heart rate", { BleHrService.stop(ctx) }, primary = false)
 
             }
             is BleHrState.Scanning -> {
                 Text("Looking for your strap. Keep it close and awake.", style = T.body, color = C.TextSoft)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Space.m))
                 GlassButton("Stop looking", { BleHrService.stop(ctx) }, primary = false)
             }
             is BleHrState.Found -> {
                 if (s.devices.isEmpty()) {
                     Text("Nothing found. Check that Heart Rate Broadcast is on, that the strap is awake, and that Bluetooth is on.", style = T.body, color = C.TextSoft)
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(Space.m))
                     GlassButton("Look again", { startScan() })
                 } else {
                     Text("Tap your strap.", style = T.body, color = C.TextSoft)
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(Space.xs))
                     s.devices.forEachIndexed { i, d ->
                         if (i > 0) Hairline()
                         DeviceRow(d) { BleHr.rememberDevice(ctx, d); BleHrService.connect(ctx, d) }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(Space.m))
                     GlassButton("Look again", { startScan() }, primary = false)
                 }
             }
             is BleHrState.Connecting -> {
                 Text("Connecting to ${s.name}…", style = T.body, color = C.TextSoft)
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(Space.s))
                 Text("The strap allows two Bluetooth connections. If Zepp is holding both, this one will be refused.", style = T.caption, color = C.Dim)
             }
             is BleHrState.Refused -> {
                 Text(s.message, style = T.body, color = C.Amber)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Space.m))
                 GlassButton("Try again", { last?.let { BleHrService.connect(ctx, it) } ?: startScan() })
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Space.s))
                 GlassButton("Device on You", { onOpenStrap() }, primary = false)
             }
             is BleHrState.Lost -> {
                 Text(s.message, style = T.body, color = C.Amber)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Space.m))
                 GlassButton("Reconnect", { last?.let { BleHrService.connect(ctx, it) } ?: startScan() })
             }
             BleHrState.BluetoothOff -> {
                 Text("Bluetooth is off, so the strap cannot send heart rate.", style = T.body, color = C.TextSoft)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Space.m))
                 GlassButton("Turn Bluetooth on", {
                     runCatching { ctx.startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 })
             }
             BleHrState.NoPermission -> {
                 Text("Aeon needs Bluetooth permission to read the strap directly.", style = T.body, color = C.TextSoft)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Space.m))
                 GlassButton("Allow Bluetooth", { ask.launch(needed) })
             }
             BleHrState.Unsupported -> {
@@ -158,10 +158,10 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
                         "Heart rate only: sleep, HRV, oxygen, steps and energy stay on Health Connect.",
                     style = T.body, color = C.TextSoft,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Space.m))
                 if (last != null) {
                     GlassButton("Reconnect ${last.name}", { BleHrService.connect(ctx, last) })
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(Space.s))
                     GlassButton("Device on You", { onOpenStrap() }, primary = false)
                 } else {
                     GlassButton("Find my strap", { onOpenStrap() })

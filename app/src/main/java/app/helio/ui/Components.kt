@@ -220,7 +220,7 @@ fun Ring(
                 softWrap = false,
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(Space.s))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(caption, style = T.caption, color = C.Dim, maxLines = 1)
             if (infoKey != null) {
@@ -302,10 +302,10 @@ fun SkeletonBlock(height: Dp, modifier: Modifier = Modifier) {
 @Composable
 fun SkeletonPage() {
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(Space.s))
         SkeletonBlock(14.dp, Modifier.width(90.dp))
         SkeletonBlock(34.dp, Modifier.width(170.dp))
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(Space.xs))
         SkeletonBlock(190.dp)
         SkeletonBlock(96.dp)
         SkeletonBlock(84.dp)

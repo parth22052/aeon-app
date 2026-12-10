@@ -70,7 +70,7 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Settings", style = T.display, color = C.Text, maxLines = 1)
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(Space.xs))
                 Text("Profile and app", style = T.caption, color = C.Dim)
             }
             GlassButton("Back", onBack, primary = false)
@@ -80,7 +80,7 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
         // for someone opening Aeon to see their day.
         AeonCard(tint = C.Teal) {
             Label("About")
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Space.s))
             Row2("Version", app.helio.BuildConfig.VERSION_NAME.substringBefore('+'))
             Hairline()
             Row2("Build", "#${app.helio.BuildConfig.VERSION_CODE} ${app.helio.BuildConfig.COMMIT}")
@@ -95,9 +95,9 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
 
         AeonCard(tint = C.Teal) {
             Label("Profile")
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Space.xs))
             Text("Used only on this phone to scale strain, body age and sleep debt.", style = T.caption, color = C.Dim)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Space.m))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     by, { by = it; saved = false },
@@ -112,12 +112,12 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
                     modifier = Modifier.weight(1f),
                 )
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(Space.m))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(male, { male = true; saved = false }, { Text("Male") })
                 FilterChip(!male, { male = false; saved = false }, { Text("Female") })
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Space.m))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Sleep need", style = T.body, color = C.TextSoft)
                 Spacer(Modifier.weight(1f))
@@ -131,7 +131,7 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
             }, valueRange = 6f..10f, steps = 7)
             if (err != null) {
                 Text(err!!, style = T.caption, color = C.Amber)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Space.s))
             }
             GlassButton(if (saved) "Saved, syncing" else "Save profile", {
                 val mins = (sleepH * 60).toInt()
@@ -148,16 +148,16 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
             }, Modifier.fillMaxWidth())
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(Space.m))
         AeonCard(tint = C.Amber) {
             Label("Error log")
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Space.xs))
             Text(
                 "Stored only on this phone. Errors and stack traces only, with numbers and addresses removed, never health values. " +
                     "Nothing is sent automatically: Send log opens the share sheet so you choose where it goes.",
                 style = T.caption, color = C.Dim,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Space.m))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassButton("Send log", {
                     val i = Intent(Intent.ACTION_SEND).apply {
@@ -170,7 +170,7 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
                 GlassButton("Refresh", { log = AppLog.read() }, primary = false)
                 GlassButton("Clear", { AppLog.clear(); log = "" }, primary = false)
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Space.m))
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -190,7 +190,7 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
                 )
             }
         }
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(Space.section))
     }
     }
 }

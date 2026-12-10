@@ -218,19 +218,19 @@ fun InfoPage(key: String, onClose: () -> Unit) {
                 // not lost: means says it in words on each of those pages.
                 if (p.band != null) {
                     Text(p.what, style = T.body, color = C.Dim)
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(Space.xl))
                     Text(p.band, style = T.display, color = C.Teal)
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(Space.m))
                     Text(p.means, style = T.body, color = C.TextSoft)
                 } else {
                     Text(p.what, style = T.title, color = C.Text)
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(Space.m))
                     Text(p.means, style = T.body, color = C.TextSoft)
                 }
                 if (p.zoneBands) {
                     val profile = LocalProfile.current
                     val maxHr = Zones.maxHr(profile)
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(Space.xl))
                     Row2(
                         "Maximum heart rate",
                         "%.0f bpm".format(maxHr),
@@ -244,7 +244,7 @@ fun InfoPage(key: String, onClose: () -> Unit) {
                             sub = "${b.second} to ${b.third - 1}% of maximum",
                         )
                     }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(Space.xs))
                     Text(
                         "Below 50% of maximum is not a band. Aeon has no zone setting to copy from the " +
                             "strap, so these are the only bands it has.",
@@ -252,9 +252,9 @@ fun InfoPage(key: String, onClose: () -> Unit) {
                     )
                 }
                 if (p.sourceName != null && p.sourceUrl != null) {
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(Space.xl))
                     Text("Source", style = T.label, color = C.Dim)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Space.s))
                     // The citation is the link: the label says where the number came from and tapping
                     // it opens that page, rather than printing a URL to copy by hand.
                     Text(
@@ -266,7 +266,7 @@ fun InfoPage(key: String, onClose: () -> Unit) {
                         },
                     )
                 }
-                Spacer(Modifier.height(26.dp))
+                Spacer(Modifier.height(Space.xxl))
                 Text(
                     "Aeon reports numbers. It does not diagnose. If a reading worries you, take it to a doctor.",
                     style = T.caption, color = C.Dim,

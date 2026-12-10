@@ -118,7 +118,7 @@ private fun SourceNote(vararg items: Pair<String, String?>) {
         .groupBy({ it.first }, { it.second })
         .map { (marker, names) -> names.joinToString(", ") + " " + marker }
     if (bySource.isNotEmpty()) {
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(Space.s))
         // Dim, not amber. As amber this line was louder than the number it annotates, and on Today
         // two of them ran at once: the note saying where a value came from was competing with the
         // value. It is secondary information, so it is painted like every other secondary line.
@@ -187,7 +187,7 @@ private fun Page(
                 if (right != null) StatusPill(right, rightTone)
             }
             if (eyebrow != null) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(Space.xs))
                 Text(eyebrow, style = T.caption, color = C.Dim, maxLines = 1)
             }
         }
@@ -252,14 +252,14 @@ fun TodayScreen(
         if (problem != null) {
             AeonCard(onClick = { go(Tab.You) }, tint = C.Amber) {
                 Label("Needs attention")
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(Space.s))
                 Text(problem, style = T.body, color = C.Amber)
             }
         }
         if (sample) {
             AeonCard(onClick = { go(Tab.You) }, tint = C.Blue) {
                 Label("No data yet")
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(Space.s))
                 Text("Showing sample numbers. Tap to connect Health Connect so Zepp data shows up here.", style = T.body, color = C.TextSoft)
             }
         }
@@ -269,7 +269,7 @@ fun TodayScreen(
                 Spacer(Modifier.weight(1f))
                 Text("Tap a ring", style = T.caption, color = C.Dim)
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(Space.l))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Ring(
                     t?.sleepMinutes?.let { (it / 480f).coerceAtMost(1f) },
@@ -303,7 +303,7 @@ fun TodayScreen(
             val bleNow by app.helio.ble.BleHr.state.collectAsState()
             val cachedBattery = remember(bleNow) { app.helio.ble.BleHr.cachedBattery(batteryCtx) }
             cachedBattery?.let {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Space.m))
                 Hairline()
                 Row2(
                     "Strap battery",
@@ -319,14 +319,14 @@ fun TodayScreen(
                 else -> null
             }
             if (note != null) {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(Space.l))
                 Text(note, style = T.caption, color = C.Dim)
             }
         }
         MovementCard(days, onInfo)
         AeonCard(tint = C.Blue) {
             Label("Insight")
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Space.s))
             Text(Insights.insightLine(days, LocalProfile.current) ?: "Nothing stands out today.", style = T.body, color = C.Text)
         }
         AeonCard(onClick = { go(Tab.Age) }, tint = C.Blue) {
@@ -337,7 +337,7 @@ fun TodayScreen(
             }
             when (age) {
                 is BodyAge.Out.Ok -> {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(Space.xs))
                     Row(verticalAlignment = Alignment.Bottom) {
                         AnimCount(age.r.years, T.metric, C.Text)
                         Spacer(Modifier.width(6.dp))
@@ -346,21 +346,21 @@ fun TodayScreen(
                     Text("Likely ${age.r.low} to ${age.r.high}" + if (age.r.early) ", early estimate" else "", style = T.caption, color = C.Dim)
                 }
                 is BodyAge.Out.Withheld -> {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Space.s))
                     Text(age.reason, style = T.body, color = C.TextSoft)
                 }
             }
         }
         AeonCard(onClick = { go(Tab.Health) }, tint = hColor) {
             Label("Health check")
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Space.s))
             Text(hText, style = T.title, color = hColor)
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(Space.xxs))
             Text("Signs of strain, not a diagnosis.", style = T.caption, color = C.Dim)
         }
         AeonCard(tint = C.Teal) {
             Label("Vitals")
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Space.s))
             Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: absent(missing, "restingheartrate"), sub = Origins.marker(t?.restingHrSrc), infoKey = "rhr", onInfo = onInfo)
             Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: absent(missing, "heartratevariability"), sub = Origins.marker(t?.hrvSrc), infoKey = "hrv", onInfo = onInfo)
             Row2("SpO₂", t?.spo2Pct?.let { "%.0f%%".format(it) } ?: absent(missing, "oxygensaturation"), sub = Origins.marker(t?.spo2Src), infoKey = "spo2", onInfo = onInfo)
@@ -395,7 +395,7 @@ private fun MovementCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}
             Spacer(Modifier.weight(1f))
             if (avg != null) Text("7-day avg ${fmtSteps(avg)}", style = T.caption, color = C.Dim)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(Space.s))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(today?.let { fmtSteps(it) } ?: "—", style = T.metric, color = C.Text)
             Spacer(Modifier.width(8.dp))
@@ -407,7 +407,7 @@ private fun MovementCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}
         // No bars at all when the week has no counts: seven minimum-height stubs read as a broken
         // chart, which is worse than saying nothing.
         if (peak > 0) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(Space.l))
             Row(
                 Modifier.fillMaxWidth().height(54.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -428,7 +428,7 @@ private fun MovementCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(Space.m))
         Text("Days with no record stay blank.", style = T.caption, color = C.Dim)
         // Derived from the stored origin, never a fixed line: this caption used to claim the strap on
         // every day, including the ones the phone counted.
@@ -453,11 +453,11 @@ private fun MovementCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}
         Hairline()
         Row2("Total energy", t?.totalKcal?.let { "%.0f kcal".format(it) } ?: "Not provided")
         if (t?.totalKcal == null && t?.activeKcal != null) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Space.s))
             // One line. The reasoning is on the energy info page, which is where a paragraph belongs.
             Text("No total: the app that wrote active energy wrote no total.", style = T.caption, color = C.Dim)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(Space.s))
         Text("Distance can come from your phone; the strap has no GPS.", style = T.caption, color = C.Dim)
     }
 }
@@ -470,7 +470,7 @@ fun AgeScreen(days: List<DailyMetrics>, sample: Boolean) {
             Label("Your body age")
             when (age) {
                 is BodyAge.Out.Ok -> {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Space.s))
                     Row(verticalAlignment = Alignment.Bottom) {
                         AnimCount(age.r.years, T.metric.copy(fontSize = 56.sp, lineHeight = 60.sp), C.Teal)
                         Spacer(Modifier.width(8.dp))
@@ -482,14 +482,14 @@ fun AgeScreen(days: List<DailyMetrics>, sample: Boolean) {
                     )
                 }
                 is BodyAge.Out.Withheld -> {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Space.s))
                     Text(age.reason, style = T.body, color = C.TextSoft)
                 }
             }
         }
         AeonCard(tint = C.Blue) {
             Label("What moves it")
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Space.s))
             if (age is BodyAge.Out.Ok) {
                 age.r.terms.forEachIndexed { i, term ->
                     if (i > 0) Hairline()
@@ -501,7 +501,7 @@ fun AgeScreen(days: List<DailyMetrics>, sample: Boolean) {
                     Row2(term.name, txt, if (term.years <= 0) C.Teal else C.Amber, sub = term.detail)
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(Space.m))
             Text(
                 "Pace of aging, sleep regularity, steps and VO₂max do not feed the estimate yet. " +
                     "It comes from your habits, not a medical measure.",
@@ -528,14 +528,14 @@ private fun ZonesCard(hr: List<HrSample>, onInfo: (String) -> Unit) {
             Spacer(Modifier.width(6.dp))
             InfoDot("zones", onInfo)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(Space.s))
         Text("Aeon's own calculation. The strap reports no zones.", style = T.caption, color = C.Dim)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(Space.m))
         Row2("Max heart rate", "%.0f bpm".format(maxHr), sub = "from " + Zones.maxHrSource(p))
         if (mins.all { it == 0 }) {
             // Five rows of "no minutes" is a wall of nothing. When there is no time in any band the
             // card says that once, and says what would put something in it.
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Space.s))
             Text(
                 "No time in a zone yet today. A band fills once your heart rate passes 50% of your maximum, " +
                     "so a walk or a workout is what puts minutes here.",
@@ -551,7 +551,7 @@ private fun ZonesCard(hr: List<HrSample>, onInfo: (String) -> Unit) {
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(Space.s))
         Text(
             "Minutes today in each band, counted from one-minute heart rate. The bands are a share of your " +
                 "maximum heart rate, so they move if you change it, and none of this is measured by the strap.",
@@ -593,15 +593,15 @@ fun HealthScreen(
                 else -> "All signals within your range."
             }
             if (flags.isEmpty()) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(Space.xs))
                 if (body != null) Text(body, style = T.body, color = C.Dim)
             } else {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Space.s))
                 flags.forEach { Text(it, style = T.body, color = color) }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(Space.m))
             Hairline()
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Space.xs))
             Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: absent(missing, "restingheartrate"), sub = Origins.marker(t?.restingHrSrc), infoKey = "rhr", onInfo = onInfo)
             Hairline()
             Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: absent(missing, "heartratevariability"), sub = Origins.marker(t?.hrvSrc), infoKey = "hrv", onInfo = onInfo)
@@ -650,7 +650,7 @@ fun HealthScreen(
                 Spacer(Modifier.width(6.dp))
                 InfoDot("heart_rate", onInfo)
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Space.xs))
             val todayHr = hr.filter { it.day == LocalDate.now().toString() }.sortedBy { it.minute }
             if (todayHr.isEmpty()) {
                 Text(
@@ -663,9 +663,9 @@ fun HealthScreen(
                 val hi = todayHr.maxOf { it.bpm }.roundToInt()
                 Text("$avg bpm average", style = T.title, color = C.Text)
                 Text("$lo to $hi bpm across ${todayHr.size} minutes", style = T.caption, color = C.Dim)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Space.m))
                 HrChart(todayHr)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Space.s))
                 Text("Each point is one minute of heart rate.", style = T.caption, color = C.Dim)
                 SourceNote("Heart rate" to todayHr.firstOrNull()?.origin)
             }
@@ -676,7 +676,7 @@ fun HealthScreen(
                 Spacer(Modifier.width(6.dp))
                 InfoDot("workout", onInfo)
             }
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(Space.xxs))
             if (sessions.isEmpty()) {
                 Text("No workouts in the last 30 days.", style = T.body, color = C.Dim)
             } else {
@@ -689,11 +689,11 @@ fun HealthScreen(
                     )
                 }
                 if (sessions.size > 5) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Space.s))
                     Text("Showing the last 5 of ${sessions.size}.", style = T.caption, color = C.Dim)
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Space.s))
             Text(
                 "Workouts come from Health Connect, so only the sessions Zepp writes there appear. " +
                     "A workout Zepp keeps to itself is not shown, and is not counted as none.",
@@ -719,7 +719,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
     Page("Sleep", "Last 7 nights", week.firstOrNull()?.let { fmtDay(it.day) }) {
         AeonCard(tint = C.Blue) {
             Label("Nights")
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Space.xs))
             if (week.isEmpty()) {
                 Text("No nights recorded yet. Aeon shows nothing rather than a placeholder.", style = T.body, color = C.Dim)
             }
@@ -734,7 +734,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
         }
         AeonCard(tint = C.Blue) {
             Label("Stages")
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Space.s))
             val d = week.firstOrNull()
             val deep = d?.deepMin
             val light = d?.lightMin
@@ -747,10 +747,10 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
                 )
             } else {
                 Text(d?.let { fmtDay(it.day) } ?: "", style = T.caption, color = C.Dim)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Space.s))
                 StageBar(deep ?: 0, light ?: 0, rem ?: 0, awake ?: 0)
                 SourceNote("Stages" to d?.sleepSrc)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Space.m))
                 Row2("Deep", fmtSleep(deep), sub = pctOf(deep, deep, light, rem))
                 Hairline()
                 Row2("REM", fmtSleep(rem), sub = pctOf(rem, deep, light, rem))
@@ -768,7 +768,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
                 Spacer(Modifier.width(6.dp))
                 InfoDot("spo2", onInfo)
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Space.xs))
             // Overnight only: readings from the sleep window of the latest night, so a daytime spot
             // check is not mistaken for an overnight trend.
             val night = spo2.filter { it.day == LocalDate.now().toString() && it.minute < 12 * 60 }
@@ -784,18 +784,18 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
                 Text("${"%.0f".format(lo)} to ${"%.0f".format(hi)} %", style = T.title, color = C.Text)
                 Text("${night.size} ${if (night.size == 1) "reading" else "readings"} between midnight and noon", style = T.caption, color = C.Dim)
                 SourceNote("Oxygen" to night.firstOrNull()?.origin)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Space.m))
                 TrendLine(night.map { it.minute / 720f to it.pct }, C.Teal)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Space.s))
                 Text("Oxygen is shown, not scored. Not a medical device.", style = T.caption, color = C.Dim)
             }
         }
         // Hero on the card that carries the screen's headline number, which is the debt, not the list.
         AeonCard(tint = C.Amber, hero = true) {
             Label("Sleep debt")
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Space.s))
             Text(debt?.let { fmtSleep(it) } ?: "—", style = T.metric, color = C.Amber)
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(Space.xxs))
             Text(
                 "Shortfall across the last 7 nights against a ${LocalProfile.current.sleepNeedMin / 60.0}h need.",
                 style = T.caption, color = C.Dim,
@@ -803,7 +803,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
         }
         AeonCard(tint = C.Teal) {
             Label("Consistency")
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Space.s))
             if (consistency == null) {
                 Text("Needs 5 nights of sleep before it can compare bed and wake times.", style = T.body, color = C.Dim)
             } else {
@@ -849,9 +849,9 @@ fun YouScreen(
         DeviceHero(status)
         AeonCard(tint = C.Teal) {
             Label("Health Connect")
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Space.s))
             Text("Aeon reads what Zepp writes to Health Connect. Nothing leaves your phone.", style = T.body, color = C.TextSoft)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(Space.m))
             // Three states, not two: everything, some, none. A phone holding some of the permissions
             // reads the parts it holds, so the screen says "Partial" and names the rest instead of
             // claiming "Granted" while cards sit empty for a reason the user cannot see.
@@ -867,7 +867,7 @@ fun YouScreen(
                 if (full) C.Teal else C.Amber,
             )
             if (partial) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Space.s))
                 // The names arrive as Health Connect's own identifiers, so they are read out in
                 // words: a screen that prints "skin_temperature" to someone who has never seen the
                 // permission list is showing them the plumbing. "Partial" beside the row above is
@@ -885,14 +885,14 @@ fun YouScreen(
                 Row2("Last good sync", SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(it)))
             }
             status?.lastError?.let {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Space.s))
                 Text(it, style = T.caption, color = C.Red)
             }
             if (message != null) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Space.m))
                 Text(message, style = T.caption, color = C.Amber)
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(Space.l))
             val label = when {
                 !hasPermission -> "Grant access"
                 missing.isNotEmpty() -> "Grant the rest"
@@ -927,7 +927,7 @@ fun YouScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Settings and error log", style = T.headline, color = C.Text)
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(Space.xxs))
                     Text("Profile, sleep need, local log", style = T.caption, color = C.Dim)
                 }
                 Spacer(Modifier.width(12.dp))

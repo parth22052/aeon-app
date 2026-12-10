@@ -161,12 +161,12 @@ fun DeviceHero(status: SyncStatus?, modifier: Modifier = Modifier) {
     AeonCard(modifier, tint = C.Teal, hero = true) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             StrapHero(live = d.state is BleHrState.Live)
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(Space.l))
             Text(
                 d.name ?: "No strap remembered yet",
                 style = T.title, color = C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Space.xs))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(connectionLabel(d.state), style = T.body, color = connectionTone(d.state))
                 Text("  \u00b7  ", style = T.body, color = C.Dim)
@@ -176,14 +176,14 @@ fun DeviceHero(status: SyncStatus?, modifier: Modifier = Modifier) {
                 )
             }
             if (d.batteryAt != null) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(Space.xxs))
                 Text(
                     "battery read " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(d.batteryAt)),
                     style = T.caption, color = C.Dim,
                 )
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(Space.l))
         Hairline()
         Row2(
             "Last sync",
@@ -191,7 +191,7 @@ fun DeviceHero(status: SyncStatus?, modifier: Modifier = Modifier) {
                 SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(it))
             } ?: "not yet",
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(Space.m))
         when (d.state) {
             is BleHrState.Live -> GlassButton("Stop live heart rate", d.stop, Modifier.fillMaxWidth(), primary = false)
             is BleHrState.Scanning -> GlassButton("Stop looking", d.stop, Modifier.fillMaxWidth(), primary = false)
@@ -215,17 +215,17 @@ fun DeviceControls(status: SyncStatus?, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
         AeonCard(tint = C.Teal) {
             Label("Heart rate broadcast")
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Space.s))
             Text(
                 "The strap sending heart rate over the standard Bluetooth profile is the same link Aeon " +
                     "reads, so this switch is Aeon's own connection to it.",
                 style = T.body, color = C.TextSoft,
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(Space.l))
             Hairline()
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Space.m))
             Text("Find my strap", style = T.bodyStrong, color = C.Text)
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Space.xs))
             // The one thing this cannot do is buzz, and saying so is the whole point of the row.
             Text(
                 "Scans for the strap and connects, so you can tell whether it is in range and awake. It " +
@@ -233,22 +233,22 @@ fun DeviceControls(status: SyncStatus?, modifier: Modifier = Modifier) {
                     "the buzz it does have is on Zepp's own protocol.",
                 style = T.caption, color = C.Dim,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Space.s))
             GlassButton("Look for the strap", d.scan, Modifier.fillMaxWidth(), primary = false)
             if (d.probe != null) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(Space.s))
                 Text(d.probe!!, style = T.caption, color = C.Dim)
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(Space.l))
             Hairline()
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Space.m))
             Text("Forget this strap", style = T.bodyStrong, color = C.Text)
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Space.xs))
             Text(
                 "Aeon forgets the strap on this phone only. Nothing changes on the strap and nothing changes in Zepp.",
                 style = T.caption, color = C.Dim,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Space.s))
             GlassButton(
                 "Forget on this phone",
                 d.forget,
@@ -260,7 +260,7 @@ fun DeviceControls(status: SyncStatus?, modifier: Modifier = Modifier) {
 
         AeonCard(tint = C.Teal) {
             Label("What the strap reports")
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Space.s))
             if (d.services.isEmpty()) {
                 Text(
                     "Not read yet. Connect once and Aeon lists the services the strap declared, as the device reported them.",
@@ -272,7 +272,7 @@ fun DeviceControls(status: SyncStatus?, modifier: Modifier = Modifier) {
                         (if (d.servicesAt > 0) ", " + SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(d.servicesAt)) else "") + ".",
                     style = T.caption, color = C.Dim,
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(Space.s))
                 d.services.forEachIndexed { i, u ->
                     if (i > 0) Hairline()
                     val name = serviceName(u)
@@ -286,14 +286,14 @@ fun DeviceControls(status: SyncStatus?, modifier: Modifier = Modifier) {
 
         AeonCard(tint = C.Teal) {
             Label("Settings that stay in Zepp")
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Space.s))
             Text(
                 "Health monitor, workout detection and alarm are settings Zepp writes to the strap over its own " +
                     "protocol. Aeon speaks only the standard Bluetooth profiles, so it cannot reach them, and they " +
                     "are not shown here rather than shown as controls that do nothing.",
                 style = T.body, color = C.TextSoft,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Space.s))
             Text(
                 "Heart rate zones are not in that list: the strap has no zone setting at all, so Aeon computes the " +
                     "zones itself from your heart rate. They are on the Health screen, labelled as Aeon's calculation.",
