@@ -283,7 +283,7 @@ class MainActivity : ComponentActivity() {
                             }
                             // Metric info sits above everything, including the bar, so a page opened
                             // from a row can be read without the bar cutting its last line off.
-                            if (infoKey != null) InfoPage(infoKey!!, days, missing) { infoKey = null }
+                            if (infoKey != null) InfoPage(infoKey!!, realOrNull.orEmpty(), missing) { infoKey = null }
                         }
                     }
                 }
