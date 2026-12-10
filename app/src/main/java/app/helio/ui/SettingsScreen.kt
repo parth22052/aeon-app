@@ -1,6 +1,8 @@
 package app.helio.ui
 
 import android.content.Intent
+import android.os.Build
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -42,6 +45,7 @@ import java.time.LocalDate
 @Composable
 fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (Int, Boolean, Int?, Int) -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
+    val view = LocalView.current
     var log by remember { mutableStateOf(AppLog.read()) }
     Column(
         Modifier
@@ -105,7 +109,18 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
             GlassButton(if (saved) "Saved, syncing" else "Save profile", {
                 val mins = (sleepH * 60).toInt()
                 err = app.helio.domain.ProfileInput.validate(by, hr, mins, LocalDate.now().year)
-                if (err == null) { onSave(by.toInt(), male, hr.toIntOrNull(), mins); saved = true }
+                if (err == null) {
+                    // Compose 1.7.2's HapticFeedbackType has only LongPress and TextHandleMove, so the
+                    // confirm pattern comes from the platform constant. CONFIRM is API 30 and minSdk
+                    // is 28, where a soft-key tick is the closest thing available. See
+                    // docs/APPLE_DESIGN_SPEC.md section 6.
+                    view.performHapticFeedback(
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM
+                        else HapticFeedbackConstants.KEYBOARD_TAP
+                    )
+                    onSave(by.toInt(), male, hr.toIntOrNull(), mins)
+                    saved = true
+                }
             }, Modifier.fillMaxWidth())
         }
 
