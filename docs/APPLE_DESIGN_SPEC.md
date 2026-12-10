@@ -274,6 +274,15 @@ Specific fixes:
   behind it, drop it to 0.88 and give the panel its own glass rim so it reads as a material rather
   than as haze.
 
+**Deferred, with reason: the 1/6 content shift.** A push that lets the screen behind it recede is the
+last piece of this section, and it is deliberately not built yet. The rule that carries the meaning,
+one path in and one path out, is already satisfied by the panel's own slide and the bar answering in
+place. The shift is second-order: with the panel solid, the old screen is only visible during the
+320ms transition, in the strip the panel has not covered yet. It is also structural rather than a
+value change, because the content column has to animate on the same drawer curve as the panel, so it
+needs its own commit and its own frame to prove the two do not fight each other. Recorded here so it
+is deferred rather than dropped, in the same spirit as `docs/DEFERRED.md`.
+
 ## 8. Card reveal: `Components.kt`, `AeonCard`
 
 Current: `delay(idx * 55)` then `tween(420, FastOutSlowInEasing)`, alpha plus a 16dp rise, and the
