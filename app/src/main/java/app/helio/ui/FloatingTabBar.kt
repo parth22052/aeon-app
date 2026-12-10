@@ -83,7 +83,7 @@ fun FloatingTabBar(
                 .offset(x = x)
                 .width(itemW)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(27.dp))
+                .clip(RoundedCornerShape(Radius.card))
                 .background(
                     if (LocalSurfaceStyle.current == SurfaceStyle.FLAT) {
                         SolidColor(C.Teal.copy(alpha = 0.12f))

@@ -282,7 +282,7 @@ fun SkeletonBlock(height: Dp, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .height(height)
             .graphicsLayer { alpha = breath }
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(Radius.card))
             .background(
                 if (LocalSurfaceStyle.current == SurfaceStyle.FLAT) {
                     // No travelling sweep: the opacity breath above still says "loading" without a

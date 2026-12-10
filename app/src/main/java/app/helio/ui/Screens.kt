@@ -273,7 +273,10 @@ fun TodayScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Ring(
                     t?.sleepMinutes?.let { (it / 480f).coerceAtMost(1f) },
-                    C.Blue, fmtSleep(t?.sleepMinutes), "Sleep",
+                    // One accent for all three gauges. Three colours made the card the loudest thing on
+                    // the screen and said nothing the labels did not: a gauge is a value, and a value
+                    // is not a warning just because it happens to be the strain one.
+                    C.Teal, fmtSleep(t?.sleepMinutes), "Sleep",
                     Modifier.weight(1f), onClick = { go(Tab.Sleep) },
                     infoKey = "sleep", onInfo = onInfo,
                 )
@@ -285,7 +288,7 @@ fun TodayScreen(
                     infoKey = "readiness", onInfo = onInfo,
                 )
                 Ring(
-                    t?.strain?.let { (it / 21.0).toFloat() }, C.Amber,
+                    t?.strain?.let { (it / 21.0).toFloat() }, C.Teal,
                     t?.strain?.let { "%.1f".format(it) } ?: "—", "Strain",
                     Modifier.weight(1f), onClick = { go(Tab.Health) },
                     infoKey = "strain", onInfo = onInfo,
