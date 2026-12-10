@@ -1,5 +1,11 @@
 name: Build debug APK
-on: [push, workflow_dispatch]
+# Main only: a scratch branch gets the compile check, not a fifteen-minute emulator run.
+# Docs and workflow changes do not need an APK, so they no longer queue one.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['.github/**', 'docs/**', '**/*.md']
+  workflow_dispatch:
 jobs:
   build:
     runs-on: ubuntu-latest
