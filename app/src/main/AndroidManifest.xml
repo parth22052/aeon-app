@@ -11,6 +11,12 @@
     <uses-permission android:name="android.permission.health.READ_DISTANCE"/>
     <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES"/>
     <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES"/>
+    <!-- The connect-client in use derives the calorie permission names from the record class, so it
+         asks for ..._TOTAL_CALORIES_BURNED and ..._ACTIVE_CALORIES_BURNED. Declaring both spellings
+         means whichever name a given Health Connect defines can actually be granted; the app's own
+         report prints which one it asked for and whether it got it. -->
+    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED"/>
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED"/>
     <queries><package android:name="com.google.android.apps.healthdata"/></queries>
     <application android:name=".AeonApp" android:label="Aeon" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".ui.MainActivity" android:exported="true">

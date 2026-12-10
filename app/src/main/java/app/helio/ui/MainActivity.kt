@@ -74,9 +74,20 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(tab) { if (tab !in visited) visited = visited + tab }
                     var settings by remember { mutableStateOf(false) }
                     var granted by remember { mutableStateOf(false) }
+                    // What the phone has not granted, as short names. "Granted" on a phone holding
+                    // three of eleven was a claim the screen could not support: the app reads what it
+                    // can, and the screen has to say which parts are missing rather than imply all of
+                    // them arrived.
+                    var missing by remember { mutableStateOf(setOf<String>()) }
                     LaunchedEffect(status) {
-                        granted = runCatching { reader.available() && reader.hasPermissions() }
-                            .onFailure { AppLog.e("hc", "Permission check failed", it) }.getOrDefault(false)
+                        runCatching {
+                            val ok = reader.available() && reader.hasPermissions()
+                            val miss = if (ok) reader.missingPermissions()
+                                .map { it.substringAfterLast('.').removePrefix("READ_").removePrefix("WRITE_").lowercase() }
+                                .toSet() else emptySet()
+                            ok to miss
+                        }.onFailure { AppLog.e("hc", "Permission check failed", it) }.getOrNull()
+                            ?.let { (ok, miss) -> granted = ok; missing = miss }
                     }
                     var permMsg by remember { mutableStateOf<String?>(null) }
                     var launchedAt by remember { mutableStateOf(0L) }
@@ -148,7 +159,7 @@ class MainActivity : ComponentActivity() {
                                         Tab.Sleep -> SleepScreen(days, false, spo2Samples)
                                         Tab.Age -> AgeScreen(days, false)
                                         Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples)
-                                        Tab.You -> YouScreen(status, granted, grant, syncNow, { settings = true }, openHc, permMsg, false)
+                                        Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false)
                                     }
                                 }
                                 }
