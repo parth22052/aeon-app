@@ -132,16 +132,23 @@ fun Modifier.glass(radius: Dp = 26.dp, tint: Color = C.Teal, sheen: Float = 0.10
         // carried by fill alpha and rim strength, so a hero card is still heavier than a supporting
         // one without a light gradient doing the work.
         val hero = body > 1f
-        val flatFill = SolidColor(Color.White.copy(alpha = if (hero) 0.10f else 0.06f))
-        val flatRim = SolidColor(Color.White.copy(alpha = if (hero) 0.14f else 0.08f))
+        // A faint top-down gradient instead of a flat grey fill. The surface catches a little more
+        // light where it meets the top edge, which is what makes a pane read as glass rather than as
+        // a painted rectangle. The range is deliberately small (about 5% to 1.5% white): the ramp
+        // this replaced ran to a visible skin, and that is what made every card look varnished.
+        val fill = Brush.verticalGradient(
+            0f to Color.White.copy(alpha = if (hero) 0.070f else 0.050f),
+            0.55f to Color.White.copy(alpha = if (hero) 0.032f else 0.024f),
+            1f to Color.White.copy(alpha = if (hero) 0.020f else 0.014f),
+        )
+        // The rim is a hairline: low opacity, brighter at the top edge than the bottom, so the panel
+        // has an edge that catches light without becoming a wireframe.
+        val flatRim = Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = if (hero) 0.13f else 0.10f), Color.White.copy(alpha = 0.04f))
+        )
         onDrawBehind {
             clipPath(outline) {
-                // One flat surface for every style. The vertical fill ramp was the thing that made
-                // cards read as a glass skin: on a dark backdrop the ramp is invisible where it
-                // works and a smudge where it does not, and it put a second light source under the
-                // tint. Flat fill, one rim, nothing else. Hierarchy is carried by the alpha of the
-                // fill and the strength of the rim, which is what a hero card actually needs.
-                drawRect(flatFill)
+                drawRect(fill)
                 // Twice the width, so clipping to the path leaves exactly 1dp inside it.
                 drawPath(outline, flatRim, style = Stroke(edge * 2f))
             }

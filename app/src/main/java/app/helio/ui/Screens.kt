@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -209,10 +210,12 @@ private fun Page(
             CompositionLocalProvider(LocalReveal provides RevealState(LocalReveal.current.animate)) {
                 Column(Modifier.padding(horizontal = Space.l), verticalArrangement = Arrangement.spacedBy(Space.cardGap), content = body)
             }
-            // Clear the floating bar at the bottom of the scroll, whatever the system navigation
-            // insets are: 96dp covers the bar (66) plus its padding (2 x 10) plus a gap, and the nav
-            // inset is added on top so a tall three-button nav bar cannot swallow the last card.
-            Spacer(Modifier.height(96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
+            // Clear the floating capsule at the bottom of the scroll, whatever the system navigation
+            // insets are: 112dp covers the capsule (64) plus its lift (12) plus a gap, and the nav
+            // inset is added on top so a tall three-button nav bar cannot swallow the last card. The
+            // bar floats over the content now, so this gap is the only thing keeping the last card
+            // out from under it.
+            Spacer(Modifier.height(112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
         }
     }
 }
@@ -247,14 +250,20 @@ fun TodayScreen(
     onInfo: (String) -> Unit = {},
 ) {
     val t = days.firstOrNull()
-    val r = ReadinessModel.compute(days, LocalProfile.current)
-    val age = BodyAge.estimate(days, LocalProfile.current)
-    val (hText, hColor) = stateText(nights(days).lastOrNull())
+    // Everything below is a pure function of the day list and the profile, and it was recomputed on
+    // every recomposition: readiness, body age and the illness evaluation each walk the whole
+    // history. Remembered per input, the screen redraws without recalculating three models while it
+    // redraws, which is most of what "snappier" means on this page.
+    val profile = LocalProfile.current
+    val r = remember(days, profile) { ReadinessModel.compute(days, profile) }
+    val age = remember(days, profile) { BodyAge.estimate(days, profile) }
+    val night = remember(days) { nights(days).lastOrNull() }
+    val (hText, hColor) = stateText(night)
     // Readiness is built from HRV, resting HR, breathing and sleep, so it is marked when any of its
     // inputs is: a ring fed by the phone is a phone number even though no record has its own ring.
     val readinessSrc = listOf(t?.hrvSrc, t?.restingHrSrc, t?.respSrc, t?.sleepSrc).firstOrNull { Origins.isMarked(it) }
-    val weekday = SimpleDateFormat("EEEE", Locale.getDefault()).format(Date())
-    Page("Today", weekday, syncLabel(status?.state), syncTone(status?.state)) {
+    val weekday = remember { SimpleDateFormat("EEEE", Locale.getDefault()).format(Date()) }
+    Page("Today", weekday) {
         val problem = when (status?.state) {
             "HC_UNAVAILABLE" -> "Health Connect is not available. Install or update it, then tap to retry."
             "NO_PERMISSION" -> "Aeon has no access to Health Connect (never granted or turned off). Tap to fix."
@@ -281,8 +290,19 @@ fun TodayScreen(
         AeonCard(tint = C.Teal, hero = true) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Label("Today")
-                Spacer(Modifier.weight(1f))
-                Text("Tap a ring", style = T.caption, color = C.Dim)
+                Spacer(Modifier.width(Space.s))
+                // The sync pill lives on the card it describes now. It is the freshness of these
+                // three numbers, and it was sitting in the page header, a screen away from them.
+                // Both controls share the row: the pill is measured at its natural width first,
+                // being unweighted, and "Tap a ring" takes whatever is left and right-aligns in it,
+                // so neither can collide with or truncate the other.
+                Text(
+                    "Tap a ring", style = T.caption, color = C.Dim, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(Space.s))
+                StatusPill(syncLabel(status?.state), syncTone(status?.state))
             }
             Spacer(Modifier.height(Space.l))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -333,20 +353,13 @@ fun TodayScreen(
             Row2(
                 "Strap battery",
                 cachedBattery?.let { "${it.percent}%" } ?: "not provided",
+                // Just the time. "read today at 01:56" said the same thing twice, and the day is
+                // only worth a word when it is not today.
                 sub = cachedBattery?.let { batteryWhen(it.atMs) } ?: "the strap has not reported a charge",
                 infoKey = "battery",
                 onInfo = onInfo,
                 valueSlot = { BatteryBar(cachedBattery?.percent) },
             )
-            val note = when (r) {
-                is Readiness.NotEnoughData -> r.reason
-                is Readiness.Scored -> if (r.phase == "learning") "Still learning your baseline." else null
-                else -> null
-            }
-            if (note != null) {
-                Spacer(Modifier.height(Space.l))
-                Text(note, style = T.caption, color = C.Dim)
-            }
         }
         MovementCard(days, onInfo)
         AeonCard(tint = C.Teal) {
@@ -372,7 +385,9 @@ fun TodayScreen(
                 }
                 is BodyAge.Out.Withheld -> {
                     Spacer(Modifier.height(Space.s))
-                    Text(age.reason, style = T.body, color = C.TextSoft)
+                    // The full reason (how much history the estimate needs, and of what) is on the
+                    // body age info sheet. The card states the situation in four words.
+                    Text("Not enough data yet", style = T.body, color = C.TextSoft)
                 }
             }
         }
@@ -402,14 +417,15 @@ fun TodayScreen(
  */
 @Composable
 private fun MovementCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}) {
-    val week = days.take(7).reversed()
+    // The week's bars, peak and average are pure functions of the day list; deriving them inside the
+    // composition recomputed four collections on every frame of a scroll.
+    val week = remember(days) { days.take(7).reversed() }
     val t = days.firstOrNull()
     val today = t?.steps
     val todaySrc = t?.stepsSrc
-    val weekSources = week.mapNotNull { it.stepsSrc }.distinct()
-    val recorded = week.mapNotNull { it.steps }
-    val peak = recorded.maxOrNull() ?: 0
-    val avg = recorded.takeIf { it.isNotEmpty() }?.average()?.toInt()
+    val recorded = remember(week) { week.mapNotNull { it.steps } }
+    val peak = remember(recorded) { recorded.maxOrNull() ?: 0 }
+    val avg = remember(recorded) { recorded.takeIf { it.isNotEmpty() }?.average()?.toInt() }
     val km = t?.distanceM?.let { it / 1000.0 }
     val distanceSource = Origins.marker(t?.distanceOrigin)
     AeonCard(tint = C.Teal) {
@@ -454,13 +470,10 @@ private fun MovementCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}
             }
         }
         Spacer(Modifier.height(Space.m))
-        Text("Days with no record stay blank.", style = T.caption, color = C.Dim)
         // Derived from the stored origin, never a fixed line: this caption used to claim the strap on
-        // every day, including the ones the phone counted.
+        // every day, including the ones the phone counted. The two sentences that used to sit under
+        // the bars (blank days, and a week fed by two sources) moved to the steps info sheet.
         SourceNote("Steps" to todaySrc)
-        if (weekSources.size > 1) {
-            Text("Some days this week come from another source.", style = T.caption, color = C.Dim)
-        }
         Hairline()
         Row2(
             "Distance",
@@ -476,17 +489,8 @@ private fun MovementCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}
             infoKey = "energy", onInfo = onInfo,
         )
         Hairline()
+        // Why a total can be missing, and where distance comes from, are both on their info sheets.
         Row2("Total energy", t?.totalKcal?.let { "%.0f kcal".format(it) } ?: "Not provided")
-        if (t?.totalKcal == null && t?.activeKcal != null) {
-            Spacer(Modifier.height(Space.s))
-            // One line. The reasoning is on the energy info page, which is where a paragraph belongs.
-            Text(
-                "Total left blank: none was written today, or the one written came from another app than the active figure, or it read below it.",
-                style = T.caption, color = C.Dim,
-            )
-        }
-        Spacer(Modifier.height(Space.s))
-        Text("Distance can come from your phone; the strap has no GPS.", style = T.caption, color = C.Dim)
     }
 }
 
@@ -1163,17 +1167,21 @@ private fun TrendLine(points: List<Pair<Float, Double>>, color: Color, modifier:
 private fun HrChart(samples: List<HrSample>, modifier: Modifier = Modifier) =
     TrendLine(samples.map { it.minute / 1440f to it.bpm }, C.Teal, modifier)
 
-/** "read today at 12:40", "read yesterday at 18:05", or a date for anything older. */
+/**
+ * When the reading was taken. The time alone when it was today: the row already says it is the
+ * battery, and "read today at" said the same thing twice. A reading from another day keeps a short
+ * day marker, because a bare time on a reading from three days ago would claim it is current.
+ */
 private fun batteryWhen(atMs: Long): String {
     val now = java.util.Calendar.getInstance()
     val then = java.util.Calendar.getInstance().apply { timeInMillis = atMs }
     val hm = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(atMs))
     val sameDay = now.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR) &&
         now.get(java.util.Calendar.DAY_OF_YEAR) == then.get(java.util.Calendar.DAY_OF_YEAR)
-    if (sameDay) return "read today at $hm"
+    if (sameDay) return hm
     val y = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
     val wasYesterday = y.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR) &&
         y.get(java.util.Calendar.DAY_OF_YEAR) == then.get(java.util.Calendar.DAY_OF_YEAR)
-    if (wasYesterday) return "read yesterday at $hm"
-    return "read " + SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(atMs)) + " at $hm"
+    if (wasYesterday) return "yesterday $hm"
+    return SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(atMs)) + " $hm"
 }

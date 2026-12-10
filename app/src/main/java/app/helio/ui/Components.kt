@@ -195,12 +195,24 @@ fun Ring(
         BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
             val d = maxWidth
             Canvas(Modifier.fillMaxSize()) {
-                val sw = (size.minDimension * 0.10f).coerceAtLeast(4.dp.toPx())
+                // Thicker than the first pass, with round caps and a soft inner line. A thin flat
+                // stroke reads as a progress bar bent into a circle; a heavier one with a lit inner
+                // edge reads as an instrument. The three rings stay the same size and the same
+                // weight as each other: this is a paint change, not a hierarchy.
+                val sw = (size.minDimension * 0.135f).coerceAtLeast(6.dp.toPx())
                 val inset = sw / 2f
                 val sz = Size(size.width - sw, size.height - sw)
-                drawArc(C.Track.copy(alpha = 0.6f), 0f, 360f, false, Offset(inset, inset), sz, style = Stroke(sw))
+                drawArc(C.Track.copy(alpha = 0.6f), 0f, 360f, false, Offset(inset, inset), sz, style = Stroke(sw, cap = StrokeCap.Round))
                 val sweep = 360f * anim.value
                 if (sweep > 1f) {
+                    // The glow sits just inside the stroke rather than behind it, so it lights the
+                    // inner edge of the arc without haloing outside the ring's bounds.
+                    val g = sw * 0.20f
+                    drawArc(
+                        color.copy(alpha = 0.30f), -90f, sweep, false,
+                        Offset(inset + g, inset + g), Size(sz.width - g * 2f, sz.height - g * 2f),
+                        style = Stroke(sw * 0.30f, cap = StrokeCap.Round),
+                    )
                     drawArc(color, -90f, sweep, false, Offset(inset, inset), sz, style = Stroke(sw, cap = StrokeCap.Round))
                     val rad = Math.toRadians((-90f + sweep).toDouble())
                     val r = sz.width / 2f
@@ -214,9 +226,9 @@ fun Ring(
             Text(
                 centerText,
                 color = C.Text,
-                fontSize = (d.value * 0.20f).coerceIn(12f, 22f).sp,
+                fontSize = (d.value * 0.21f).coerceIn(13f, 23f).sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.4).sp,
+                letterSpacing = (-0.8).sp,
                 maxLines = 1,
                 softWrap = false,
             )

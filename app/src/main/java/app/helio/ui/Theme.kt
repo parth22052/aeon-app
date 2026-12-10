@@ -90,15 +90,19 @@ object Elev {
 object T {
     // tnum on the three styles that carry numbers: proportional digits change width per glyph, so a
     // counting value or a value that changes reflows its row on every frame.
-    val display = TextStyle(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, fontFeatureSettings = "tnum")
-    val metric = TextStyle(fontSize = 38.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.7).sp, fontFeatureSettings = "tnum")
+    // Tracking tightens as the size goes up. At 34-40sp the default spacing reads loose and a little
+    // cheap, and the correction is a function of size rather than a taste per screen, so it lives in
+    // the scale. Tabular figures on every style that can carry a number: proportional digits change
+    // width per glyph, so a value that updates reflows its whole row.
+    val display = TextStyle(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.0).sp, fontFeatureSettings = "tnum")
+    val metric = TextStyle(fontSize = 40.sp, lineHeight = 46.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.4).sp, fontFeatureSettings = "tnum")
     val title = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
     val headline = TextStyle(fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp)
     val body = TextStyle(fontSize = 15.sp, lineHeight = 22.sp)
     val bodyStrong = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
     val label = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp)
     val caption = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
-    val value = TextStyle(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+    val value = TextStyle(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp, fontFeatureSettings = "tnum")
 }
 
 /** Motion tokens. Every animation in the app picks one of these. */
@@ -113,6 +117,12 @@ object Motion {
     val move: SpringSpec<Float> = spring(dampingRatio = 1.0f, stiffness = 340f)
     /** Small travel such as a press scale. Same response, snappier. (d 1.0, r 0.25) */
     val press: SpringSpec<Float> = spring(dampingRatio = 1.0f, stiffness = 640f)
+    /**
+     * Ordinary interface change: a chip moving, a sheet edge settling, a bar changing height. About
+     * 200ms with a slight overshoot, which is the difference between something arriving and
+     * something being switched on. Nothing in the app uses a linear curve.
+     */
+    val ui: SpringSpec<Float> = spring(dampingRatio = 0.84f, stiffness = 560f)
     /** A panel travelling a long distance, thrown by a gesture. (d 0.8, r 0.35) */
     val sheet: SpringSpec<Float> = spring(dampingRatio = 0.8f, stiffness = 322f)
     /** Value sweeps: ring fills, counters. Flat so the number stays readable. (d 0.95, r 0.47) */

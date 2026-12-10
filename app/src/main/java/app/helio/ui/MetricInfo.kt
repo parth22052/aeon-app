@@ -22,7 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,7 +88,9 @@ object Info {
         "readiness" to MetricInfo(
             title = "Readiness",
             what = "Aeon's score from your overnight HRV, resting heart rate, breathing and sleep.",
-            means = "Measured against your own last few weeks. There is no clinical scale for a score like this.",
+            means = "Measured against your own last few weeks. There is no clinical scale for a score " +
+                "like this. It needs overnight HRV and a resting heart rate: without them the ring " +
+                "stays blank rather than showing a number built on a guess.",
         ),
         "strain" to MetricInfo(
             title = "Strain",
@@ -95,7 +101,10 @@ object Info {
         "steps" to MetricInfo(
             title = "Steps",
             what = "Steps the device that wrote them to Health Connect recorded.",
-            means = "No clinical threshold exists. Your 7-day average is the only comparison worth making.",
+            means = "No clinical threshold exists. Your 7-day average is the only comparison worth " +
+                "making. Days with no record stay blank in the week, and a week can be fed by more " +
+                "than one source: the line under the bars names the source when it is not the strap. " +
+                "A day with nothing recorded reads Not provided, never zero.",
         ),
         "rhr" to MetricInfo(
             title = "Resting heart rate",
@@ -139,12 +148,16 @@ object Info {
         "body_age" to MetricInfo(
             title = "Body age",
             what = "Aeon's estimate from your resting heart rate and habits.",
-            means = "Not a measured age and not a clinical figure. The screen labels it an estimate.",
+            means = "Not a measured age and not a clinical figure. The screen labels it an estimate. " +
+                "It needs about 30 days of resting heart rate and sleep HRV for a first number, and " +
+                "about 90 for a firm one.",
         ),
         "distance" to MetricInfo(
             title = "Distance",
             what = "Distance in the sessions that reached Health Connect.",
-            means = "No daily target exists. A walk no app recorded will not appear here.",
+            means = "No daily target exists. A walk no app recorded will not appear here. Distance " +
+                "can come from your phone: the strap has no GPS, so a day of walking around indoors " +
+                "can carry a distance with no steps from the strap behind it.",
         ),
         "workout" to MetricInfo(
             title = "Workouts",
@@ -159,7 +172,9 @@ object Info {
         "energy" to MetricInfo(
             title = "Energy burned",
             what = "Active calories, plus a total only when the same app wrote both.",
-            means = "A total has to include active energy, so a total from a different app, or one below active, is not shown.",
+            means = "A total has to include active energy, so a total from a different app, or one " +
+                "below active, is not shown. Total reads Not provided when the app that wrote active " +
+                "energy wrote no total that day, which is the common case rather than an error.",
         ),
         "zones" to MetricInfo(
             title = "Heart rate zones",
@@ -195,42 +210,60 @@ fun InfoDot(key: String, onOpen: (String) -> Unit, tint: Color = C.Dim) {
 private val LinkBlue = Color(0xFF6FB6FF)
 
 /**
- * Full screen page for one metric: the band, what it means, and the citation as a link.
+ * One metric's explanation, as a sheet over the screen it was opened from.
+ *
+ * It used to be a full screen page inside a Dialog, which read as being thrown somewhere else: the
+ * bar disappeared, the page behind lost its place, and dismissing it was a second navigation rather
+ * than a return. A sheet keeps the screen exactly where it was, dismisses back to that spot, and puts
+ * the explanation where the finger already is.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InfoPage(key: String, onClose: () -> Unit) {
     val p = Info.get(key)
     val uri = LocalUriHandler.current
-    BackHandler { onClose() }
-    Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding()) {
-        PushedHeader(p?.title ?: "Info", onClose)
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = sheet,
+        containerColor = C.Bg,
+        contentColor = C.Text,
+        scrimColor = Color.Black.copy(alpha = 0.52f),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(38.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(C.Dim.copy(alpha = 0.5f)))
+            }
+        },
+    ) {
         Column(
-            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp).padding(top = 4.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
         ) {
+            Text(p?.title ?: "Info", style = T.title, color = C.Text, maxLines = 2)
+            Spacer(Modifier.height(Space.m))
             if (p == null) {
                 Text("No page for this metric yet.", style = T.body, color = C.Dim)
             } else {
-                // A page with a published band leads with the band: it is the one figure the
-                // reader came for. A page without one leads with what the thing is, because the
-                // biggest text on a page must not be a non-answer, and "no published range" at
-                // display size was exactly that on every page Aeon computes itself. The absence is
-                // not lost: means says it in words on each of those pages.
+                // A page with a published band leads with the band: it is the one figure the reader
+                // came for. A page without one leads with what the thing is, because the biggest text
+                // on a page must not be a non-answer.
                 if (p.band != null) {
                     Text(p.what, style = T.body, color = C.Dim)
-                    Spacer(Modifier.height(Space.xl))
+                    Spacer(Modifier.height(Space.l))
                     Text(p.band, style = T.display, color = C.Teal)
                     Spacer(Modifier.height(Space.m))
                     Text(p.means, style = T.body, color = C.TextSoft)
                 } else {
-                    Text(p.what, style = T.title, color = C.Text)
-                    Spacer(Modifier.height(Space.m))
+                    Text(p.what, style = T.bodyStrong, color = C.Text)
+                    Spacer(Modifier.height(Space.s))
                     Text(p.means, style = T.body, color = C.TextSoft)
                 }
                 if (p.zoneBands) {
                     val profile = LocalProfile.current
                     val maxHr = Zones.maxHr(profile)
-                    Spacer(Modifier.height(Space.xl))
+                    Spacer(Modifier.height(Space.l))
                     Row2(
                         "Maximum heart rate",
                         "%.0f bpm".format(maxHr),
@@ -252,7 +285,7 @@ fun InfoPage(key: String, onClose: () -> Unit) {
                     )
                 }
                 if (p.sourceName != null && p.sourceUrl != null) {
-                    Spacer(Modifier.height(Space.xl))
+                    Spacer(Modifier.height(Space.l))
                     Text("Source", style = T.label, color = C.Dim)
                     Spacer(Modifier.height(Space.s))
                     // The citation is the link: the label says where the number came from and tapping
@@ -266,13 +299,12 @@ fun InfoPage(key: String, onClose: () -> Unit) {
                         },
                     )
                 }
-                Spacer(Modifier.height(Space.xxl))
+                Spacer(Modifier.height(Space.l))
                 Text(
                     "Aeon reports numbers. It does not diagnose. If a reading worries you, take it to a doctor.",
                     style = T.caption, color = C.Dim,
                 )
             }
-            Spacer(Modifier.height(96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
         }
     }
 }

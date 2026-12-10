@@ -142,10 +142,12 @@ tap_text "Close"; sleep 2
 tap_text "Health"; sleep 2
 # By name, not by the glyph: the info marks announce what page they open, so the frame that matters
 # can be the zones page rather than whichever dot happened to come first on the screen.
+# The info page is a sheet now, not a full screen page in a dialog: it dismisses with BACK, and the
+# screen behind keeps its scroll position, which is the whole point of the change.
 tap_text "About Heart rate"; sleep 2; shot 05-info-close
-tap_text "Close"; sleep 2; shot 05-info-closed
+adb shell input keyevent KEYCODE_BACK; sleep 2; shot 05-info-closed
 tap_text "About Heart rate zones"; sleep 2; shot 05-info-zones
-tap_text "Close"; sleep 2
+adb shell input keyevent KEYCODE_BACK; sleep 2
 launch 18   # back to Aeon: the Health tab's "Grant access" row leaves it for Health Connect
 shot 03-after-grant
 # Scroll each long screen to the bottom: the last card and its footnote must clear the floating
@@ -250,6 +252,16 @@ done
 # so a fix at the ends cannot quietly regress the middle. Still at 3x from the loop above.
 for t in Today Age You; do tap_text "$t"; sleep 2; shot "09-pill-$t"; done
 adb shell wm size reset; adb shell wm density reset; sleep 2
+
+# ---- Glass. The capsule is the only surface in the app that samples what is behind it, so these
+# frames put real content directly underneath it: the ring card first, then the movement card, then
+# the same bar with the pill on a different destination. A still of a flat translucent strip and a
+# still of a real backdrop blur look different here, which is the point of taking them.
+tap_text "Today"; sleep 2
+adb shell input swipe 160 520 160 320 260; sleep 2; shot 11-glass-over-rings
+adb shell input swipe 160 520 160 320 260; sleep 2; shot 11-glass-over-movement
+tap_text "Sleep"; sleep 2; shot 11-glass-pill-sleep
+tap_text "Today"; sleep 2
 
 # ---- Surface variants. FALLBACK (2) is what ships now: the structural fill ramp stays, the tinted
 # sheen and the aurora backdrop do not. Mode 0 is the original glass and mode 1 the full flatten,

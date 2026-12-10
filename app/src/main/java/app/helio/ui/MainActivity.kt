@@ -31,11 +31,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.Lifecycle
@@ -175,68 +179,68 @@ class MainActivity : ComponentActivity() {
                     }
 
                     CompositionLocalProvider(LocalProfile provides profile) {
+                        val glassBackdrop = rememberGraphicsLayer()
                         Box(Modifier.fillMaxSize().background(C.Bg)) {
-                            AuroraBackdrop()
-                            val real = realOrNull
-                            if (real == null) SkeletonPage() else {
-                                // No fabricated numbers on a real launch. If Health Connect is empty the
-                                // screens show their own empty states; SampleData exists for the demo and
-                                // screenshot path only, where it is invoked explicitly.
-                                val days = real
-                                val motion = LocalMotion.current
-                                CompositionLocalProvider(LocalReveal provides RevealState(animateReveal)) {
-                                // The most-seen transition in the app, so it takes the short end of the
-                                // ranges: 220ms in, 160ms out. Exit stays faster than enter because a
-                                // screen that leaves slowly reads as a hang. Entrances use Ease.out,
-                                // never an ease-in-out, which would start slowly on the frame the
-                                // user is already watching. The slide is Motion.move's pair
-                                // (damping 1.0, response 0.34) expressed as an IntOffset spring.
-                                val slide: FiniteAnimationSpec<IntOffset> =
-                                    if (motion) spring(dampingRatio = 1.0f, stiffness = 340f) else tween(0)
-                                AnimatedContent(tab, transitionSpec = {
-                                    // Direction follows travel: a tab to the right of the current
-                                    // one enters from the right and leaves to the left, and a tab to
-                                    // the left does the reverse. Deliberate, not a fallthrough.
-                                    // dir is derived from the tab order and must never be hardcoded
-                                    // to 1.
-                                    val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                                    if (!motion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                                    else (slideInHorizontally(slide) { dir * it / 6 } +
-                                        fadeIn(tween(Motion.enterMs, easing = Ease.out))) togetherWith
-                                        (slideOutHorizontally(slide) { -dir * it / 6 } +
-                                            fadeOut(tween(Motion.exitMs, easing = Ease.out)))
-                                }, label = "tab") { t ->
-                                    when (t) {
-                                        Tab.Today -> TodayScreen(days, false, status, missing, { tab = it }, onInfo = { infoKey = it })
-                                        Tab.Sleep -> SleepScreen(days, false, spo2Samples, onInfo = { infoKey = it })
-                                        Tab.Age -> AgeScreen(days, false)
-                                        Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing, skinTempOk, onInfo = { infoKey = it }, onStrap = { tab = Tab.You; deviceFocus++ })
-                                        Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false, deviceFocus = deviceFocus)
+                            // Everything that can scroll under the bar is recorded into one layer
+                            // per frame, so the bar can draw a blurred copy of what is actually
+                            // behind it rather than a static fill. The bar sits outside this box: a
+                            // bar inside its own backdrop would blur itself.
+                            Box(
+                                Modifier.fillMaxSize().drawWithContent {
+                                    glassBackdrop.record(
+                                        density, layoutDirection,
+                                        IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1)),
+                                    ) { this@drawWithContent.drawContent() }
+                                    drawLayer(glassBackdrop)
+                                }
+                            ) {
+                                AuroraBackdrop()
+                                val real = realOrNull
+                                if (real == null) SkeletonPage() else {
+                                    // No fabricated numbers on a real launch. If Health Connect is empty the
+                                    // screens show their own empty states; SampleData exists for the demo and
+                                    // screenshot path only, where it is invoked explicitly.
+                                    val days = real
+                                    val motion = LocalMotion.current
+                                    CompositionLocalProvider(LocalReveal provides RevealState(animateReveal)) {
+                                    // The most-seen transition in the app, so it takes the short end of the
+                                    // ranges: 220ms in, 160ms out. Exit stays faster than enter because a
+                                    // screen that leaves slowly reads as a hang. Entrances use Ease.out,
+                                    // never an ease-in-out, which would start slowly on the frame the
+                                    // user is already watching. The slide is Motion.move's pair
+                                    // (damping 1.0, response 0.34) expressed as an IntOffset spring.
+                                    // A spring with a slight overshoot rather than a linear slide:
+                                    // the screen settles instead of stopping dead.
+                                    val slide: FiniteAnimationSpec<IntOffset> =
+                                        if (motion) spring(dampingRatio = 0.9f, stiffness = 420f) else tween(0)
+                                    AnimatedContent(tab, transitionSpec = {
+                                        // Direction follows travel: a tab to the right of the current
+                                        // one enters from the right and leaves to the left, and a tab to
+                                        // the left does the reverse. Deliberate, not a fallthrough.
+                                        // dir is derived from the tab order and must never be hardcoded
+                                        // to 1.
+                                        val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                                        if (!motion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                        else (slideInHorizontally(slide) { dir * it / 6 } +
+                                            fadeIn(tween(Motion.enterMs, easing = Ease.out))) togetherWith
+                                            (slideOutHorizontally(slide) { -dir * it / 6 } +
+                                                fadeOut(tween(Motion.exitMs, easing = Ease.out)))
+                                    }, label = "tab") { t ->
+                                        when (t) {
+                                            Tab.Today -> TodayScreen(days, false, status, missing, { tab = it }, onInfo = { infoKey = it })
+                                            Tab.Sleep -> SleepScreen(days, false, spo2Samples, onInfo = { infoKey = it })
+                                            Tab.Age -> AgeScreen(days, false)
+                                            Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing, skinTempOk, onInfo = { infoKey = it }, onStrap = { tab = Tab.You; deviceFocus++ })
+                                            Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false, deviceFocus = deviceFocus)
+                                        }
+                                    }
                                     }
                                 }
-                                }
+                                // No scrim any more. It existed to stop text colliding with an opaque
+                                // bar; the bar floats now and is glass, so a dark gradient behind it
+                                // would be the one thing the blur samples and the refraction would
+                                // show a flat wash instead of the cards scrolling underneath.
                             }
-                            // Scrim under the floating bar so content never collides with it. It is
-                            // painted whenever the screen has content under the bar, including at rest,
-                            // and left unpainted only when the whole screen fits the viewport. Fading it
-                            // by scroll offset alone dimmed nothing at the top of a screen that was
-                            // already overflowing, which is the case on every tab at a large font scale.
-                            Box(
-                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(170.dp)
-                                    .graphicsLayer { alpha = scrollProgress.value }
-                                    // The scrim goes opaque early. Fading a row to 55 percent and
-                                    // stopping there is the worst of both: the row is not readable
-                                    // and it is not hidden either, which is what a half-swallowed
-                                    // Distance row looked like at rest.
-                                    .background(
-                                        Brush.verticalGradient(
-                                            0f to Color.Transparent,
-                                            0.22f to C.Bg.copy(alpha = 0.92f),
-                                            0.42f to C.Bg,
-                                            1f to C.Bg,
-                                        )
-                                    )
-                            )
                             // One direction per push. The bar used to slide down while settings slid in
                             // from the right: one gesture with two spatial answers. Settings is a push
                             // from the right, so the bar now answers in place, fading and easing back a
@@ -246,7 +250,7 @@ class MainActivity : ComponentActivity() {
                                     scaleIn(tween(Motion.exitMs, easing = Ease.out), initialScale = 0.96f),
                                 exit = fadeOut(tween(Motion.exitMs, easing = Ease.out)) +
                                     scaleOut(tween(Motion.exitMs, easing = Ease.out), targetScale = 0.96f)) {
-                                FloatingTabBar(tab, { tab = it })
+                                FloatingTabBar(tab, { tab = it }, backdrop = glassBackdrop)
                             }
                             // A pushed panel driven by a tap, so it is scripted, not thrown: the drawer
                             // curve over 320ms, the one transition allowed past 300ms because it carries
