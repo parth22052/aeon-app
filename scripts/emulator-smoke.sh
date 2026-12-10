@@ -100,6 +100,24 @@ for s in Today Health Sleep Age; do
   for i in 1 2 3 4 5; do adb shell input swipe 160 500 160 140 180; sleep 1; shot "05-scroll-$s-$i"; done
   sleep 1; shot "05-bottom-$s"
 done
+# ---- Motion, at five times real time so a static capture can see what a finger would feel.
+# The card reveal is for a screen's first appearance only: coming back to Today must show it
+# complete, not re-staggering. The tab transition is one direction, 220 in and 160 out.
+adb shell settings put global animator_duration_scale 5
+launch 20
+tap_text "Sleep"; sleep 4
+tap_text "Today"; sleep 0.2; shot "07-reveal-return-today-early"
+sleep 3; shot "07-reveal-return-today-settled"
+tap_text "Health"; sleep 0.1; shot "07-tab-transition-1"
+sleep 0.1; shot "07-tab-transition-2"
+sleep 2; shot "07-tab-transition-3"
+# Settings is a push from the right; the bar must answer in place rather than sliding down.
+tap_text "You"; sleep 3
+tap_text "Settings and error log"; sleep 0.1; shot "07-settings-push-1"
+sleep 1; shot "07-settings-push-2"
+adb shell input keyevent KEYCODE_BACK; sleep 2
+adb shell settings put global animator_duration_scale 1
+
 adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" > shots/focus-after-grant.txt
 adb shell dumpsys package app.helio.aeon | grep -E "permission.health" > shots/perms.txt
 adb logcat -d > shots/logcat.txt
