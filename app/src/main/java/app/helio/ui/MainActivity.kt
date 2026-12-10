@@ -52,7 +52,8 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             AeonTheme {
-                CompositionLocalProvider(LocalMotion provides rememberMotionEnabled()) {
+                val effects = rememberEffects()
+                CompositionLocalProvider(LocalMotion provides effects.motion, LocalEffects provides effects) {
                     val vm: AeonViewModel = viewModel()
                     val reader = vm.reader
                     val realOrNull by vm.days.collectAsStateWithLifecycle()

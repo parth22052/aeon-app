@@ -49,7 +49,10 @@ import androidx.compose.ui.unit.sp
  */
 @Composable
 fun AuroraBackdrop(modifier: Modifier = Modifier) {
-    val motion = LocalMotion.current
+    val effects = LocalEffects.current
+    // High text contrast stops the backdrop moving: a drifting surface behind text is exactly what
+    // the setting is asking the app to give up.
+    val motion = LocalMotion.current && !effects.contrast
     val t = rememberInfiniteTransition(label = "aurora")
     val drift = if (motion) {
         val v by t.animateFloat(0f, 1f, infiniteRepeatable(tween(26000, easing = LinearEasing), RepeatMode.Reverse), label = "drift")

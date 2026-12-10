@@ -118,6 +118,14 @@ sleep 1; shot "07-settings-push-2"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell settings put global animator_duration_scale 1
 
+# ---- Text at 1.3x. The ring's centre text is sized from its own width, so this is the frame that
+# says whether it collides with its caption when the user runs a larger font.
+adb shell settings put system font_scale 1.3
+launch 22
+for t in Today Sleep Age Health You; do tap_text "$t"; sleep 2; shot "08-fontscale-1.3-$t"; done
+adb shell settings put system font_scale 1.0
+launch 18
+
 adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" > shots/focus-after-grant.txt
 adb shell dumpsys package app.helio.aeon | grep -E "permission.health" > shots/perms.txt
 adb logcat -d > shots/logcat.txt
