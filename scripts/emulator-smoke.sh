@@ -205,3 +205,13 @@ for spec in "960x1920:480:2x" "1440x2880:720:3x"; do
   tap_text "Health"; sleep 2; on_app "$TAG-health"; shot "06-${TAG}-Health"
 done
 adb shell wm size reset; adb shell wm density reset; sleep 2
+
+# ---- Text at 1.3x. The ring's centre text is sized from its own width, so this is the frame that
+# says whether it collides with its caption when the user runs a larger font. This block was lost
+# when the 07 motion block was rewritten: the run after that had no 08 frames at all, and their
+# absence was the only thing that showed it.
+adb shell settings put system font_scale 1.3
+launch 22
+for t in Today Sleep Age Health You; do tap_text "$t"; sleep 2; shot "08-fontscale-1.3-$t"; done
+adb shell settings put system font_scale 1.0
+launch 18
