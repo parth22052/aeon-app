@@ -1,6 +1,7 @@
 package app.helio.ui
 
 import android.content.Intent
+import android.os.Build
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
@@ -282,7 +283,7 @@ class MainActivity : ComponentActivity() {
                             }
                             // Metric info sits above everything, including the bar, so a page opened
                             // from a row can be read without the bar cutting its last line off.
-                            if (infoKey != null) InfoPage(infoKey!!) { infoKey = null }
+                            if (infoKey != null) InfoPage(infoKey!!, days, missing) { infoKey = null }
                         }
                     }
                 }

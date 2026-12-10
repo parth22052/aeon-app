@@ -3,6 +3,7 @@ package app.helio.ui
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -39,9 +41,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.helio.data.DailyMetrics
@@ -75,6 +79,10 @@ enum class TodayVariant(val label: String, val mode: String) {
     C_REFERENCE("C", "Reference, light"),
     D_MONO_DARK("D", "Mono, dark"),
     D_MONO_LIGHT("D", "Mono, light"),
+    E_EDITORIAL_LIGHT("E", "Editorial, light"),
+    E_EDITORIAL_DARK("E", "Editorial, dark"),
+    F_GLASS_DARK("F", "Glass, dark"),
+    F_GLASS_LIGHT("F", "Glass, light"),
 }
 
 /**
@@ -109,6 +117,12 @@ data class VPal(
     /** The reference variant puts the primary control in a black disc over the stat row. */
     val floatingControl: Boolean = false,
     val shadow: Boolean = false,
+    /** Editorial sets its numbers in a serif, which is most of what makes a page read as a page. */
+    val serifDisplay: Boolean = false,
+    /** Editorial draws rules instead of cards: no fill, no radius, a hairline above and below. */
+    val hairlineRules: Boolean = false,
+    /** Glass fills with a translucent white over a colour bloom, with a one-pixel rim catching it. */
+    val glassCards: Boolean = false,
 )
 
 /**
@@ -157,7 +171,80 @@ fun paletteFor(v: TodayVariant, readiness: Int?): VPal {
             heroTop = Color(0xFFFFFFFF), heroBottom = Color(0xFFFFFFFF),
             negative = Color(0xFF2A3038), light = true,
         )
+        // Editorial: warm paper, ink, one burnt accent, and no card fills at all. The hierarchy is
+        // type size and hairlines, so a section is a rule and a headline rather than a box.
+        TodayVariant.E_EDITORIAL_LIGHT -> VPal(
+            bg = Color(0xFFFBFAF7), card = Color(0xFFFBFAF7), text = Color(0xFF14110E),
+            soft = Color(0xFF4A443C), dim = Color(0xFF8B837A), accent = Color(0xFFB4451F),
+            track = Color(0xFFE5E0D8), rim = Color(0x1F14110E),
+            heroTop = Color(0xFFFBFAF7), heroBottom = Color(0xFFFBFAF7),
+            negative = Color(0xFF1F4D8F), light = true,
+            serifDisplay = true, hairlineRules = true,
+        )
+        TodayVariant.E_EDITORIAL_DARK -> VPal(
+            bg = Color(0xFF12100E), card = Color(0xFF12100E), text = Color(0xFFF6F2EB),
+            soft = Color(0xFFC6BDB2), dim = Color(0xFF8C8378), accent = Color(0xFFE8763A),
+            track = Color(0xFF2B2723), rim = Color(0x26F6F2EB),
+            heroTop = Color(0xFF12100E), heroBottom = Color(0xFF12100E),
+            negative = Color(0xFF7FA6E0), light = false,
+            serifDisplay = true, hairlineRules = true,
+        )
+        // Glass: the card is a pane over a coloured bloom, so the page has depth without any card
+        // being opaque. The rim is what stops it reading as a flat translucent rectangle.
+        TodayVariant.F_GLASS_DARK -> VPal(
+            bg = Color(0xFF05070C), card = Color(0x14FFFFFF), text = Color(0xFFF6F8FB),
+            soft = Color(0xFFC7CFDB), dim = Color(0xFF8B95A4), accent = Color(0xFF6BF3C0),
+            track = Color(0x22FFFFFF), rim = Color(0x38FFFFFF),
+            heroTop = Color(0x1FFFFFFF), heroBottom = Color(0x0AFFFFFF),
+            negative = Color(0xFFF7B63E), light = false, glassCards = true,
+        )
+        TodayVariant.F_GLASS_LIGHT -> VPal(
+            bg = Color(0xFFEDF0F6), card = Color(0xA8FFFFFF), text = Color(0xFF0B0F16),
+            soft = Color(0xFF333B48), dim = Color(0xFF6C7686), accent = Color(0xFF0E9E76),
+            track = Color(0x1A0B0F16), rim = Color(0x99FFFFFF),
+            heroTop = Color(0xE6FFFFFF), heroBottom = Color(0xB8FFFFFF),
+            negative = Color(0xFFB4611C), light = true, glassCards = true,
+        )
     }
+}
+
+/**
+ * The page's own background. Glass gets a bloom behind everything, which is what the panes are
+ * sampling; every other variant is a flat colour.
+ */
+private fun Modifier.pageBg(p: VPal): Modifier = if (p.glassCards) this.background(p.bg).drawBehind {
+    drawRect(
+        Brush.radialGradient(
+            listOf(p.accent.copy(alpha = 0.22f), Color.Transparent),
+            center = Offset(size.width * 0.16f, size.height * 0.04f),
+            radius = size.width * 0.95f,
+        )
+    )
+    drawRect(
+        Brush.radialGradient(
+            listOf(Color(0xFF5A6BFF).copy(alpha = if (p.light) 0.20f else 0.30f), Color.Transparent),
+            center = Offset(size.width * 0.98f, size.height * 0.30f),
+            radius = size.width * 0.90f,
+        )
+    )
+} else this.background(p.bg)
+
+/**
+ * One card's surface, per variant. Editorial draws no card at all: a rule above and below, because
+ * a page of rules reads as a document and a page of boxes reads as a dashboard. Glass is a
+ * translucent fill with a rim. Everything else is the flat card it already was.
+ */
+private fun Modifier.vSurface(p: VPal, radius: Dp): Modifier = when {
+    p.hairlineRules -> this.drawBehind {
+        val h = 1.dp.toPx()
+        drawRect(p.rim, topLeft = Offset.Zero, size = Size(size.width, h))
+        drawRect(p.rim, topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
+    }
+    p.glassCards -> this
+        .clip(RoundedCornerShape(radius))
+        .background(p.card)
+        .border(1.dp, p.rim, RoundedCornerShape(radius))
+    else -> this.clip(RoundedCornerShape(radius)).background(p.card)
 }
 
 private fun fmtSteps(n: Int): String = "%,d".format(n)
@@ -187,13 +274,17 @@ fun VariantToday(
     val scope = rememberCoroutineScope()
     val ink = if (p.light) p.text else p.text
 
-    Column(Modifier.fillMaxSize().background(p.bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().pageBg(p).statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp, bottom = 10.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Today", style = T.display, color = ink, maxLines = 1)
+                Text(
+                    "Today",
+                    style = if (p.serifDisplay) T.display.copy(fontFamily = FontFamily.Serif) else T.display,
+                    color = ink, maxLines = 1,
+                )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "${variant.label} · ${variant.mode} · $weekday",
@@ -228,18 +319,37 @@ private fun HeroCard(
     onInfo: (String) -> Unit,
     onScrollTop: () -> Unit,
 ) {
-    val radius = if (variant == TodayVariant.C_REFERENCE) 28.dp else Radius.card
+    val radius = when {
+        variant == TodayVariant.C_REFERENCE -> 28.dp
+        p.glassCards -> 26.dp
+        else -> Radius.card
+    }
     val shape = RoundedCornerShape(radius)
+    // The hero is the one surface that is always filled, because it carries the three numbers. Glass
+    // fills it with a translucent gradient over the page bloom and a rim; editorial rules it off.
+    val surface = when {
+        p.hairlineRules -> Modifier.drawBehind {
+            val h = 1.dp.toPx()
+            drawRect(p.rim, topLeft = Offset.Zero, size = Size(size.width, h))
+            drawRect(p.rim, topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
+        }
+        p.glassCards -> Modifier
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(p.heroTop, p.heroBottom)))
+            .border(1.dp, p.rim, shape)
+        else -> Modifier.clip(shape).background(Brush.verticalGradient(listOf(p.heroTop, p.heroBottom)))
+    }
     Box(Modifier.fillMaxWidth()) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(shape)
-                .background(Brush.verticalGradient(listOf(p.heroTop, p.heroBottom)))
+                .then(surface)
                 .padding(18.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Today", style = T.label, color = if (p.light) p.soft else p.dim)
+                if (!p.serifDisplay) {
+                    Text("Today", style = T.label, color = if (p.light) p.soft else p.dim)
+                }
                 Spacer(Modifier.weight(1f))
                 Text("Tap a ring", style = T.caption, color = if (p.light) p.soft else p.dim, maxLines = 1)
             }
@@ -337,6 +447,7 @@ private fun VRing(
                 Text(
                     centerText, color = if (p.light) p.text else p.text,
                     fontSize = (d.value * 0.22f).coerceIn(14f, 26f).sp,
+                    fontFamily = if (p.serifDisplay) FontFamily.Serif else FontFamily.Default,
                     fontWeight = FontWeight.Light,
                     letterSpacing = (-0.8).sp, maxLines = 1, softWrap = false,
                 )
@@ -395,8 +506,7 @@ private fun BreakdownCard(p: VPal, sc: Readiness.Scored?, onInfo: (String) -> Un
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(radius))
-            .background(p.card)
+            .vSurface(p, radius)
             .padding(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -451,8 +561,7 @@ private fun MovementCardVariant(p: VPal, days: List<DailyMetrics>) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(radius))
-            .background(p.card)
+            .vSurface(p, radius)
             .padding(18.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -466,6 +575,7 @@ private fun MovementCardVariant(p: VPal, days: List<DailyMetrics>) {
             Text(
                 t?.steps?.let { fmtSteps(it) } ?: "—",
                 fontSize = 40.sp, fontWeight = FontWeight.Light, letterSpacing = (-1.4).sp,
+                fontFamily = if (p.serifDisplay) FontFamily.Serif else FontFamily.Default,
                 color = p.text, maxLines = 1,
             )
             Spacer(Modifier.width(8.dp))
@@ -504,6 +614,10 @@ fun TodayVariant.intent(): String = when (this) {
     TodayVariant.C_REFERENCE -> "The reference taken literally: light grey page, white cards with shadows, a warm gradient hero, thick white arcs, and the floating circular control over the stat row."
     TodayVariant.D_MONO_DARK -> "No gradient anywhere. Hierarchy from type, weight and hairlines alone, with the accent used only in data. The control case for whether the wash was ever doing the work."
     TodayVariant.D_MONO_LIGHT -> "The mono treatment on white, which is the harder half: with no wash and no shadow, the type has to carry the whole card."
+    TodayVariant.E_EDITORIAL_LIGHT -> "A page rather than a dashboard: warm paper, ink, serif numerals and hairline rules instead of cards, so the numbers are the only thing with weight."
+    TodayVariant.E_EDITORIAL_DARK -> "The same document at night: the serif and the rules carry it, and the accent only marks data."
+    TodayVariant.F_GLASS_DARK -> "The card as a pane over a coloured bloom: translucent fill, a rim that catches the light, and depth from the blur behind rather than a gradient on the card."
+    TodayVariant.F_GLASS_LIGHT -> "Glass on a bright page, which is where it either works or turns to grey: the rim and the bloom have to hold the panes apart without any shadow."
 }
 
 /** Median of the inputs, exposed for the report's sanity check on the breakdown. */

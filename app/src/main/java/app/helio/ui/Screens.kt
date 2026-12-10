@@ -76,12 +76,15 @@ import kotlin.math.roundToInt
 
 val LocalProfile = compositionLocalOf { app.helio.domain.Profile() }
 
-private const val NP = "not provided"
+private const val NP = "\u2014"
 
 /**
- * What a row says when it has no value. "not allowed" and "not provided" are different problems:
- * one is a permission this phone never gave, the other is an empty dataset, and a screen that prints
- * the same words for both leaves the user to guess which. The key is the permission's short name.
+ * What a row shows when it has no value: a dash, never a sentence.
+ *
+ * "not provided" and "not allowed" were two words doing the explaining on a card whose whole job is
+ * to show numbers, and a card carrying an apology reads as broken. A dash is the absence, and the
+ * reason for it is one tap away on the metric's page, which names the source when the value is there
+ * and the reason when it is not. Nothing here can print a zero for a missing value.
  */
 // The permission set carries platform names (resting_heart_rate) while the rows ask in short form
 // (restingheartrate), so comparing them raw never matched and every refused permission read as
@@ -108,8 +111,11 @@ private fun prettyPermission(short: String): String = when (short) {
     else -> short.split('_').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
 }
 
-private fun absent(missing: Set<String>, key: String) =
-    if (missing.any { it.replace("_", "") == key }) "not allowed" else NP
+private fun absent(missing: Set<String>, key: String): String {
+    // A refused permission and an empty dataset are different states, and they both show a dash. The
+    // metric's page asks this same question to say which one it is, so the card can stay a number.
+    return NP
+}
 
 /**
  * The one line that names any value on a card that did not come from the strap, and says nothing
@@ -267,9 +273,6 @@ fun TodayScreen(
     val age = remember(days, profile) { BodyAge.estimate(days, profile) }
     val night = remember(days) { nights(days).lastOrNull() }
     val (hText, hColor) = stateText(night)
-    // Readiness is built from HRV, resting HR, breathing and sleep, so it is marked when any of its
-    // inputs is: a ring fed by the phone is a phone number even though no record has its own ring.
-    val readinessSrc = listOf(t?.hrvSrc, t?.restingHrSrc, t?.respSrc, t?.sleepSrc).firstOrNull { Origins.isMarked(it) }
     val weekday = remember { SimpleDateFormat("EEEE", Locale.getDefault()).format(Date()) }
     Page("Today", weekday) {
         val problem = when (status?.state) {
@@ -337,13 +340,6 @@ fun TodayScreen(
                     infoKey = "strain", onInfo = onInfo,
                 )
             }
-            // Naming the source is a standing rule for health values: this is the only line on the
-            // screen that says where the three numbers came from, and it stays one quiet sentence.
-            SourceNote(
-                "Sleep" to t?.sleepSrc,
-                "Readiness" to readinessSrc,
-                "Strain" to t?.strainSrc,
-            )
         }
         // The battery keeps its own card: one value, one bar.
         AeonCard(tint = C.Teal) {
@@ -353,17 +349,18 @@ fun TodayScreen(
             val batteryCtx = androidx.compose.ui.platform.LocalContext.current
             val bleNow by app.helio.ble.BleHr.state.collectAsState()
             val cachedBattery = remember(bleNow) { app.helio.ble.BleHr.cachedBattery(batteryCtx) }
-            // Always a row, never a disappearance. A strap that has not reported a charge says so,
-            // and the bar is drawn empty rather than full: an empty bar beside "not provided" is the
-            // truth, a full-looking bar would be the one lie this row could tell.
+            // Always a row, never a disappearance, and the bar is drawn empty rather than full when
+            // there is no reading: an empty bar beside a dash is the truth, a full-looking bar would
+            // be the one lie this row could tell. Why it is empty is on the battery page.
             Spacer(Modifier.height(Space.m))
             Hairline()
             Row2(
                 "Strap battery",
-                cachedBattery?.let { "${it.percent}%" } ?: "not provided",
+                cachedBattery?.let { "${it.percent}%" } ?: NP,
+                if (cachedBattery == null) C.Dim else C.Text,
                 // Just the time. "read today at 01:56" said the same thing twice, and the day is
                 // only worth a word when it is not today.
-                sub = cachedBattery?.let { batteryWhen(it.atMs) } ?: "the strap has not reported a charge",
+                sub = cachedBattery?.let { batteryWhen(it.atMs) },
                 infoKey = "battery",
                 onInfo = onInfo,
                 valueSlot = { BatteryBar(cachedBattery?.percent) },
@@ -409,9 +406,9 @@ fun TodayScreen(
         AeonCard(tint = C.Teal) {
             Label("Vitals")
             Spacer(Modifier.height(Space.s))
-            Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: absent(missing, "restingheartrate"), sub = Origins.marker(t?.restingHrSrc), infoKey = "rhr", onInfo = onInfo)
-            Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: absent(missing, "heartratevariability"), sub = Origins.marker(t?.hrvSrc), infoKey = "hrv", onInfo = onInfo)
-            Row2("SpO₂", t?.spo2Pct?.let { "%.0f%%".format(it) } ?: absent(missing, "oxygensaturation"), sub = Origins.marker(t?.spo2Src), infoKey = "spo2", onInfo = onInfo)
+            Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: absent(missing, "restingheartrate"), infoKey = "rhr", onInfo = onInfo)
+            Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: absent(missing, "heartratevariability"), infoKey = "hrv", onInfo = onInfo)
+            Row2("SpO₂", t?.spo2Pct?.let { "%.0f%%".format(it) } ?: absent(missing, "oxygensaturation"), infoKey = "spo2", onInfo = onInfo)
         }
         Footer(sample)
     }
@@ -430,12 +427,10 @@ private fun MovementCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}
     val week = remember(days) { days.take(7).reversed() }
     val t = days.firstOrNull()
     val today = t?.steps
-    val todaySrc = t?.stepsSrc
     val recorded = remember(week) { week.mapNotNull { it.steps } }
     val peak = remember(recorded) { recorded.maxOrNull() ?: 0 }
     val avg = remember(recorded) { recorded.takeIf { it.isNotEmpty() }?.average()?.toInt() }
     val km = t?.distanceM?.let { it / 1000.0 }
-    val distanceSource = Origins.marker(t?.distanceOrigin)
     AeonCard(tint = C.Teal) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Label("Movement")
@@ -448,10 +443,7 @@ private fun MovementCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}
         Row(verticalAlignment = Alignment.Bottom) {
             Text(today?.let { fmtSteps(it) } ?: "—", style = T.metric, color = C.Text)
             Spacer(Modifier.width(8.dp))
-            Text(
-                if (today == null) "no count for today" else "steps today",
-                style = T.caption, color = C.Dim, modifier = Modifier.padding(bottom = 7.dp),
-            )
+            Text("steps today", style = T.caption, color = C.Dim, modifier = Modifier.padding(bottom = 7.dp))
         }
         // No bars at all when the week has no counts: seven minimum-height stubs read as a broken
         // chart, which is worse than saying nothing.
@@ -478,27 +470,29 @@ private fun MovementCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}
             }
         }
         Spacer(Modifier.height(Space.m))
-        // Derived from the stored origin, never a fixed line: this caption used to claim the strap on
-        // every day, including the ones the phone counted. The two sentences that used to sit under
-        // the bars (blank days, and a week fed by two sources) moved to the steps info sheet.
-        SourceNote("Steps" to todaySrc)
+        // The source of today's count, and the two sentences that used to sit under the bars (blank
+        // days, and a week fed by two apps), are on the steps page now. The card is numbers.
         Hairline()
         Row2(
             "Distance",
-            km?.let { "%.2f km".format(it) } ?: "Not provided",
+            km?.let { "%.2f km".format(it) } ?: NP,
             if (km == null) C.Dim else C.Text,
-            sub = distanceSource?.let { "Distance $it" },
             infoKey = "distance", onInfo = onInfo,
         )
         Hairline()
         Row2(
             "Active energy",
-            t?.activeKcal?.let { "%.0f kcal".format(it) } ?: "Not provided",
+            t?.activeKcal?.let { "%.0f kcal".format(it) } ?: NP,
+            if (t?.activeKcal == null) C.Dim else C.Text,
             infoKey = "energy", onInfo = onInfo,
         )
         Hairline()
         // Why a total can be missing, and where distance comes from, are both on their info sheets.
-        Row2("Total energy", t?.totalKcal?.let { "%.0f kcal".format(it) } ?: "Not provided")
+        Row2(
+            "Total energy",
+            t?.totalKcal?.let { "%.0f kcal".format(it) } ?: NP,
+            if (t?.totalKcal == null) C.Dim else C.Text,
+        )
     }
 }
 

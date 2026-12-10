@@ -39,6 +39,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.helio.data.DailyMetrics
+import app.helio.data.Origins
 import app.helio.domain.Zones
 
 /**
@@ -63,6 +65,17 @@ data class MetricInfo(
     val sourceUrl: String? = null,
     /** True for a page whose subject is Aeon's own bands, so the page can draw them. */
     val zoneBands: Boolean = false,
+    /**
+     * The Health Connect permissions this value needs, in their short names. Used to say, on the
+     * page, that a dash is a permission this phone never gave rather than an empty dataset. The
+     * card itself cannot carry that distinction any more: it shows a dash and nothing else.
+     */
+    val perms: List<String> = emptyList(),
+    /**
+     * What a dash means for this metric, in one sentence. Read on the page, so the card can show a
+     * dash alone without leaving the user to guess.
+     */
+    val whenEmpty: String? = null,
 )
 
 object Info {
@@ -84,6 +97,8 @@ object Info {
             band = "7 hours or more",
             means = "A floor for adults, not a window to hit. More than 9 hours is not proven harmful or helpful.",
             sourceName = AASM, sourceUrl = AASM_URL,
+            perms = listOf("sleep"),
+            whenEmpty = "No main sleep session was recorded for today.",
         ),
         "readiness" to MetricInfo(
             title = "Readiness",
@@ -91,20 +106,26 @@ object Info {
             means = "Measured against your own last few weeks. There is no clinical scale for a score " +
                 "like this. It needs overnight HRV and a resting heart rate: without them the ring " +
                 "stays blank rather than showing a number built on a guess.",
+            perms = listOf("heart_rate_variability", "resting_heart_rate", "sleep"),
+            whenEmpty = "It needs overnight HRV and a resting heart rate, and one of them is missing for today.",
         ),
         "strain" to MetricInfo(
             title = "Strain",
             what = "Aeon's estimate of how hard your heart worked today.",
             means = "Aeon's own number, with no published scale to compare it to. Zero means little " +
                 "heart rate above your resting rate, which can also mean the strap was off.",
+            perms = listOf("heart_rate"),
+            whenEmpty = "No heart rate was recorded for today.",
         ),
         "steps" to MetricInfo(
             title = "Steps",
             what = "Steps the device that wrote them to Health Connect recorded.",
             means = "No clinical threshold exists. Your 7-day average is the only comparison worth " +
                 "making. Days with no record stay blank in the week, and a week can be fed by more " +
-                "than one source: the line under the bars names the source when it is not the strap. " +
-                "A day with nothing recorded reads Not provided, never zero.",
+                "than one app: this page names the one that wrote today's count when it is not the " +
+                "strap. A day with nothing recorded reads a dash, never zero.",
+            perms = listOf("steps"),
+            whenEmpty = "No step count was written for today.",
         ),
         "rhr" to MetricInfo(
             title = "Resting heart rate",
@@ -112,12 +133,16 @@ object Info {
             band = "60 to 100 bpm",
             means = "Typical for an adult at rest. Trained people are often lower.",
             sourceName = AHA, sourceUrl = AHA_URL,
+            perms = listOf("resting_heart_rate"),
+            whenEmpty = "The strap reported no resting heart rate for today.",
         ),
         "hrv" to MetricInfo(
             title = "Heart rate variability",
             what = "Beat-to-beat variation (RMSSD) from your overnight readings.",
             means = "Compared with your own history. A review of healthy adults found no normative values exist.",
             sourceName = NUNAN, sourceUrl = NUNAN_URL,
+            perms = listOf("heart_rate_variability"),
+            whenEmpty = "No overnight heart rate variability was recorded for today.",
         ),
         "spo2" to MetricInfo(
             title = "Oxygen saturation",
@@ -125,6 +150,8 @@ object Info {
             band = "95 to 100%",
             means = "Below that is worth a doctor's look if it repeats. A wrist sensor is less accurate than a fingertip one.",
             sourceName = MEDLINEPLUS_SPO2, sourceUrl = MEDLINEPLUS_SPO2_URL,
+            perms = listOf("oxygen_saturation"),
+            whenEmpty = "No overnight oxygen reading was recorded for today.",
         ),
         "breathing" to MetricInfo(
             title = "Breathing rate",
@@ -132,11 +159,15 @@ object Info {
             band = "12 to 20 per minute",
             means = "Normal for an adult at rest. It is higher when you are awake and active.",
             sourceName = MEDLINEPLUS_RESP, sourceUrl = MEDLINEPLUS_RESP_URL,
+            perms = listOf("respiratory_rate"),
+            whenEmpty = "No breathing rate was recorded overnight.",
         ),
         "skin_temp" to MetricInfo(
             title = "Skin temperature",
             what = "Change from your own baseline, which is what Health Connect stores.",
             means = "No normal exists for a change. Wrist temperature moves with the room, bedding and how the strap sits.",
+            perms = listOf("skin_temperature"),
+            whenEmpty = "No overnight skin temperature was recorded.",
         ),
         "heart_rate" to MetricInfo(
             title = "Heart rate",
@@ -158,23 +189,29 @@ object Info {
             means = "No daily target exists. A walk no app recorded will not appear here. Distance " +
                 "can come from your phone: the strap has no GPS, so a day of walking around indoors " +
                 "can carry a distance with no steps from the strap behind it.",
+            perms = listOf("distance"),
+            whenEmpty = "No distance was recorded for today.",
         ),
         "workout" to MetricInfo(
             title = "Workouts",
-            what = "Exercise sessions another app wrote to Health Connect.",
+            what = "Exercise sessions recorded in Health Connect.",
             means = "There is no normal number or length. Aeon does not score them.",
+            perms = listOf("exercise"),
         ),
         "battery" to MetricInfo(
             title = "Strap battery",
             what = "The strap's own battery, over the standard Bluetooth Battery Service.",
-            means = "The time under the value is when it was read. An old reading stays on screen, labelled as old.",
+            means = "The time under the value is when it was read. An old reading stays on screen, labelled as old. " +
+                "With no reading yet the value is a dash, and connecting to the strap fills it in.",
         ),
         "energy" to MetricInfo(
             title = "Energy burned",
             what = "Active calories, plus a total only when the same app wrote both.",
             means = "A total has to include active energy, so a total from a different app, or one " +
-                "below active, is not shown. Total reads Not provided when the app that wrote active " +
+                "below active, is not shown. Total reads a dash when the app that wrote active " +
                 "energy wrote no total that day, which is the common case rather than an error.",
+            perms = listOf("active_calories_burned", "total_calories_burned"),
+            whenEmpty = "No energy was recorded for today.",
         ),
         "zones" to MetricInfo(
             title = "Heart rate zones",
@@ -210,6 +247,36 @@ fun InfoDot(key: String, onOpen: (String) -> Unit, tint: Color = C.Dim) {
 private val LinkBlue = Color(0xFF6FB6FF)
 
 /**
+ * Whether today has a value for one metric, and which app wrote it.
+ *
+ * [known] is false for a page whose subject is not a single number on Today (battery, zones,
+ * workouts, body age), so the page never claims a source it cannot see.
+ */
+private data class TodayState(val known: Boolean, val present: Boolean, val src: String?)
+
+private fun todayState(key: String, day: DailyMetrics?): TodayState = when (key) {
+    "steps" -> TodayState(true, day?.steps != null, day?.stepsSrc)
+    "distance" -> TodayState(true, day?.distanceM != null, day?.distanceOrigin)
+    "energy" -> TodayState(true, day?.activeKcal != null, day?.activeKcalSrc)
+    "rhr" -> TodayState(true, day?.restingHr != null, day?.restingHrSrc)
+    "hrv" -> TodayState(true, day?.hrvMs != null, day?.hrvSrc)
+    "spo2" -> TodayState(true, day?.spo2Pct != null, day?.spo2Src)
+    "breathing" -> TodayState(true, day?.respRate != null, day?.respSrc)
+    "skin_temp" -> TodayState(true, day?.skinTempDeltaC != null, day?.skinTempSrc)
+    "sleep" -> TodayState(true, day?.sleepMinutes != null, day?.sleepSrc)
+    "strain" -> TodayState(true, day?.strain != null, day?.strainSrc)
+    "readiness" -> {
+        val inputs = listOf(day?.hrvSrc, day?.restingHrSrc, day?.respSrc, day?.sleepSrc)
+        TodayState(
+            known = true,
+            present = day?.hrvMs != null && day?.restingHr != null,
+            src = inputs.firstOrNull { Origins.isMarked(it) },
+        )
+    }
+    else -> TodayState(false, false, null)
+}
+
+/**
  * One metric's explanation, as a sheet over the screen it was opened from.
  *
  * It used to be a full screen page inside a Dialog, which read as being thrown somewhere else: the
@@ -219,7 +286,12 @@ private val LinkBlue = Color(0xFF6FB6FF)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InfoPage(key: String, onClose: () -> Unit) {
+fun InfoPage(
+    key: String,
+    days: List<DailyMetrics> = emptyList(),
+    missing: Set<String> = emptySet(),
+    onClose: () -> Unit,
+) {
     val p = Info.get(key)
     val uri = LocalUriHandler.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -246,6 +318,25 @@ fun InfoPage(key: String, onClose: () -> Unit) {
             if (p == null) {
                 Text("No page for this metric yet.", style = T.body, color = C.Dim)
             } else {
+                // Where today's number came from, or why there is a dash where a number should be.
+                // The card used to carry this as a line under the value, which made the note about a
+                // number as loud as the number. Here it is the answer to the only question a dash or
+                // a foreign number raises, and it costs one tap.
+                val day = days.firstOrNull()
+                val state = todayState(key, day)
+                val refused = p.perms.any { perm -> missing.any { it.replace("_", "") == perm.replace("_", "") } }
+                val note = when {
+                    refused -> "This phone has not given Aeon access to this, so there is nothing to show. " +
+                        "Turn it on in Health Connect, then sync."
+                    !state.known -> null
+                    !state.present -> p.whenEmpty
+                    Origins.marker(state.src) != null -> "Today's value came ${Origins.marker(state.src)}."
+                    else -> "Today's value came from the strap."
+                }
+                if (note != null) {
+                    Text(note, style = T.body, color = C.Dim)
+                    Spacer(Modifier.height(Space.m))
+                }
                 // A page with a published band leads with the band: it is the one figure the reader
                 // came for. A page without one leads with what the thing is, because the biggest text
                 // on a page must not be a non-answer.
