@@ -35,6 +35,54 @@ object C {
     val Hairline = Color(0x14FFFFFF)
 }
 
+/**
+ * Spacing. One 4dp ladder, and every gap in the app comes off it.
+ *
+ * The screens were each improved separately, so the numbers drifted: a card gap of 12 here and 14
+ * there, a top padding of 10 on one page and 14 on another. None of those choices is wrong on its
+ * own, which is exactly why an app assembled that way reads as five apps. The ladder is the fix, and
+ * a raw dp in a screen is now a bug.
+ */
+object Space {
+    val xxs = 2.dp
+    val xs = 4.dp
+    val s = 8.dp
+    val m = 12.dp
+    val l = 16.dp
+    val xl = 20.dp
+    val xxl = 28.dp
+    /** Inside a card. */
+    val cardPad = 20.dp
+    /** Between two cards on one screen. */
+    val cardGap = 14.dp
+    /** Between a screen's edge and its content. */
+    val gutter = 20.dp
+    /** Between two groups of cards. */
+    val section = 28.dp
+}
+
+/**
+ * Corner radii. A card, a control, a capsule, a media block. Nothing else: a radius that appears
+ * once is a screen inventing its own shape.
+ */
+object Radius {
+    val card = 26.dp
+    val control = 16.dp
+    val media = 22.dp
+    val capsule = 50.dp
+}
+
+/**
+ * How heavy a surface is. There is no drop shadow in this app: weight is fill alpha, the light across
+ * the top edge, and the rim. Naming the two ranks is what stops every card weighing the same.
+ */
+object Elev {
+    const val cardSheen = 0.10f
+    const val heroSheen = 0.14f
+    const val cardBody = 0.85f
+    const val heroBody = 1.15f
+}
+
 /** Type scale. One place, so screens stop inventing sizes. */
 object T {
     // tnum on the three styles that carry numbers: proportional digits change width per glyph, so a

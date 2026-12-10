@@ -170,7 +170,7 @@ private fun Page(
             .collect { under -> progress.value = if (under) 1f else 0f }
     }
     Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding()) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(top = 14.dp, bottom = 18.dp)) {
+        Column(Modifier.padding(horizontal = Space.gutter).padding(top = Space.l, bottom = Space.l)) {
             // The title owns its line, and the context sits under it as one quiet line. The earlier
             // header stacked a tracked uppercase eyebrow above the title, so two things competed for
             // the first place the eye lands and neither won.
@@ -195,7 +195,7 @@ private fun Page(
         // animate at all comes from whoever put the screen on display: a tab seen before is complete
         // on arrival.
         CompositionLocalProvider(LocalReveal provides RevealState(LocalReveal.current.animate)) {
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = body)
+            Column(Modifier.padding(horizontal = Space.l), verticalArrangement = Arrangement.spacedBy(Space.cardGap), content = body)
         }
         // Clear the floating bar at the bottom of the scroll, whatever the system navigation
         // insets are: 96dp covers the bar (66) plus its padding (2 x 10) plus a gap, and the nav

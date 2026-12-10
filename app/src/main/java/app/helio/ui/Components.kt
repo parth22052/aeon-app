@@ -123,7 +123,7 @@ fun AeonCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     tint: Color = C.Teal,
-    padding: Dp = 20.dp,
+    padding: Dp = Space.cardPad,
     // Material weight carries hierarchy. The one card a screen is about is heavier than the cards
     // that support it, so the ranking is visible before a number is read. Without this every card
     // weighed the same and the only thing saying "this one matters" was a bigger font.
@@ -148,7 +148,11 @@ fun AeonCard(
         .fillMaxWidth()
         // 8dp, not 16: at 16 the card reads as arriving from off-screen rather than settling in.
         .graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 8.dp.toPx() }
-        .glass(26.dp, tint, sheen = if (hero) 0.14f else 0.10f, body = if (hero) 1.15f else 0.85f)
+        .glass(
+            Radius.card, tint,
+            sheen = if (hero) Elev.heroSheen else Elev.cardSheen,
+            body = if (hero) Elev.heroBody else Elev.cardBody,
+        )
     if (onClick != null) m = m.pressable(onClick)
     Column(m.padding(padding), content = content)
 }

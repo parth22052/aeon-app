@@ -212,7 +212,7 @@ fun DeviceHero(status: SyncStatus?, modifier: Modifier = Modifier) {
 @Composable
 fun DeviceControls(status: SyncStatus?, modifier: Modifier = Modifier) {
     val d = rememberDev()
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
         AeonCard(tint = C.Teal) {
             Label("Heart rate broadcast")
             Spacer(Modifier.height(6.dp))
@@ -318,7 +318,7 @@ private fun StrapHero(live: Boolean) {
         Modifier
             .fillMaxWidth()
             .height(150.dp)
-            .clip(SmoothCornerShape(22.dp))
+            .clip(SmoothCornerShape(Radius.media))
             .background(
                 Brush.radialGradient(
                     listOf(C.Teal.copy(alpha = if (live) 0.16f else 0.07f), Color.Transparent),
