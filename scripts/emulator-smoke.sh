@@ -133,6 +133,12 @@ grant_hc() {
 }
 grant_hc
 for t in Today Sleep Age Health You; do tap_text "$t"; sleep 2; shot "04-data-$t"; done
+# The info page's way out: a drawn X carrying the content description "Close", in a pinned bar inside
+# the status bar inset. Opened from the Health tab, then closed with the control itself, so the frames
+# prove the position, the tap target and that the tap lands rather than being argued from code.
+tap_text "Health"; sleep 2
+tap_text "i"; sleep 2; shot 05-info-close
+tap_text "Close"; sleep 2; shot 05-info-closed
 launch 18   # back to Aeon: the Health tab's "Grant access" row leaves it for Health Connect
 shot 03-after-grant
 # Scroll each long screen to the bottom: the last card and its footnote must clear the floating

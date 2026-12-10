@@ -1,5 +1,6 @@
 package app.helio.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
@@ -183,6 +186,10 @@ fun InfoDot(key: String, onOpen: (String) -> Unit, tint: Color = C.Dim) {
 @Composable
 fun InfoPage(key: String, onClose: () -> Unit) {
     val p = Info.get(key)
+    // Back closes the page, the way back closes any pushed screen. Without this the system back
+    // gesture fell through to the tab handler behind it, so a page with no visible close had no
+    // way out in either direction.
+    BackHandler { onClose() }
     Column(Modifier.fillMaxSize().background(C.Bg)) {
         // The way out sits in a pinned bar at the top right, inside the status bar inset. It used to
         // be a "Close" word at the top left of the scrolling column, which drew underneath the status
@@ -195,7 +202,11 @@ fun InfoPage(key: String, onClose: () -> Unit) {
         ) {
             Spacer(Modifier.weight(1f))
             Box(
-                Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClose),
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .semantics { contentDescription = "Close" }
+                    .clickable(onClick = onClose),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
