@@ -44,6 +44,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -168,11 +169,18 @@ data class StrapLook(
 )
 
 object StrapLooks {
+    // The six colourways the strap is sold in, all wrist loops. The names are the colourway in
+    // words, because a person picks "Haze Blue", not a hex value or an index.
     val all = listOf(
-        StrapLook("helio", "Helio Strap", Color(0xFF3A4454), Color(0xFF11161F), Color(0xFF4A5567), Color(0xFF232B39)),
-        StrapLook("sand", "Helio Strap, sand band", Color(0xFFC9B49A), Color(0xFF8A7358), Color(0xFF4A5567), Color(0xFF232B39)),
-        StrapLook("midnight", "Helio Strap, midnight band", Color(0xFF2B3444), Color(0xFF0C1118), Color(0xFF3E4859), Color(0xFF1A212C)),
+        StrapLook("green", "Helio Loop, Green", Color(0xFF3E6B4F), Color(0xFF1F3A2B), Color(0xFF4A5567), Color(0xFF232B39)),
+        StrapLook("black", "Helio Loop, Black", Color(0xFF2A2D33), Color(0xFF0B0D10), Color(0xFF3E4249), Color(0xFF1B1E23)),
+        StrapLook("gray", "Helio Loop, Gray", Color(0xFFBEC3C8), Color(0xFF7C838B), Color(0xFF4A5567), Color(0xFF232B39)),
+        StrapLook("blue", "Helio Loop, Blue", Color(0xFF35578C), Color(0xFF16294A), Color(0xFF4A5567), Color(0xFF232B39)),
+        StrapLook("haze", "Helio Loop, Haze Blue", Color(0xFF9BB0C2), Color(0xFF5B7288), Color(0xFF4A5567), Color(0xFF232B39)),
+        StrapLook("ink", "Helio Loop, Ink Green", Color(0xFF2B4C43), Color(0xFF12241F), Color(0xFF4A5567), Color(0xFF232B39)),
     )
+    /** Green, because that is the one on his wrist. */
+    const val DEFAULT = "green"
     fun byId(id: String?): StrapLook = all.firstOrNull { it.id == id } ?: all.first()
 }
 
@@ -185,7 +193,7 @@ fun DeviceHero(status: SyncStatus?, modifier: Modifier = Modifier) {
     val d = rememberDev()
     val ctx = LocalContext.current
     val store = remember { ProfileStore(ctx) }
-    var lookId by remember { mutableStateOf(store.strapLook()) }
+    var lookId by remember { mutableStateOf(store.strapLook() ?: StrapLooks.DEFAULT) }
     val look = StrapLooks.byId(lookId)
     AeonCard(modifier, tint = C.Teal, hero = true) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -214,7 +222,7 @@ fun DeviceHero(status: SyncStatus?, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(Space.m))
             // Which strap you own, chosen once. Three looks, so the choice is provable without a
             // catalogue of device art Aeon has no right to ship.
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
                 StrapLooks.all.forEach { l ->
                     val on = l.id == look.id
                     Box(
@@ -228,6 +236,8 @@ fun DeviceHero(status: SyncStatus?, modifier: Modifier = Modifier) {
                     )
                 }
             }
+            Spacer(Modifier.height(Space.s))
+            Text(look.label, style = T.caption, color = C.Dim)
         }
         Spacer(Modifier.height(Space.l))
         Hairline()
@@ -363,94 +373,111 @@ private fun StrapHero(live: Boolean, look: StrapLook) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(172.dp)
+            .height(184.dp)
             .clip(SmoothCornerShape(Radius.media))
             .background(
                 Brush.radialGradient(
-                    listOf(C.Teal.copy(alpha = if (live) 0.18f else 0.09f), Color.Transparent),
+                    listOf(C.Teal.copy(alpha = if (live) 0.16f else 0.08f), Color.Transparent),
                 )
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.fillMaxWidth().height(132.dp).padding(horizontal = 6.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(152.dp)) {
             val w = size.width
             val h = size.height
             val cx = w / 2f
-            val bandH = h * 0.20f
-            val bandTop = h * 0.46f
-            // A soft ground shadow, so the device sits on something instead of floating in the card.
+            val cy = h / 2f - h * 0.03f
+            // A loop seen at a three-quarter angle, not a flat bar. The ellipse is the loop; the near
+            // arc is thicker than the far one, which is the whole of the perspective trick.
+            val loopW = w * 0.56f
+            val loopH = h * 0.78f
+            val topLeft = Offset(cx - loopW / 2f, cy - loopH / 2f)
+            val loopSize = Size(loopW, loopH)
+            val farBand = loopH * 0.135f
+            val nearBand = loopH * 0.185f
+            val tilt = -7f
+
+            // Contact shadow on the ground, before anything is drawn on top of it.
             drawOval(
                 brush = Brush.radialGradient(
-                    listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent),
-                    center = Offset(cx, bandTop + bandH * 2.4f),
-                    radius = w * 0.42f,
+                    listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent),
+                    center = Offset(cx, cy + loopH * 0.52f),
+                    radius = loopW * 0.62f,
                 ),
-                topLeft = Offset(w * 0.06f, bandTop + bandH * 0.9f),
-                size = Size(w * 0.88f, bandH * 3.0f),
+                topLeft = Offset(cx - loopW * 0.58f, cy + loopH * 0.30f),
+                size = Size(loopW * 1.16f, loopH * 0.46f),
             )
-            // The band, tapering into the module rather than running as one flat bar.
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    listOf(look.bandTop, look.bandBottom),
-                    startY = bandTop,
-                    endY = bandTop + bandH,
-                ),
-                topLeft = Offset(w * 0.02f, bandTop),
-                size = Size(w * 0.96f, bandH),
-                cornerRadius = CornerRadius(bandH / 2f),
-            )
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.14f),
-                topLeft = Offset(w * 0.08f, bandTop + bandH * 0.14f),
-                size = Size(w * 0.84f, bandH * 0.14f),
-                cornerRadius = CornerRadius(bandH * 0.07f),
-            )
-            // The module: a body with a face on it. The face is what makes it read as a device.
-            val modW = w * 0.235f
-            val modH = h * 0.62f
-            val modLeft = cx - modW / 2f
-            val modTop = (h - modH) / 2f
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    listOf(look.moduleTop, look.moduleBottom),
-                    startY = modTop,
-                    endY = modTop + modH,
-                ),
-                topLeft = Offset(modLeft, modTop),
-                size = Size(modW, modH),
-                cornerRadius = CornerRadius(modH * 0.30f),
-            )
-            // The face: darker than the body, inset, with its own thin rim.
-            val faceInset = modW * 0.13f
-            val faceTop = modTop + modH * 0.13f
-            val faceW = modW - faceInset * 2f
-            val faceH = modH * 0.46f
-            drawRoundRect(
-                color = Color.Black.copy(alpha = 0.42f),
-                topLeft = Offset(modLeft + faceInset, faceTop),
-                size = Size(faceW, faceH),
-                cornerRadius = CornerRadius(modH * 0.14f),
-            )
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.07f),
-                topLeft = Offset(modLeft + faceInset, faceTop),
-                size = Size(faceW, faceH),
-                cornerRadius = CornerRadius(modH * 0.14f),
-                style = Stroke(1.2f),
-            )
-            // Specular along the module's top edge, the way a curved body catches light.
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.16f),
-                topLeft = Offset(modLeft + modW * 0.16f, modTop + modH * 0.05f),
-                size = Size(modW * 0.68f, modH * 0.045f),
-                cornerRadius = CornerRadius(modH * 0.03f),
-            )
-            // The sensor mark, the one thing on this drawing that moves.
-            drawCircle(
-                color = if (live) C.Teal else C.Dim.copy(alpha = 0.65f),
-                radius = modH * 0.075f,
-                center = Offset(cx, modTop + modH * 0.79f),
-            )
+
+            rotate(tilt, pivot = Offset(cx, cy)) {
+                val bandBrush = Brush.linearGradient(
+                    listOf(look.bandTop, look.bandBottom, look.bandTop),
+                    start = Offset(cx - loopW / 2f, cy - loopH / 2f),
+                    end = Offset(cx + loopW / 2f, cy + loopH / 2f),
+                )
+                // Far arc: the top half in screen angles.
+                drawArc(
+                    brush = bandBrush, startAngle = 182f, sweepAngle = 176f, useCenter = false,
+                    topLeft = topLeft, size = loopSize,
+                    style = Stroke(farBand, cap = StrokeCap.Round),
+                )
+                // Near arc: the front of the loop, thicker.
+                drawArc(
+                    brush = bandBrush, startAngle = 2f, sweepAngle = 176f, useCenter = false,
+                    topLeft = topLeft, size = loopSize,
+                    style = Stroke(nearBand, cap = StrokeCap.Round),
+                )
+                // Top light along the far arc, where a curved surface catches the room.
+                drawArc(
+                    color = Color.White.copy(alpha = 0.16f), startAngle = 208f, sweepAngle = 62f, useCenter = false,
+                    topLeft = topLeft, size = loopSize,
+                    style = Stroke(farBand * 0.38f, cap = StrokeCap.Round),
+                )
+
+                // The module sits on the front arc, so the band reads as entering it from both sides.
+                val modW = loopW * 0.42f
+                val modH = nearBand * 1.55f
+                val modCx = cx
+                val modCy = cy + loopH / 2f - nearBand * 0.10f
+                val modLeft = modCx - modW / 2f
+                val modTop = modCy - modH / 2f
+                // The taper: two short thick strokes from the arc into the module's ends.
+                val taperY = modCy - modH * 0.10f
+                drawLine(
+                    brush = bandBrush, start = Offset(cx - loopW * 0.30f, taperY + nearBand * 0.30f),
+                    end = Offset(modLeft, taperY), strokeWidth = nearBand * 0.92f, cap = StrokeCap.Round,
+                )
+                drawLine(
+                    brush = bandBrush, start = Offset(cx + loopW * 0.30f, taperY + nearBand * 0.30f),
+                    end = Offset(modLeft + modW, taperY), strokeWidth = nearBand * 0.92f, cap = StrokeCap.Round,
+                )
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        listOf(look.moduleTop, look.moduleBottom),
+                        startY = modTop, endY = modTop + modH,
+                    ),
+                    topLeft = Offset(modLeft, modTop),
+                    size = Size(modW, modH),
+                    cornerRadius = CornerRadius(modH * 0.30f),
+                )
+                // The face, and the specular along the module's top edge.
+                drawRoundRect(
+                    color = Color.Black.copy(alpha = 0.45f),
+                    topLeft = Offset(modLeft + modW * 0.12f, modTop + modH * 0.20f),
+                    size = Size(modW * 0.76f, modH * 0.34f),
+                    cornerRadius = CornerRadius(modH * 0.12f),
+                )
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.18f),
+                    topLeft = Offset(modLeft + modW * 0.16f, modTop + modH * 0.08f),
+                    size = Size(modW * 0.68f, modH * 0.06f),
+                    cornerRadius = CornerRadius(modH * 0.03f),
+                )
+                drawCircle(
+                    color = if (live) C.Teal else C.Dim.copy(alpha = 0.65f),
+                    radius = modH * 0.085f,
+                    center = Offset(modCx, modTop + modH * 0.72f),
+                )
+            }
         }
     }
 }
