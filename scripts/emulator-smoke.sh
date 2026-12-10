@@ -238,11 +238,11 @@ done
 for t in Today Age You; do tap_text "$t"; sleep 2; shot "09-pill-$t"; done
 adb shell wm size reset; adb shell wm density reset; sleep 2
 
-# ---- Surface variants. The same three screens with the gradients removed, so the flatten can be
-# judged against the shipped paint instead of argued about. Mode 0 is what ships, 1 is the full
-# flatten, 2 is the fallback that keeps the structural fill ramp and drops only the sheen and the
-# backdrop blobs. The app reads the mode once per process, so each one needs a relaunch.
-for mode in 1 2; do
+# ---- Surface variants. FALLBACK (2) is what ships now: the structural fill ramp stays, the tinted
+# sheen and the aurora backdrop do not. Mode 0 is the original glass and mode 1 the full flatten,
+# kept here so either can still be captured and compared against what users see. The app reads the
+# mode once per process, so each one needs a relaunch.
+for mode in 0 1; do
   adb shell settings put global aeon_surface_style $mode
   launch 18
   for s in Today You; do tap_text "$s"; shot "10-mode${mode}-1x-$s"; done
@@ -256,7 +256,7 @@ for mode in 1 2; do
   tap_text "Settings and error log"; sleep 2; shot "10-mode${mode}-3x-Settings"
   adb shell wm size reset; adb shell wm density reset; sleep 2
 done
-adb shell settings put global aeon_surface_style 0
+adb shell settings put global aeon_surface_style 2
 
 # ---- Text at 1.3x. The ring's centre text is sized from its own width, so this is the frame that
 # says whether it collides with its caption when the user runs a larger font. This block was lost
