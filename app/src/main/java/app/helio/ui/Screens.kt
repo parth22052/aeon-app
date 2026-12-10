@@ -276,75 +276,41 @@ fun TodayScreen(
                 Text("Showing sample numbers. Tap to connect Health Connect so Zepp data shows up here.", style = T.body, color = C.TextSoft)
             }
         }
-        // One number owns this screen. Readiness is the only figure on Today that is a judgement
-        // about you rather than a count of what happened, so it gets the height, the size and the
-        // only bar; sleep and strain drop to two lines under it. Three equal rings made the screen a
-        // dashboard of equals, which is the thing that read as a settings list.
-        val scored = r as? Readiness.Scored
-        val readinessWord = when {
-            scored == null -> "Not enough data yet"
-            scored.phase == "learning" -> "Still learning your baseline"
-            scored.score >= 85 -> "Ready for a hard day"
-            scored.score >= 70 -> "Ready for a normal day"
-            scored.score >= 50 -> "Take it easier today"
-            else -> "Rest today"
-        }
-        AeonCard(tint = C.Teal, hero = true, onClick = { go(Tab.Health) }) {
+        // The three equal rings, back. Parth asked for them twice: the rings were never the problem,
+        // and a row of equals is what he wants to look at. Sleep, Readiness and Strain, one accent.
+        AeonCard(tint = C.Teal, hero = true) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Label("Readiness")
+                Label("Today")
                 Spacer(Modifier.weight(1f))
-                InfoDot("readiness", onInfo)
+                Text("Tap a ring", style = T.caption, color = C.Dim)
             }
-            Spacer(Modifier.height(Space.s))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    scored?.let { "${it.score}" } ?: "\u2014",
-                    style = T.display.copy(fontSize = 84.sp, lineHeight = 88.sp, letterSpacing = (-2).sp),
-                    color = C.Text, maxLines = 1,
+            Spacer(Modifier.height(Space.l))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Ring(
+                    t?.sleepMinutes?.let { (it / 480f).coerceAtMost(1f) },
+                    // One accent for all three gauges. Three colours made the card the loudest thing on
+                    // the screen and said nothing the labels did not: a gauge is a value, and a value
+                    // is not a warning just because it happens to be the strain one.
+                    C.Teal, fmtSleep(t?.sleepMinutes), "Sleep",
+                    Modifier.weight(1f), onClick = { go(Tab.Sleep) },
+                    infoKey = "sleep", onInfo = onInfo,
                 )
-                Spacer(Modifier.width(6.dp))
-                Text("/ 100", style = T.body, color = C.Dim, modifier = Modifier.padding(bottom = 12.dp))
-            }
-            Spacer(Modifier.height(Space.s))
-            Text(readinessWord, style = T.headline, color = C.Text)
-            Spacer(Modifier.height(Space.m))
-            // The one bar on the screen, filled in proportion. Thin, so it reads as a measure and not
-            // as a second number.
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(C.Track.copy(alpha = 0.55f)),
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth((scored?.score ?: 0) / 100f)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(C.Teal),
+                val sc = r as? Readiness.Scored
+                Ring(
+                    sc?.score?.div(100f), C.Teal,
+                    sc?.let { "${it.score}%" } ?: "\u2014", "Readiness",
+                    Modifier.weight(1f), onClick = { go(Tab.Health) },
+                    infoKey = "readiness", onInfo = onInfo,
+                )
+                Ring(
+                    t?.strain?.let { (it / 21.0).toFloat() }, C.Teal,
+                    t?.strain?.let { "%.1f".format(it) } ?: "\u2014", "Strain",
+                    Modifier.weight(1f), onClick = { go(Tab.Health) },
+                    infoKey = "strain", onInfo = onInfo,
                 )
             }
-            Spacer(Modifier.height(Space.m))
-            Text("Tap for what feeds it", style = T.caption, color = C.Dim)
         }
-        // Everything else, small. Two lines instead of two rings.
-        AeonCard(tint = C.Teal) {
-            Row2(
-                "Sleep",
-                fmtSleep(t?.sleepMinutes),
-                sub = Origins.marker(t?.sleepSrc),
-                infoKey = "sleep", onInfo = onInfo,
-            )
-            Hairline()
-            Row2(
-                "Strain",
-                t?.strain?.let { "%.1f".format(it) } ?: "\u2014",
-                sub = Origins.marker(t?.strainSrc),
-                infoKey = "strain", onInfo = onInfo,
-            )
-        }
-        // The battery gets its own card now that the rings card is gone: one value, one bar.
+        // The battery keeps its own card: one value, one bar.
         AeonCard(tint = C.Teal) {
             // The strap's battery, as last recorded, with when. A disconnected strap must not make the
             // number vanish: the last reading stays, labelled with its age, and a fresh reading replaces
