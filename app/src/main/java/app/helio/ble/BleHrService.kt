@@ -41,6 +41,7 @@ class BleHrService : Service() {
         const val ACTION_CONNECT = "app.helio.ble.CONNECT"
         const val ACTION_STOP = "app.helio.ble.STOP"
         const val ACTION_PROBE = "app.helio.ble.PROBE"
+        const val ACTION_BATTERY = "app.helio.ble.BATTERY_ONCE"
         const val EXTRA_ADDRESS = "address"
         const val EXTRA_NAME = "name"
         private const val CHANNEL = "ble-hr"
@@ -54,6 +55,15 @@ class BleHrService : Service() {
         fun stop(ctx: Context) = send(ctx, Intent(ctx, BleHrService::class.java).setAction(ACTION_STOP))
         /** Diagnostic only: asks the strap whether it implements the standard find-me service. */
         fun probe(ctx: Context) = send(ctx, Intent(ctx, BleHrService::class.java).setAction(ACTION_PROBE))
+        /**
+         * One bounded connection for the battery level, then released.
+         *
+         * Battery is a slow-moving display value and the GATT link is the scarce resource, so this never
+         * holds a connection open to poll: it connects, reads 0x2A19 once, caches the value with its
+         * time, and lets go. It does nothing at all when a live session already exists, because that
+         * session reads the battery on the connection it already has.
+         */
+        fun batteryOnce(ctx: Context) = send(ctx, Intent(ctx, BleHrService::class.java).setAction(ACTION_BATTERY))
 
         private fun send(ctx: Context, i: Intent) {
             runCatching { ctx.startForegroundService(i) }
@@ -109,6 +119,7 @@ class BleHrService : Service() {
                 if (address == null) BleHr.set(BleHrState.Refused("No device to connect to.")) else beginConnect(address, name)
             }
             ACTION_PROBE -> runProbe()
+            ACTION_BATTERY -> { readBatteryOnce(); return START_NOT_STICKY }
             ACTION_STOP -> { shutdown(); return START_NOT_STICKY }
         }
         return START_STICKY
@@ -331,6 +342,70 @@ class BleHrService : Service() {
      * happened: no service, a refused write, or a write the strap accepted. Whether the strap then
      * buzzes is something only the person holding it can see, so the text says to watch it.
      */
+    // ---- battery once ----
+
+    private var batteryGatt: BluetoothGatt? = null
+    private val batteryGiveUp = Runnable { finishBatteryOnce() }
+
+    private fun finishBatteryOnce() {
+        handler.removeCallbacks(batteryGiveUp)
+        runCatching { batteryGatt?.disconnect() }
+        runCatching { batteryGatt?.close() }
+        batteryGatt = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun readBatteryOnce() {
+        val d = BleHr.lastDevice(this)
+        val a = adapter()
+        if (d == null || a == null || !a.isEnabled || !permitted() || BleHr.state.value is BleHrState.Live) {
+            finishBatteryOnce(); return
+        }
+        val device = runCatching { a.getRemoteDevice(d.address) }.getOrNull()
+        if (device == null) { finishBatteryOnce(); return }
+        batteryGatt = runCatching {
+            device.connectGatt(this, false, batteryCallback, BluetoothDevice.TRANSPORT_LE)
+        }.getOrNull()
+        // A strap that is busy with Zepp may never answer. Giving up is the correct end state here:
+        // the cached value and its timestamp are still on screen, and nothing is left connected.
+        handler.postDelayed(batteryGiveUp, 12_000)
+    }
+
+    private val batteryCallback = object : BluetoothGattCallback() {
+        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
+                runCatching { g.discoverServices() }
+                    .onFailure { AppLog.e("ble", "Battery: service discovery failed", it) }
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
+                finishBatteryOnce()
+            }
+        }
+
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) { finishBatteryOnce(); return }
+            val ch = g.getService(Hrs.BATTERY_SERVICE)?.getCharacteristic(Hrs.BATTERY_LEVEL)
+            if (ch == null) { finishBatteryOnce(); return }
+            runCatching { g.readCharacteristic(ch) }
+                .onFailure { AppLog.e("ble", "Battery: read request failed", it); finishBatteryOnce() }
+        }
+
+        override fun onCharacteristicRead(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+            if (characteristic.uuid == Hrs.BATTERY_LEVEL && status == BluetoothGatt.GATT_SUCCESS) {
+                HrParser.batteryLevel(value)?.let { BleHr.rememberBattery(this@BleHrService, it) }
+            }
+            finishBatteryOnce()
+        }
+
+        @Suppress("DEPRECATION")
+        override fun onCharacteristicRead(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            if (characteristic.uuid == Hrs.BATTERY_LEVEL && status == BluetoothGatt.GATT_SUCCESS) {
+                characteristic.value?.let { v -> HrParser.batteryLevel(v)?.let { BleHr.rememberBattery(this@BleHrService, it) } }
+            }
+            finishBatteryOnce()
+        }
+    }
+
     private fun runProbe() {
         val g = gatt
         if (g == null) { BleHr.setProbe("Connect to the strap first, then run the check."); return }
