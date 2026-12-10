@@ -363,21 +363,32 @@ private fun StrapHero(live: Boolean, look: StrapLook) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(150.dp)
+            .height(172.dp)
             .clip(SmoothCornerShape(Radius.media))
             .background(
                 Brush.radialGradient(
-                    listOf(C.Teal.copy(alpha = if (live) 0.16f else 0.07f), Color.Transparent),
+                    listOf(C.Teal.copy(alpha = if (live) 0.18f else 0.09f), Color.Transparent),
                 )
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 8.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(132.dp).padding(horizontal = 6.dp)) {
             val w = size.width
             val h = size.height
-            val bandH = h * 0.30f
-            val bandTop = (h - bandH) / 2f
-            // The band: a long rounded strip with a highlight along its top edge.
+            val cx = w / 2f
+            val bandH = h * 0.20f
+            val bandTop = h * 0.46f
+            // A soft ground shadow, so the device sits on something instead of floating in the card.
+            drawOval(
+                brush = Brush.radialGradient(
+                    listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent),
+                    center = Offset(cx, bandTop + bandH * 2.4f),
+                    radius = w * 0.42f,
+                ),
+                topLeft = Offset(w * 0.06f, bandTop + bandH * 0.9f),
+                size = Size(w * 0.88f, bandH * 3.0f),
+            )
+            // The band, tapering into the module rather than running as one flat bar.
             drawRoundRect(
                 brush = Brush.verticalGradient(
                     listOf(look.bandTop, look.bandBottom),
@@ -389,15 +400,15 @@ private fun StrapHero(live: Boolean, look: StrapLook) {
                 cornerRadius = CornerRadius(bandH / 2f),
             )
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.10f),
-                topLeft = Offset(w * 0.06f, bandTop + bandH * 0.12f),
-                size = Size(w * 0.88f, bandH * 0.16f),
-                cornerRadius = CornerRadius(bandH * 0.08f),
+                color = Color.White.copy(alpha = 0.14f),
+                topLeft = Offset(w * 0.08f, bandTop + bandH * 0.14f),
+                size = Size(w * 0.84f, bandH * 0.14f),
+                cornerRadius = CornerRadius(bandH * 0.07f),
             )
-            // The module: taller than the band, so it reads as a body with a strap through it.
-            val modW = w * 0.26f
-            val modH = bandH * 1.85f
-            val modLeft = (w - modW) / 2f
+            // The module: a body with a face on it. The face is what makes it read as a device.
+            val modW = w * 0.235f
+            val modH = h * 0.62f
+            val modLeft = cx - modW / 2f
             val modTop = (h - modH) / 2f
             drawRoundRect(
                 brush = Brush.verticalGradient(
@@ -407,19 +418,38 @@ private fun StrapHero(live: Boolean, look: StrapLook) {
                 ),
                 topLeft = Offset(modLeft, modTop),
                 size = Size(modW, modH),
-                cornerRadius = CornerRadius(modH * 0.32f),
+                cornerRadius = CornerRadius(modH * 0.30f),
+            )
+            // The face: darker than the body, inset, with its own thin rim.
+            val faceInset = modW * 0.13f
+            val faceTop = modTop + modH * 0.13f
+            val faceW = modW - faceInset * 2f
+            val faceH = modH * 0.46f
+            drawRoundRect(
+                color = Color.Black.copy(alpha = 0.42f),
+                topLeft = Offset(modLeft + faceInset, faceTop),
+                size = Size(faceW, faceH),
+                cornerRadius = CornerRadius(modH * 0.14f),
             )
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.12f),
-                topLeft = Offset(modLeft + modW * 0.10f, modTop + modH * 0.10f),
-                size = Size(modW * 0.80f, modH * 0.10f),
-                cornerRadius = CornerRadius(modH * 0.05f),
+                color = Color.White.copy(alpha = 0.07f),
+                topLeft = Offset(modLeft + faceInset, faceTop),
+                size = Size(faceW, faceH),
+                cornerRadius = CornerRadius(modH * 0.14f),
+                style = Stroke(1.2f),
+            )
+            // Specular along the module's top edge, the way a curved body catches light.
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.16f),
+                topLeft = Offset(modLeft + modW * 0.16f, modTop + modH * 0.05f),
+                size = Size(modW * 0.68f, modH * 0.045f),
+                cornerRadius = CornerRadius(modH * 0.03f),
             )
             // The sensor mark, the one thing on this drawing that moves.
             drawCircle(
-                color = if (live) C.Teal else C.Dim.copy(alpha = 0.7f),
-                radius = modH * 0.13f,
-                center = Offset(w * 0.5f, modTop + modH * 0.66f),
+                color = if (live) C.Teal else C.Dim.copy(alpha = 0.65f),
+                radius = modH * 0.075f,
+                center = Offset(cx, modTop + modH * 0.79f),
             )
         }
     }

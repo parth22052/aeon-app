@@ -234,7 +234,7 @@ fun InfoPage(key: String, onClose: () -> Unit) {
                     Row2(
                         "Maximum heart rate",
                         "%.0f bpm".format(maxHr),
-                        sub = "from " + Zones.maxHrSource(profile),
+                        sub = Zones.maxHrSource(profile).replaceFirstChar { it.uppercase() },
                     )
                     Zones.bands.forEach { b ->
                         Hairline()

@@ -31,8 +31,10 @@ object C {
     /** Glass layers: fill gradient, specular rim, hairline. */
     val GlassTop = Color(0x1FFFFFFF)
     val GlassBottom = Color(0x0AFFFFFF)
-    val RimTop = Color(0x40FFFFFF)
-    val RimBottom = Color(0x0FFFFFFF)
+    // The rim used to be a quarter-white line, and with every card carrying one the app read as a
+    // wireframe: the line was doing the separating instead of space and weight. It is a glint now.
+    val RimTop = Color(0x24FFFFFF)
+    val RimBottom = Color(0x08FFFFFF)
     val Hairline = Color(0x14FFFFFF)
 }
 
@@ -88,9 +90,9 @@ object Elev {
 object T {
     // tnum on the three styles that carry numbers: proportional digits change width per glyph, so a
     // counting value or a value that changes reflows its row on every frame.
-    val display = TextStyle(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, fontFeatureSettings = "tnum")
-    val metric = TextStyle(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.7).sp, fontFeatureSettings = "tnum")
-    val title = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
+    val display = TextStyle(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, fontFeatureSettings = "tnum")
+    val metric = TextStyle(fontSize = 38.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.7).sp, fontFeatureSettings = "tnum")
+    val title = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
     val headline = TextStyle(fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp)
     val body = TextStyle(fontSize = 15.sp, lineHeight = 22.sp)
     val bodyStrong = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
