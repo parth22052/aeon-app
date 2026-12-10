@@ -56,7 +56,10 @@ internal object SmoothCorners {
     fun ramp(p0: Offset, u: Offset, a: Offset, t: Offset, r: Float): Pair<Offset, Offset> {
         val v = a - p0
         val den = u.x * t.y - u.y * t.x
-        require(abs(den) > 1e-6f) { "ramp tangent is parallel to its edge" }
+        // At smoothing 0 the arc starts on the edge itself, the two tangents are the same line, and
+        // there is no ramp to solve: the corner is the plain quarter circle and the cubic collapses
+        // to a point, which is exactly what the arc then draws from.
+        if (abs(den) < 1e-6f) return p0 to p0
         val l = (v.x * t.y - v.y * t.x) / den
         val lam = v.x * t.x + v.y * t.y - l * (u.x * t.x + u.y * t.y)
         val n = 3f * lam * lam / (2f * r * abs(den))
