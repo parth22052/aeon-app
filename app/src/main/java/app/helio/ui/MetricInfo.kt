@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -200,30 +203,30 @@ fun InfoPage(key: String, onClose: () -> Unit) {
     // gesture fell through to the tab handler behind it, so a page with no visible close had no
     // way out in either direction.
     BackHandler { onClose() }
-    Column(Modifier.fillMaxSize().background(C.Bg)) {
+    Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding()) {
         // The way out sits in a pinned bar at the top right, inside the status bar inset. It used to
         // be a "Close" word at the top left of the scrolling column, which drew underneath the status
         // bar: the page had no visible control at all. The bar is pinned so it is still there after
         // scrolling to the end of a long page, and the touch target is 48dp with a 36dp disc drawn
         // inside it, so it is easy to hit. Every info page is this one composable, so all of them get it.
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .semantics { contentDescription = "Close" }
                     .clickable(onClick = onClose),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    Modifier.size(36.dp).background(C.Card, CircleShape),
+                    Modifier.size(32.dp).background(C.Card, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Canvas(Modifier.size(14.dp)) {
+                    Canvas(Modifier.size(13.dp)) {
                         val w = 2.dp.toPx()
                         drawLine(C.Text, Offset(0f, 0f), Offset(size.width, size.height), w, StrokeCap.Round)
                         drawLine(C.Text, Offset(size.width, 0f), Offset(0f, size.height), w, StrokeCap.Round)
@@ -282,7 +285,8 @@ fun InfoPage(key: String, onClose: () -> Unit) {
         ) {
             Text("Aeon shows these numbers. It does not diagnose anything. If a reading worries you, take it to a doctor.", style = T.caption, color = C.Dim)
         }
-            Spacer(Modifier.height(60.dp))
+            // Clear the floating bar and the system navigation inset, like every other scrolling page.
+            Spacer(Modifier.height(96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
         }
     }
 }
