@@ -28,6 +28,8 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         val span = if (prev?.lastGoodSyncMs == null) FIRST_SYNC_DAYS else 14
         when (val f = SyncRepository.fetch(HcSource(reader, ProfileStore(applicationContext).load()), span)) {
             is Fetch.Found -> {
+                runCatching { reader.permissionReport() }.getOrNull()
+                    ?.let { AppLog.i("sync", "Permissions: " + it.joinToString("; ")) }
                 dao.upsert(f.rows)
                 // Sessions are separate records, not daily rows. A failure here must not fail the
                 // day data that already landed, so it is logged and the days stay.
@@ -49,8 +51,8 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
             Fetch.NoPermission -> {
                 // Say which permission is missing, not just that one is. Without this the log said
                 // "no access" while the device held most of what Aeon asks for.
-                val missing = runCatching { reader.missingPermissions().joinToString().take(400) }.getOrNull()
-                AppLog.e("sync", "No permission. Missing: ${missing ?: "unknown"}", null)
+                val report = runCatching { reader.permissionReport().joinToString("; ") }.getOrNull()
+                AppLog.e("sync", "No permission. ${report ?: "permission report unavailable"}", null)
                 dao.setStatus(st("NO_PERMISSION"))
             }
             is Fetch.Failed -> { AppLog.e("sync", "Health Connect read failed", f.error); dao.setStatus(st("ERROR", f.error.message?.take(200))) }

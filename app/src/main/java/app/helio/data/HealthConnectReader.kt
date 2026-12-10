@@ -14,17 +14,40 @@ import java.time.*
  * records (e.g. HRV may not arrive from Zepp), the field stays null.
  */
 class HealthConnectReader(private val ctx: Context) {
-    val permissions = setOf(
+    /** Every read permission Aeon would like, before asking the device what it knows about. */
+    private val wantedReadPermissions = setOf(
         HeartRateRecord::class, HeartRateVariabilityRmssdRecord::class, RestingHeartRateRecord::class,
         SleepSessionRecord::class, StepsRecord::class, OxygenSaturationRecord::class,
         RespiratoryRateRecord::class, ExerciseSessionRecord::class, DistanceRecord::class,
         TotalCaloriesBurnedRecord::class, ActiveCaloriesBurnedRecord::class,
     ).map { HealthPermission.getReadPermission(it) }
-        // Only permissions this device's Health Connect defines. A permission it does not know can
-        // never be granted, which would leave hasPermissions() false forever and the app stuck on
-        // "no access" even though everything else works. A type the device lacks is simply not read.
+
+    /** What Aeon asks for at runtime: the wanted set, minus anything this device cannot define. */
+    val permissions: Set<String> = wantedReadPermissions
+        // A permission the device does not know can never be granted, which would leave
+        // hasPermissions() false forever and the app stuck on "no access" while everything else works.
         .filter { name -> runCatching { ctx.packageManager.getPermissionInfo(name, 0) }.isSuccess }
         .toSet()
+
+    /** What the manifest declares, which is not the same thing as what the app asks for. */
+    private fun declared(): Set<String> = runCatching {
+        ctx.packageManager.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
+            .requestedPermissions?.toSet().orEmpty()
+    }.getOrDefault(emptySet())
+
+    /**
+     * One line per permission with the four stages that can each fail on their own: declared in the
+     * manifest, requested at runtime, granted by the system, and counted by the app's own check. A
+     * single boolean cannot tell a manifest gap from a request gap from a check bug.
+     */
+    suspend fun permissionReport(): List<String> {
+        val granted = HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions()
+        val declared = declared()
+        return wantedReadPermissions.sorted().map { p ->
+            val short = p.substringAfterLast('.')
+            "$short declared=${declared.contains(p)} requested=${permissions.contains(p)} granted=${granted.contains(p)}"
+        }
+    }
 
     fun available() = HealthConnectClient.getSdkStatus(ctx) == HealthConnectClient.SDK_AVAILABLE
 
