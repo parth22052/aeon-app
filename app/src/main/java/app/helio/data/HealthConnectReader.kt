@@ -26,7 +26,13 @@ class HealthConnectReader(private val ctx: Context) {
     val permissions: Set<String> = wantedReadPermissions
         // A permission the device does not know can never be granted, which would leave
         // hasPermissions() false forever and the app stuck on "no access" while everything else works.
-        .filter { name -> runCatching { ctx.packageManager.getPermissionInfo(name, 0) }.isSuccess }
+        // checkPermission answers UNKNOWN for a permission this platform cannot resolve, which is the
+        // exact question. getPermissionInfo found the two calorie permissions because Health Connect's
+        // own manifest declares them, but the platform can never grant them, so asking for them left
+        // hasPermissions() false forever and the app stuck on "no access" with the data sitting there.
+        .filter { name ->
+            ctx.packageManager.checkPermission(name, ctx.packageName) != android.content.pm.PackageManager.PERMISSION_UNKNOWN
+        }
         .toSet()
 
     /** What the manifest declares, which is not the same thing as what the app asks for. */
