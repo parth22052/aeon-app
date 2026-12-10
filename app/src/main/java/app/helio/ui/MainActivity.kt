@@ -105,6 +105,8 @@ class MainActivity : ComponentActivity() {
                     val animateReveal = remember(tab) { tab !in visited }
                     LaunchedEffect(tab) { if (tab !in visited) visited = visited + tab }
                     var settings by remember { mutableStateOf(false) }
+                    // The strap's own screen: its controls, moved out of Health check, pushed like Settings.
+                    var strap by remember { mutableStateOf(false) }
                     // Which metric's info page is open, if any. One page at a time, over everything.
                     var infoKey by remember { mutableStateOf<String?>(null) }
                     var granted by remember { mutableStateOf(false) }
@@ -164,7 +166,13 @@ class MainActivity : ComponentActivity() {
                         Unit
                     }
                     // Back: Settings -> You; any other tab -> Today; Today -> leave the app.
-                    BackHandler(enabled = settings || tab != Tab.Today) { if (settings) settings = false else tab = Tab.Today }
+                    BackHandler(enabled = settings || strap || tab != Tab.Today) {
+                        when {
+                            settings -> settings = false
+                            strap -> strap = false
+                            else -> tab = Tab.Today
+                        }
+                    }
 
                     CompositionLocalProvider(LocalProfile provides profile) {
                         Box(Modifier.fillMaxSize().background(C.Bg)) {
@@ -202,8 +210,8 @@ class MainActivity : ComponentActivity() {
                                         Tab.Today -> TodayScreen(days, false, status, missing, { tab = it }, onInfo = { infoKey = it })
                                         Tab.Sleep -> SleepScreen(days, false, spo2Samples, onInfo = { infoKey = it })
                                         Tab.Age -> AgeScreen(days, false)
-                                        Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing, skinTempOk, onInfo = { infoKey = it })
-                                        Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false)
+                                        Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing, skinTempOk, onInfo = { infoKey = it }, onStrap = { strap = true })
+                                        Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false, onStrap = { strap = true })
                                     }
                                 }
                                 }
@@ -248,6 +256,13 @@ class MainActivity : ComponentActivity() {
                             }
                             // Metric info sits above everything, including the bar, so a page opened
                             // from a row can be read without the bar cutting its last line off.
+                            AnimatedVisibility(strap,
+                                enter = slideInHorizontally(tween(320, easing = Ease.drawer)) { it } +
+                                    fadeIn(tween(Motion.enterMs, easing = Ease.out)),
+                                exit = slideOutHorizontally(tween(Motion.exitMs, easing = Ease.drawer)) { it } +
+                                    fadeOut(tween(Motion.exitMs, easing = Ease.out))) {
+                                DeviceScreen(status) { strap = false }
+                            }
                             if (infoKey != null) InfoPage(infoKey!!) { infoKey = null }
                         }
                     }

@@ -63,6 +63,22 @@ object BleHr {
         prefs(ctx).edit().putString("address", d.address).putString("name", d.name).apply()
     }
 
+    /**
+     * The GATT services the strap actually declared on the last connection, as short UUIDs.
+     *
+     * This is what the capability list on the strap screen shows: facts the device reported about
+     * itself, not a menu Aeon invented. A strap that stops declaring a service is visible here the
+     * next time it connects.
+     */
+    fun rememberServices(ctx: Context, uuids: List<String>) {
+        prefs(ctx).edit().putString("services", uuids.joinToString(",")).putLong("services_at", System.currentTimeMillis()).apply()
+    }
+
+    fun services(ctx: Context): List<String> =
+        prefs(ctx).getString("services", null)?.split(",")?.filter { it.isNotBlank() }.orEmpty()
+
+    fun servicesAt(ctx: Context): Long = prefs(ctx).getLong("services_at", 0L)
+
     fun forgetDevice(ctx: Context) {
         prefs(ctx).edit().remove("address").remove("name").apply()
     }

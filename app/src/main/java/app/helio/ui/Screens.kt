@@ -496,6 +496,43 @@ fun AgeScreen(days: List<DailyMetrics>, sample: Boolean) {
     }
 }
 
+/**
+ * Heart rate zones. Aeon's own arithmetic on heart rate it already has, never presented as something
+ * the strap reported: the strap has no zone setting at all, which is why custom zones set in Zepp
+ * change nothing on the device and it keeps using 220 minus age.
+ */
+@Composable
+private fun ZonesCard(hr: List<HrSample>, onInfo: (String) -> Unit) {
+    val p = LocalProfile.current
+    val maxHr = Zones.maxHr(p)
+    val mins = Zones.minutes(hr, LocalDate.now().toString(), maxHr)
+    AeonCard(tint = C.Teal) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label("Heart rate zones")
+            Spacer(Modifier.width(6.dp))
+            InfoDot("zones", onInfo)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("Aeon's own calculation. The strap reports no zones.", style = T.caption, color = C.Dim)
+        Spacer(Modifier.height(10.dp))
+        Row2("Max heart rate", "%.0f bpm".format(maxHr), sub = "from " + Zones.maxHrSource(p))
+        Zones.bands.forEachIndexed { i, b ->
+            Hairline()
+            Row2(
+                "${b.first}  ${b.second} to ${b.third - 1}%",
+                if (mins[i] > 0) "${mins[i]} min" else "no minutes",
+                if (mins[i] > 0) C.Text else C.Dim,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Minutes today in each band, counted from one-minute heart rate. The bands are a share of your " +
+                "maximum heart rate, so they move if you change it, and none of this is measured by the strap.",
+            style = T.caption, color = C.Dim,
+        )
+    }
+}
+
 @Composable
 fun HealthScreen(
     days: List<DailyMetrics>,
@@ -506,13 +543,16 @@ fun HealthScreen(
     /** False when this Health Connect has no skin temperature support at all, which is a device state. */
     skinTempAvailable: Boolean = true,
     onInfo: (String) -> Unit = {},
+    /** Opens the strap's own screen, where its controls live now that they are not inside Health check. */
+    onStrap: () -> Unit = {},
 ) {
     val ns = nights(days)
     val n = ns.lastOrNull()
     val (title, color) = stateText(n)
     val t = days.firstOrNull()
     Page("Health check", "Signals", "Baseline ${n?.baselineNights ?: 0} nights") {
-        LiveHrCard()
+        LiveHrCard(onOpenStrap = onStrap)
+        ZonesCard(hr, onInfo)
         AeonCard(tint = color, hero = true) {
             Text(title, style = T.title, color = color)
             val flags = n?.flags.orEmpty()
@@ -761,6 +801,8 @@ fun YouScreen(
     onOpenHc: () -> Unit,
     message: String?,
     sample: Boolean,
+    /** Opens the strap's own screen. */
+    onStrap: () -> Unit = {},
 ) {
     val view = LocalView.current
     Page("You", "Connection", syncLabel(status?.state), syncTone(status?.state)) {
@@ -799,6 +841,8 @@ fun YouScreen(
                 Hairline()
                 Row2("Last good sync", SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(it)))
             }
+            Hairline()
+            GlassButton("Strap controls", onStrap, primary = false)
             status?.lastError?.let {
                 Spacer(Modifier.height(8.dp))
                 Text(it, style = T.caption, color = C.Red)

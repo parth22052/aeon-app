@@ -155,6 +155,16 @@ object Info {
             noEstablishedNormal = true,
             note = "This is the strap's own battery, not a health measurement, so there is no normal range. A reading stays on screen after the strap disconnects and is replaced the next time a session reads it, which is why the time matters: an old number is labelled as old rather than shown as current.",
         ),
+        "zones" to MetricInfo(
+            title = "Heart rate zones",
+            what = "Time spent in each zone today, computed by Aeon from your one-minute heart rate as a share of your maximum heart rate.",
+            noEstablishedNormal = true,
+            note = "The strap has no zone setting: its profile payload has no zone field, which is why zones you set in Zepp " +
+                "never change what the strap does. So these bands are Aeon's own arithmetic, not a strap reading. " +
+                "The five bands run from 50 to 100 percent of your maximum heart rate in ten percent steps. " +
+                "Your maximum is the figure you entered if you set one, and the Tanaka estimate (208 minus 0.7 times your age) " +
+                "otherwise. Time below the first band is not counted in any zone.",
+        ),
         "energy" to MetricInfo(
             title = "Energy burned",
             what = "Active calories burned, as the app that wrote them to Health Connect reported them, and a total only when that same app wrote one.",

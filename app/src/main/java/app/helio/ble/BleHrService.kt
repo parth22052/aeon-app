@@ -272,6 +272,10 @@ class BleHrService : Service() {
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 closeGatt(); BleHr.set(BleHrState.Refused("Could not read the strap's services (GATT $status).")); return
             }
+            // What the strap says it can do, recorded from the device rather than assumed: the strap
+            // screen lists this instead of a menu of features Aeon hopes exist.
+            runCatching { BleHr.rememberServices(this, g.services.orEmpty().map { it.uuid.toString() }) }
+                .onFailure { AppLog.e("ble", "Could not record the strap's services", it) }
             val service = g.getService(Hrs.SERVICE)
             val ch = service?.getCharacteristic(Hrs.MEASUREMENT)
             if (ch == null) {

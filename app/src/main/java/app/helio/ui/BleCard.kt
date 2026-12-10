@@ -43,7 +43,7 @@ import kotlinx.coroutines.delay
  * current heart rate; the card says it has nothing rather than leaving the last number on screen.
  */
 @Composable
-fun LiveHrCard() {
+fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
     val ctx = LocalContext.current
     val state by BleHr.state.collectAsStateWithLifecycle()
     val probe by BleHr.probe.collectAsStateWithLifecycle()
@@ -136,7 +136,7 @@ fun LiveHrCard() {
                 Spacer(Modifier.height(10.dp))
                 GlassButton("Try again", { last?.let { BleHrService.connect(ctx, it) } ?: startScan() })
                 Spacer(Modifier.height(8.dp))
-                GlassButton("Find my strap", { startScan() }, primary = false)
+                GlassButton("Strap controls", { onOpenStrap() }, primary = false)
             }
             is BleHrState.Lost -> {
                 Text(s.message, style = T.body, color = C.Amber)
@@ -168,9 +168,9 @@ fun LiveHrCard() {
                 if (last != null) {
                     GlassButton("Reconnect ${last.name}", { BleHrService.connect(ctx, last) })
                     Spacer(Modifier.height(8.dp))
-                    GlassButton("Find a different strap", { startScan() }, primary = false)
+                    GlassButton("Strap controls", { onOpenStrap() }, primary = false)
                 } else {
-                    GlassButton("Find my strap", { startScan() })
+                    GlassButton("Find my strap", { onOpenStrap() })
                 }
             }
         }
