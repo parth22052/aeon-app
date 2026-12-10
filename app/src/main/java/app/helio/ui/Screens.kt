@@ -309,6 +309,13 @@ fun TodayScreen(
                     infoKey = "strain", onInfo = onInfo,
                 )
             }
+            // Naming the source is a standing rule for health values: this is the only line on the
+            // screen that says where the three numbers came from, and it stays one quiet sentence.
+            SourceNote(
+                "Sleep" to t?.sleepSrc,
+                "Readiness" to readinessSrc,
+                "Strain" to t?.strainSrc,
+            )
         }
         // The battery keeps its own card: one value, one bar.
         AeonCard(tint = C.Teal) {
