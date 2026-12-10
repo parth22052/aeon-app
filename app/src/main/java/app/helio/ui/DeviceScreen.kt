@@ -222,7 +222,11 @@ fun DeviceScreen(status: SyncStatus?, onClose: () -> Unit) {
                     Spacer(Modifier.height(6.dp))
                     services.forEachIndexed { i, u ->
                         if (i > 0) Hairline()
-                        Row2(serviceName(u), shortUuid(u))
+                        val name = serviceName(u)
+                        // Known standard services carry their short number, which is meaningful. A
+                        // vendor service Aeon has not identified is described, never printed as a
+                        // raw 128-bit identifier on a screen a stranger is meant to read.
+                        Row2(name, if (name == VENDOR) "not identified" else shortUuid(u))
                     }
                 }
             }
@@ -352,5 +356,7 @@ private fun serviceName(u: String): String = when (shortUuid(u)) {
     "0x1805" -> "Current time"
     "0x181A" -> "Environmental sensing"
     "0x181C" -> "User data"
-    else -> "Service"
+    else -> VENDOR
 }
+
+private const val VENDOR = "Vendor service"

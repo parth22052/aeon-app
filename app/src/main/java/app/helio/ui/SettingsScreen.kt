@@ -74,6 +74,16 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
             GlassButton("Back", onBack, primary = false)
         }
 
+        // Version and build live here, not on the front of the app: they are for a bug report, not
+        // for someone opening Aeon to see their day.
+        AeonCard(tint = C.Teal) {
+            Label("About")
+            Spacer(Modifier.height(6.dp))
+            Row2("Version", app.helio.BuildConfig.VERSION_NAME.substringBefore('+'))
+            Hairline()
+            Row2("Build", "#${app.helio.BuildConfig.VERSION_CODE} ${app.helio.BuildConfig.COMMIT}")
+        }
+
         var by by remember { mutableStateOf(birthYear.toString()) }
         var male by remember { mutableStateOf(profile.male) }
         var hr by remember { mutableStateOf(profile.maxHr?.toString() ?: "") }

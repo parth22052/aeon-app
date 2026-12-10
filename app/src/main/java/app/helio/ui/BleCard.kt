@@ -97,13 +97,7 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
                 Row2("Strap battery", s.battery?.let { "$it%" } ?: "not reported by the strap")
                 Spacer(Modifier.height(10.dp))
                 GlassButton("Stop live heart rate", { BleHrService.stop(ctx) }, primary = false)
-                Spacer(Modifier.height(8.dp))
-                // Diagnostic, not a feature: it asks the strap a question and prints the answer.
-                GlassButton("Check find-my-device support", { BleHrService.probe(ctx) }, primary = false)
-                if (probe != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(probe!!, style = T.caption, color = C.Dim)
-                }
+
             }
             is BleHrState.Scanning -> {
                 Text("Looking for your strap. Keep it close and awake.", style = T.body, color = C.TextSoft)

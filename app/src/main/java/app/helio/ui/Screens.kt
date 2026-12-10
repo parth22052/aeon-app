@@ -811,8 +811,6 @@ fun YouScreen(
             Spacer(Modifier.height(6.dp))
             Text("Aeon reads what Zepp writes to Health Connect. Nothing leaves your phone.", style = T.body, color = C.TextSoft)
             Spacer(Modifier.height(10.dp))
-            Row2("Build", "#${app.helio.BuildConfig.VERSION_CODE} ${app.helio.BuildConfig.COMMIT}")
-            Hairline()
             // Three states, not two: everything, some, none. A phone holding some of the permissions
             // reads the parts it holds, so the screen says "Partial" and names the rest instead of
             // claiming "Granted" while cards sit empty for a reason the user cannot see.

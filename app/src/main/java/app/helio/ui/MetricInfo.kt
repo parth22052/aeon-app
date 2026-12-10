@@ -5,24 +5,22 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,151 +28,137 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
  * One page per metric, opened from the small i beside a value.
  *
- * The rule these pages follow: a range appears only when a published source states one, and the
- * source is named on the page so it can be checked. Where the literature has no established normal,
- * the page says so in words instead of inventing a band, and that includes Aeon's own scores, which
- * are compared with the wearer's own baseline and are not clinical measurements.
+ * These are read on a phone, next to the number they explain, so each page answers three questions in
+ * the order they get asked: what the number is, what a normal one looks like, and what it means if
+ * yours is not normal. The published band is the headline, the source is a link rather than pasted
+ * text, and everything else is one line. Where the literature has no established normal, the page
+ * says that instead of inventing a band, and Aeon's own scores say they are Aeon's own.
  */
 data class MetricInfo(
     val title: String,
+    /** One short line naming what the number is. */
     val what: String,
-    /** The published band, phrased with its source inline. Null when no band exists. */
-    val range: String? = null,
+    /** The published band, as a figure, shown large. Null when no band exists. */
+    val band: String? = null,
+    /** One line saying what the band or the absence of one means in practice. */
+    val means: String,
+    /** The citation, shown as the link's own text. */
     val sourceName: String? = null,
     val sourceUrl: String? = null,
-    /** True when the honest answer is that no normal range exists. */
-    val noEstablishedNormal: Boolean = false,
-    val note: String? = null,
 )
 
 object Info {
-    const val AHA = "American Heart Association, All About Heart Rate"
+    private const val AHA = "American Heart Association"
+    private const val AHA_URL = "https://www.heart.org/en/health-topics/arrhythmia/about-arrhythmia/tachycardia--fast-heart-rate"
+    private const val MEDLINEPLUS_SPO2 = "MedlinePlus, Pulse Oximetry"
+    private const val MEDLINEPLUS_SPO2_URL = "https://medlineplus.gov/lab-tests/pulse-oximetry/"
+    private const val MEDLINEPLUS_RESP = "MedlinePlus, Vital signs"
+    private const val MEDLINEPLUS_RESP_URL = "https://medlineplus.gov/ency/article/007198.htm"
+    private const val AASM = "AASM and SRS, sleep duration consensus, 2015"
+    private const val AASM_URL = "https://www.aasm.org/resources/pdf/adultsleepdurationconsensus.pdf"
+    private const val NUNAN = "Nunan et al., HRV in healthy adults, 2010"
+    private const val NUNAN_URL = "https://onlinelibrary.wiley.com/doi/10.1111/j.1540-8159.2010.02841.x"
 
     val pages: Map<String, MetricInfo> = mapOf(
         "sleep" to MetricInfo(
             title = "Sleep duration",
-            what = "Time asleep in the main sleep session your strap recorded, as written to Health Connect.",
-            range = "7 or more hours per night on a regular basis for adults aged 18 to 64 " +
-                "(American Academy of Sleep Medicine and Sleep Research Society, consensus statement, 2015).",
-            sourceName = "AASM and SRS, Recommended Amount of Sleep for a Healthy Adult, 2015",
-            sourceUrl = "https://www.aasm.org/resources/pdf/adultsleepdurationconsensus.pdf",
-            note = "The same statement says it is uncertain whether sleeping more than 9 hours is a health risk, so the band is a floor, not a window to hit.",
+            what = "Time asleep in your main sleep session.",
+            band = "7 hours or more",
+            means = "A floor for adults, not a window to hit. More than 9 hours is not proven harmful or helpful.",
+            sourceName = AASM, sourceUrl = AASM_URL,
         ),
         "readiness" to MetricInfo(
             title = "Readiness",
-            what = "Aeon's own score: how your overnight signals (HRV, resting heart rate, breathing rate and sleep) compare with your own recent baseline.",
-            noEstablishedNormal = true,
-            note = "No clinical normal exists for a score like this. A high number means you look recovered against your own last few weeks, not that you are healthy, and a low one is not a diagnosis.",
+            what = "Aeon's score from your overnight HRV, resting heart rate, breathing and sleep.",
+            means = "Measured against your own last few weeks. There is no clinical scale for a score like this.",
         ),
         "strain" to MetricInfo(
             title = "Strain",
-            what = "Aeon's own estimate of how hard your heart worked across the day, built from the heart rate you wore a strap for.",
-            noEstablishedNormal = true,
-            note = "No published normal exists. Zero means the day had little heart rate above your resting rate, which can also mean the strap was not worn, so read it beside the heart rate coverage for the day.",
+            what = "Aeon's estimate of how hard your heart worked today.",
+            means = "Zero means little heart rate above your resting rate, which can also mean the strap was off.",
         ),
         "steps" to MetricInfo(
             title = "Steps",
-            what = "Steps recorded by whichever device wrote them to Health Connect.",
-            noEstablishedNormal = true,
-            note = "There is no clinical threshold for a healthy daily step count. Published studies report lower risk at higher step counts, but none defines a normal, so Aeon shows your own average and sets no target band.",
+            what = "Steps the device that wrote them to Health Connect recorded.",
+            means = "No clinical threshold exists. Your 7-day average is the only comparison worth making.",
         ),
         "rhr" to MetricInfo(
             title = "Resting heart rate",
-            what = "The resting heart rate your strap recorded, one value per day.",
-            range = "60 to 100 beats per minute is typical for adults at rest (American Heart Association).",
-            sourceName = AHA,
-            sourceUrl = "https://www.heart.org/en/health-topics/arrhythmia/about-arrhythmia/tachycardia--fast-heart-rate",
-            note = "Trained people are often lower. One reading is not a diagnosis; a change from your own baseline says more than the band does.",
+            what = "Your strap's resting heart rate for the day.",
+            band = "60 to 100 bpm",
+            means = "Typical for an adult at rest. Trained people are often lower.",
+            sourceName = AHA, sourceUrl = AHA_URL,
         ),
         "hrv" to MetricInfo(
             title = "Heart rate variability",
-            what = "The average beat-to-beat variation (RMSSD) from your overnight readings. Values depend on age, sex and how long the recording was, so they are compared with your own history rather than with a threshold.",
-            noEstablishedNormal = true,
-            sourceName = "Nunan, Sandercock and Brodie, Pacing and Clinical Electrophysiology, 2010",
-            sourceUrl = "https://onlinelibrary.wiley.com/doi/10.1111/j.1540-8159.2010.02841.x",
-            note = "A systematic review of short-term HRV in healthy adults found no normative data exist and reported means that vary widely between studies. No band is shown here because any band would be invented.",
+            what = "Beat-to-beat variation (RMSSD) from your overnight readings.",
+            means = "Compared with your own history. A review of healthy adults found no normative values exist.",
+            sourceName = NUNAN, sourceUrl = NUNAN_URL,
         ),
         "spo2" to MetricInfo(
             title = "Oxygen saturation",
-            what = "Blood oxygen saturation from your overnight readings, as your strap wrote them.",
-            range = "95% to 100% is a normal oxygen saturation level (MedlinePlus, US National Library of Medicine).",
-            sourceName = "MedlinePlus, Pulse Oximetry",
-            sourceUrl = "https://medlineplus.gov/lab-tests/pulse-oximetry/",
-            note = "Levels can read lower at high altitude or with some lung conditions. A wrist sensor is less accurate than a fingertip device.",
+            what = "Blood oxygen from your overnight readings.",
+            band = "95 to 100%",
+            means = "Below that is worth a doctor's look if it repeats. A wrist sensor is less accurate than a fingertip one.",
+            sourceName = MEDLINEPLUS_SPO2, sourceUrl = MEDLINEPLUS_SPO2_URL,
         ),
         "breathing" to MetricInfo(
             title = "Breathing rate",
-            what = "Breaths per minute, averaged from your overnight readings.",
-            range = "12 to 20 breaths per minute is normal for an adult at rest (MedlinePlus).",
-            sourceName = "MedlinePlus Medical Encyclopedia",
-            sourceUrl = "https://medlineplus.gov/ency/article/007198.htm",
+            what = "Breaths per minute, averaged overnight.",
+            band = "12 to 20 per minute",
+            means = "Normal for an adult at rest. It is higher when you are awake and active.",
+            sourceName = MEDLINEPLUS_RESP, sourceUrl = MEDLINEPLUS_RESP_URL,
         ),
         "skin_temp" to MetricInfo(
             title = "Skin temperature",
-            what = "Skin temperature change from your own baseline. Health Connect stores the difference from a baseline rather than an absolute temperature.",
-            noEstablishedNormal = true,
-            note = "There is no established normal for a skin temperature change. Wrist skin temperature moves with room temperature, bedding and where the strap sits, so Aeon shows the change and does not judge it.",
+            what = "Change from your own baseline, which is what Health Connect stores.",
+            means = "No normal exists for a change. Wrist temperature moves with the room, bedding and how the strap sits.",
         ),
         "heart_rate" to MetricInfo(
             title = "Heart rate",
-            what = "Beats per minute, from the strap's live Bluetooth link and from the samples written to Health Connect.",
-            range = "Resting heart rate has a published band: 60 to 100 beats per minute is typical for adults (American Heart Association).",
-            sourceName = AHA,
-            sourceUrl = "https://www.heart.org/en/health-topics/arrhythmia/about-arrhythmia/tachycardia--fast-heart-rate",
-            noEstablishedNormal = true,
-            note = "Heart rate while you are active has no normal range, because it depends on what you are doing and on your fitness. Only the resting value has a published band.",
+            what = "Beats per minute, live from the strap and from Health Connect samples.",
+            band = "60 to 100 bpm at rest",
+            means = "Only the resting value has a published band. Heart rate while active has none, because it depends on what you are doing.",
+            sourceName = AHA, sourceUrl = AHA_URL,
         ),
         "body_age" to MetricInfo(
-            title = "Body age (estimate)",
-            what = "Aeon's own estimate from your resting heart rate and the other signals it reads, compared with your own baseline.",
-            noEstablishedNormal = true,
-            note = "This is not a measured biological age and there is no clinical normal for it. It is a rough estimate, and the screen labels it as one.",
+            title = "Body age",
+            what = "Aeon's estimate from your resting heart rate and habits.",
+            means = "Not a measured age and not a clinical figure. The screen labels it an estimate.",
         ),
         "distance" to MetricInfo(
             title = "Distance",
-            what = "Distance covered in the sessions your strap recorded, as written to Health Connect.",
-            noEstablishedNormal = true,
-            note = "There is no clinical threshold for a daily distance. It depends on how you move and how far you go, so Aeon shows what was recorded and sets no target. It also only counts what Zepp wrote, so a walk it did not track will not appear.",
+            what = "Distance in the sessions that reached Health Connect.",
+            means = "No daily target exists. A walk no app recorded will not appear here.",
         ),
         "workout" to MetricInfo(
             title = "Workouts",
-            what = "Exercise sessions written to Health Connect, with the time the recording app gives them.",
-            noEstablishedNormal = true,
-            note = "There is no normal number of workouts or normal session length. A session appears here because another app recorded it, and Aeon does not score it.",
+            what = "Exercise sessions another app wrote to Health Connect.",
+            means = "There is no normal number or length. Aeon does not score them.",
         ),
         "battery" to MetricInfo(
             title = "Strap battery",
-            what = "The battery level the strap last reported, read from the standard Battery Service (0x180F, level 0x2A19) over the same connection as heart rate. The time under the value is when that reading was taken.",
-            noEstablishedNormal = true,
-            note = "This is the strap's own battery, not a health measurement, so there is no normal range. A reading stays on screen after the strap disconnects and is replaced the next time a session reads it, which is why the time matters: an old number is labelled as old rather than shown as current.",
-        ),
-        "zones" to MetricInfo(
-            title = "Heart rate zones",
-            what = "Time spent in each zone today, computed by Aeon from your one-minute heart rate as a share of your maximum heart rate.",
-            noEstablishedNormal = true,
-            note = "The strap has no zone setting: its profile payload has no zone field, which is why zones you set in Zepp " +
-                "never change what the strap does. So these bands are Aeon's own arithmetic, not a strap reading. " +
-                "The five bands run from 50 to 100 percent of your maximum heart rate in ten percent steps. " +
-                "Your maximum is the figure you entered if you set one, and the Tanaka estimate (208 minus 0.7 times your age) " +
-                "otherwise. Time below the first band is not counted in any zone.",
+            what = "The strap's own battery, over the standard Bluetooth Battery Service.",
+            means = "The time under the value is when it was read. An old reading stays on screen, labelled as old.",
         ),
         "energy" to MetricInfo(
             title = "Energy burned",
-            what = "Active calories burned, as the app that wrote them to Health Connect reported them, and a total only when that same app wrote one.",
-            noEstablishedNormal = true,
-            note = "There is no normal daily calorie figure; it depends on your body and on what you did. Aeon sets no target. " +
-                "A total has to include the active figure, so Aeon shows a total only when one app wrote both and the total is at least the active number. " +
-                "When the app that wrote active energy wrote no total, the total reads not provided: a total from a different app would be counting different activity, and a total below active cannot be true.",
+            what = "Active calories, plus a total only when the same app wrote both.",
+            means = "A total has to include active energy, so a total from a different app, or one below active, is not shown.",
+        ),
+        "zones" to MetricInfo(
+            title = "Heart rate zones",
+            what = "Time in each zone today, as a share of your maximum heart rate.",
+            means = "Aeon's own arithmetic. The strap has no zone setting, so nothing here is measured by the strap.",
         ),
     )
 
@@ -195,37 +179,30 @@ fun InfoDot(key: String, onOpen: (String) -> Unit, tint: Color = C.Dim) {
     }
 }
 
-/** Full screen page for one metric. Closes back to the screen it was opened from. */
+/** The one colour used for a citation link, so a link is recognisable as a link. */
+private val LinkBlue = Color(0xFF6FB6FF)
+
+/**
+ * Full screen page for one metric: the band, what it means, and the citation as a link.
+ */
 @Composable
 fun InfoPage(key: String, onClose: () -> Unit) {
     val p = Info.get(key)
-    // Back closes the page, the way back closes any pushed screen. Without this the system back
-    // gesture fell through to the tab handler behind it, so a page with no visible close had no
-    // way out in either direction.
+    val uri = LocalUriHandler.current
     BackHandler { onClose() }
     Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding()) {
-        // The way out sits in a pinned bar at the top right, inside the status bar inset. It used to
-        // be a "Close" word at the top left of the scrolling column, which drew underneath the status
-        // bar: the page had no visible control at all. The bar is pinned so it is still there after
-        // scrolling to the end of a long page, and the touch target is 48dp with a 36dp disc drawn
-        // inside it, so it is easy to hit. Every info page is this one composable, so all of them get it.
+        // The same 56dp header band every pushed page uses: the control is sized to the band, on the
+        // same 20dp margin as the text below it.
         Row(
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(Modifier.weight(1f))
             Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .semantics { contentDescription = "Close" }
-                    .clickable(onClick = onClose),
+                Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClose),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    Modifier.size(32.dp).background(C.Card, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(Modifier.size(32.dp).background(C.Card, CircleShape), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.size(13.dp)) {
                         val w = 2.dp.toPx()
                         drawLine(C.Text, Offset(0f, 0f), Offset(size.width, size.height), w, StrokeCap.Round)
@@ -235,57 +212,46 @@ fun InfoPage(key: String, onClose: () -> Unit) {
             }
         }
         Column(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(top = 6.dp),
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp).padding(top = 4.dp),
         ) {
-        if (p == null) {
-            Text("No page for this metric yet.", style = T.body, color = C.Dim)
-            return@Column
-        }
-        Text(p.title.uppercase(), style = T.label, color = C.Dim)
-        Spacer(Modifier.height(8.dp))
-        Text(p.title, style = T.title, color = C.Text)
-        Spacer(Modifier.height(18.dp))
-        Text("WHAT IT IS", style = T.label, color = C.Dim)
-        Spacer(Modifier.height(6.dp))
-        Text(p.what, style = T.body, color = C.TextSoft)
-        Spacer(Modifier.height(18.dp))
-        Text("NORMAL RANGE", style = T.label, color = C.Dim)
-        Spacer(Modifier.height(6.dp))
-        if (p.range != null) {
-            Text(p.range, style = T.body, color = C.Text)
-        } else if (p.noEstablishedNormal) {
-            Text("No established normal range. There is no published figure to measure this against, so the page does not show one.", style = T.body, color = C.Text)
-        }
-        if (p.note != null) {
-            Spacer(Modifier.height(10.dp))
-            Text(p.note, style = T.body, color = C.TextSoft)
-        }
-        if (p.sourceName != null) {
-            Spacer(Modifier.height(18.dp))
-            Text("SOURCE", style = T.label, color = C.Dim)
-            Spacer(Modifier.height(6.dp))
-            Text(p.sourceName, style = T.bodyStrong, color = C.TextSoft)
-            if (p.sourceUrl != null) {
+            if (p == null) {
+                Text("No page for this metric yet.", style = T.body, color = C.Dim)
+            } else {
+                Text(p.title, style = T.title, color = C.Text)
                 Spacer(Modifier.height(4.dp))
-                Text(p.sourceUrl, style = T.caption, color = C.Teal)
+                Text(p.what, style = T.body, color = C.Dim)
+                Spacer(Modifier.height(22.dp))
+                // The figure is the headline. A page with no published band says so in the same place,
+                // at the same size, so the absence is as visible as a band would be.
+                Text(
+                    p.band ?: "No published range",
+                    style = T.display,
+                    color = if (p.band != null) C.Teal else C.TextSoft,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(p.means, style = T.body, color = C.TextSoft)
+                if (p.sourceName != null && p.sourceUrl != null) {
+                    Spacer(Modifier.height(22.dp))
+                    Text("Source", style = T.label, color = C.Dim)
+                    Spacer(Modifier.height(6.dp))
+                    // The citation is the link: the label says where the number came from and tapping
+                    // it opens that page, rather than printing a URL to copy by hand.
+                    Text(
+                        p.sourceName,
+                        style = T.bodyStrong,
+                        color = LinkBlue,
+                        modifier = Modifier.clickable {
+                            runCatching { uri.openUri(p.sourceUrl) }
+                        },
+                    )
+                }
+                Spacer(Modifier.height(26.dp))
+                Text(
+                    "Aeon reports numbers. It does not diagnose. If a reading worries you, take it to a doctor.",
+                    style = T.caption, color = C.Dim,
+                )
             }
-        }
-        Spacer(Modifier.height(18.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(C.Card, RoundedCornerShape(14.dp))
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.Start,
-        ) {
-            Text("Aeon shows these numbers. It does not diagnose anything. If a reading worries you, take it to a doctor.", style = T.caption, color = C.Dim)
-        }
-            // Clear the floating bar and the system navigation inset, like every other scrolling page.
             Spacer(Modifier.height(96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
         }
     }

@@ -45,7 +45,10 @@ object Origins {
     fun marker(pkg: String?): String? = when {
         pkg.isNullOrBlank() -> null
         isStrap(pkg) -> null
-        else -> "from " + (PHONE_APPS.firstOrNull { it.first.equals(pkg, ignoreCase = true) }?.second ?: pkg)
+        // A package name is an identifier for developers, not a sentence for a reader, so an app we
+        // cannot place is described rather than printed. The value is still marked as not the
+        // strap's, which is the part that matters.
+        else -> "from " + (PHONE_APPS.firstOrNull { it.first.equals(pkg, ignoreCase = true) }?.second ?: "another app")
     }
 
     /**
