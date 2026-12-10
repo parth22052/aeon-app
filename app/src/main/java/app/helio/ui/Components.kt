@@ -41,6 +41,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -250,11 +251,17 @@ fun SkeletonBlock(height: Dp, modifier: Modifier = Modifier) {
             .graphicsLayer { alpha = breath }
             .clip(RoundedCornerShape(26.dp))
             .background(
-                Brush.linearGradient(
-                    listOf(C.Card, Color(0xFF1B2434), C.Card),
-                    start = Offset(x * 900f, 0f),
-                    end = Offset(x * 900f + 520f, 240f),
-                )
+                if (LocalSurfaceStyle.current == SurfaceStyle.FLAT) {
+                    // No travelling sweep: the opacity breath above still says "loading" without a
+                    // gradient moving under the placeholder.
+                    SolidColor(C.Card)
+                } else {
+                    Brush.linearGradient(
+                        listOf(C.Card, Color(0xFF1B2434), C.Card),
+                        start = Offset(x * 900f, 0f),
+                        end = Offset(x * 900f + 520f, 240f),
+                    )
+                }
             )
     )
 }

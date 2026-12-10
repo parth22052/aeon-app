@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.sp
  */
 @Composable
 fun AuroraBackdrop(modifier: Modifier = Modifier) {
+    val style = LocalSurfaceStyle.current
     val effects = LocalEffects.current
     // High text contrast stops the backdrop moving: a drifting surface behind text is exactly what
     // the setting is asking the app to give up.
@@ -63,12 +65,19 @@ fun AuroraBackdrop(modifier: Modifier = Modifier) {
         v
     } else 1f
     Canvas(modifier.fillMaxSize()) {
+        if (style == SurfaceStyle.FLAT) {
+            // One colour, nothing drifting behind the text.
+            drawRect(C.Bg)
+            return@Canvas
+        }
         drawRect(Brush.verticalGradient(listOf(Color(0xFF070A10), Color(0xFF0A1019), Color(0xFF05070C))))
-        val w = size.width
-        val h = size.height
-        auroraBlob(w * (0.06f + 0.26f * drift), h * 0.04f, w * 1.05f, Color(0xFF12705A), 0.34f * breath)
-        auroraBlob(w * (0.98f - 0.22f * drift), h * 0.26f, w * 0.85f, Color(0xFF15407E), 0.30f * breath)
-        auroraBlob(w * (0.42f + 0.10f * drift), h * 0.78f, w * 1.10f, Color(0xFF3A2468), 0.26f * breath)
+        if (style == SurfaceStyle.CURRENT) {
+            val w = size.width
+            val h = size.height
+            auroraBlob(w * (0.06f + 0.26f * drift), h * 0.04f, w * 1.05f, Color(0xFF12705A), 0.34f * breath)
+            auroraBlob(w * (0.98f - 0.22f * drift), h * 0.26f, w * 0.85f, Color(0xFF15407E), 0.30f * breath)
+            auroraBlob(w * (0.42f + 0.10f * drift), h * 0.78f, w * 1.10f, Color(0xFF3A2468), 0.26f * breath)
+        }
         drawRect(Brush.verticalGradient(listOf(Color(0x8803070C), Color(0x2203070C), Color(0xCC03070C))))
     }
 }
@@ -86,8 +95,10 @@ private fun DrawScope.auroraBlob(cx: Float, cy: Float, r: Float, color: Color, a
  * specular rim. The top light is a vertical gradient on purpose: a radial one reads as a blob. No drop shadow: on a dark backdrop the rim does the
  * separating, and stacked shadows muddy the surfaces behind.
  */
-fun Modifier.glass(radius: Dp = 26.dp, tint: Color = C.Teal, sheen: Float = 0.10f, body: Float = 1f): Modifier =
-    this.clip(SmoothCornerShape(radius)).drawWithCache {
+@Composable
+fun Modifier.glass(radius: Dp = 26.dp, tint: Color = C.Teal, sheen: Float = 0.10f, body: Float = 1f): Modifier {
+    val style = LocalSurfaceStyle.current
+    return this.clip(SmoothCornerShape(radius)).drawWithCache {
         val r = radius.toPx()
         val edge = 1.dp.toPx()
         // Every layer below is drawn inside this outline, not merely under a modifier clip. A
@@ -116,15 +127,29 @@ fun Modifier.glass(radius: Dp = 26.dp, tint: Color = C.Teal, sheen: Float = 0.10
             startY = 0f,
             endY = size.height,
         )
+        // Flat surfaces: one alpha per rank instead of a ramp, and a rim at one strength. Rank is
+        // carried by fill alpha and rim strength, so a hero card is still heavier than a supporting
+        // one without a light gradient doing the work.
+        val hero = body > 1f
+        val flatFill = SolidColor(Color.White.copy(alpha = if (hero) 0.10f else 0.06f))
+        val flatRim = SolidColor(Color.White.copy(alpha = if (hero) 0.14f else 0.08f))
         onDrawBehind {
             clipPath(outline) {
-                drawRect(fill)
-                drawRect(light)
+                when (style) {
+                    SurfaceStyle.CURRENT -> {
+                        drawRect(fill)
+                        drawRect(light)
+                    }
+                    // The fill ramp is structural: it is what makes a panel read as glass.
+                    SurfaceStyle.FALLBACK -> drawRect(fill)
+                    SurfaceStyle.FLAT -> drawRect(flatFill)
+                }
                 // Twice the width, so clipping to the path leaves exactly 1dp inside it.
-                drawPath(outline, rim, style = Stroke(edge * 2f))
+                drawPath(outline, if (style == SurfaceStyle.FLAT) flatRim else rim, style = Stroke(edge * 2f))
             }
         }
     }
+}
 
 @Composable
 fun Hairline(modifier: Modifier = Modifier) {
@@ -152,8 +177,10 @@ fun GlassButton(
     enabled: Boolean = true,
 ) {
     val base = modifier.heightIn(min = 48.dp)
+    val style = LocalSurfaceStyle.current
     val skin: Modifier = if (primary) {
-        base.clip(SmoothCornerShape(16.dp)).background(Brush.linearGradient(listOf(C.Teal, Color(0xFF35CE97))))
+        val brush = if (style == SurfaceStyle.FLAT) SolidColor(C.Teal) else Brush.linearGradient(listOf(C.Teal, Color(0xFF35CE97)))
+        base.clip(SmoothCornerShape(16.dp)).background(brush)
     } else {
         base.glass(16.dp, C.Text, 0.07f)
     }

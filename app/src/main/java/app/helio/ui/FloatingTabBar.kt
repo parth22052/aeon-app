@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -79,9 +80,13 @@ fun FloatingTabBar(
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(27.dp))
                 .background(
-                    Brush.verticalGradient(
-                        listOf(C.Teal.copy(alpha = 0.20f), C.Teal.copy(alpha = 0.06f))
-                    )
+                    if (LocalSurfaceStyle.current == SurfaceStyle.FLAT) {
+                        SolidColor(C.Teal.copy(alpha = 0.12f))
+                    } else {
+                        Brush.verticalGradient(
+                            listOf(C.Teal.copy(alpha = 0.20f), C.Teal.copy(alpha = 0.06f))
+                        )
+                    }
                 )
         ) {
             Box(

@@ -102,6 +102,17 @@ data class Effects(val motion: Boolean, val contrast: Boolean, val transparency:
 val LocalEffects = compositionLocalOf { Effects(motion = true, contrast = false, transparency = true) }
 
 /**
+ * How surfaces are painted. CURRENT is the shipped glass: a tinted sheen over a translucent fill.
+ * FLAT removes every decorative gradient, keeping only a flat fill per rank and a flat rim.
+ * FALLBACK keeps the structural fill ramp and drops the sheen and the backdrop blobs, which is the
+ * smaller change if the full flatten costs the glass read. The mode is read from a global setting so
+ * one build can be captured all three ways; production runs at CURRENT.
+ */
+enum class SurfaceStyle { CURRENT, FLAT, FALLBACK }
+
+val LocalSurfaceStyle = compositionLocalOf { SurfaceStyle.CURRENT }
+
+/**
  * How far the screen on display has scrolled: 0 at the top, 1 once there is content under the
  * floating bar. The bottom scrim reads it, so the fade is only painted where it is doing work
  * instead of dimming content that is not behind the bar.

@@ -230,6 +230,26 @@ done
 for t in Today Age You; do tap_text "$t"; sleep 2; shot "09-pill-$t"; done
 adb shell wm size reset; adb shell wm density reset; sleep 2
 
+# ---- Surface variants. The same three screens with the gradients removed, so the flatten can be
+# judged against the shipped paint instead of argued about. Mode 0 is what ships, 1 is the full
+# flatten, 2 is the fallback that keeps the structural fill ramp and drops only the sheen and the
+# backdrop blobs. The app reads the mode once per process, so each one needs a relaunch.
+for mode in 1 2; do
+  adb shell settings put global aeon_surface_style $mode
+  launch 18
+  for s in Today You; do tap_text "$s"; shot "10-mode${mode}-1x-$s"; done
+  adb shell input swipe 160 480 160 300 250; sleep 1
+  tap_text "Settings and error log"; sleep 2; shot "10-mode${mode}-1x-Settings"
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+  adb shell wm size 1440x2880; adb shell wm density 720; sleep 3
+  launch 12
+  for s in Today You; do tap_text "$s"; shot "10-mode${mode}-3x-$s"; done
+  adb shell input swipe 480 1400 480 900 250; sleep 1
+  tap_text "Settings and error log"; sleep 2; shot "10-mode${mode}-3x-Settings"
+  adb shell wm size reset; adb shell wm density reset; sleep 2
+done
+adb shell settings put global aeon_surface_style 0
+
 # ---- Text at 1.3x. The ring's centre text is sized from its own width, so this is the frame that
 # says whether it collides with its caption when the user runs a larger font. This block was lost
 # when the 07 motion block was rewritten: the run after that had no 08 frames at all, and their
