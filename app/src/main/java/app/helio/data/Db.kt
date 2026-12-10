@@ -60,6 +60,13 @@ data class HrSample(val day: String, val minute: Int, val bpm: Double, val origi
 @Entity(tableName = "spo2_samples", primaryKeys = ["day", "minute"])
 data class Spo2Sample(val day: String, val minute: Int, val pct: Double, val origin: String? = null)
 
+/**
+ * One minute of live heart rate from the strap over the standard Bluetooth heart rate service.
+ * Keyed by epoch minute so it can be lined up against a Health Connect minute without a zone.
+ */
+@Entity(tableName = "ble_hr_minutes")
+data class BleHrMinute(@PrimaryKey val epochMinute: Long, val bpm: Double)
+
 @Entity(tableName = "sync_status")
 data class SyncStatus(
     @PrimaryKey val id: Int = 1,
@@ -80,12 +87,15 @@ data class SyncStatus(
     @Query("SELECT * FROM spo2_samples ORDER BY day DESC, minute ASC LIMIT 1200") fun recentSpo2(): Flow<List<Spo2Sample>>
     @Query("DELETE FROM spo2_samples") suspend fun clearSpo2()
     @Upsert suspend fun upsertSpo2(rows: List<Spo2Sample>)
+    @Query("SELECT * FROM ble_hr_minutes WHERE epochMinute >= :from") suspend fun bleSince(from: Long): List<BleHrMinute>
+    @Upsert suspend fun upsertBle(rows: List<BleHrMinute>)
+    @Query("DELETE FROM ble_hr_minutes WHERE epochMinute < :before") suspend fun pruneBle(before: Long)
     @Query("SELECT * FROM sync_status WHERE id=1") fun status(): Flow<SyncStatus?>
     @Query("SELECT * FROM sync_status WHERE id=1") suspend fun statusOnce(): SyncStatus?
     @Upsert suspend fun setStatus(s: SyncStatus)
 }
 
-@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class], version = 8, exportSchema = false)
+@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class, BleHrMinute::class], version = 9, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): MetricsDao
     companion object {

@@ -449,6 +449,7 @@ fun HealthScreen(
     val (title, color) = stateText(n)
     val t = days.firstOrNull()
     Page("Health check", "Signals", "Baseline ${n?.baselineNights ?: 0} nights") {
+        LiveHrCard()
         AeonCard(tint = color, hero = true) {
             Text(title, style = T.title, color = color)
             val flags = n?.flags.orEmpty()

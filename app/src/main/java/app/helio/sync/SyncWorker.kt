@@ -24,7 +24,12 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         fun st(state: String, err: String? = null, ok: Long? = prev?.lastGoodSyncMs) =
             SyncStatus(state = state, lastGoodSyncMs = ok, lastError = err, changesToken = prev?.changesToken)
         dao.setStatus(st("SYNCING"))
-        val reader = HealthConnectReader(applicationContext)
+        // Live strap minutes from the Bluetooth link, last three days, merged into the Health Connect
+        // history by the reader: one value per minute, the live strap's where it has one.
+        val bleCutoff = System.currentTimeMillis() / 60_000 - 3 * 24 * 60
+        val bleMinutes = runCatching { dao.bleSince(bleCutoff).associate { it.epochMinute to it.bpm } }
+            .getOrElse { AppLog.e("sync", "Live heart rate read failed", it); emptyMap() }
+        val reader = HealthConnectReader(applicationContext, bleMinutes)
         val span = if (prev?.lastGoodSyncMs == null) FIRST_SYNC_DAYS else 14
         when (val f = SyncRepository.fetch(HcSource(reader, ProfileStore(applicationContext).load()), span)) {
             is Fetch.Found -> {
@@ -44,6 +49,8 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                 runCatching { reader.readSpo2Samples(3) }
                     .onSuccess { if (it.isNotEmpty()) { dao.clearSpo2(); dao.upsertSpo2(it) } }
                     .onFailure { AppLog.e("sync", "Oxygen sample read failed", it) }
+                runCatching { dao.pruneBle(bleCutoff) }
+                    .onFailure { AppLog.e("sync", "Live heart rate prune failed", it) }
                 dao.setStatus(st("IDLE", null, System.currentTimeMillis()))
             }
             Fetch.Empty -> dao.setStatus(st("HC_EMPTY"))

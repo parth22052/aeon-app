@@ -7,6 +7,7 @@ import androidx.health.connect.client.records.*
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import app.helio.AppLog
+import app.helio.ble.HrMinutes
 import java.time.*
 
 /**
@@ -19,7 +20,15 @@ import java.time.*
  * number neither app measured. Which app a value came from is stored with it, so the screen can
  * say when something is not the strap's.
  */
-class HealthConnectReader(private val ctx: Context) {
+class HealthConnectReader(
+    private val ctx: Context,
+    /**
+     * Live strap minutes from the Bluetooth heart rate link, epoch minute to bpm. Empty when the link
+     * has not been used. Health Connect stays the history store; this only fills the minutes the strap
+     * measured live.
+     */
+    private val bleMinutes: Map<Long, Double> = emptyMap(),
+) {
     /** Every read permission Aeon would like, before asking the device what it knows about. */
     private val wantedReadPermissions = setOf(
         HeartRateRecord::class, HeartRateVariabilityRmssdRecord::class, RestingHeartRateRecord::class,
@@ -168,6 +177,10 @@ class HealthConnectReader(private val ctx: Context) {
             .mapValues { oneSource(it.value) }
         val hrDay = samplesByDayThenOrigin(all(hc, HeartRateRecord::class, range), zone)
             .mapValues { oneSource(it.value) }
+        // The live strap's minutes, by local day, so they can be merged minute by minute below.
+        val bleByDay: Map<LocalDate, Map<Long, Double>> = bleMinutes.entries
+            .groupBy { Instant.ofEpochSecond(it.key * 60).atZone(zone).toLocalDate() }
+            .mapValues { e -> e.value.associate { it.key to it.value } }
 
         // The strain baseline is the median of the last 14 days that have a resting HR, each day
         // already reduced to one app's number.
@@ -182,9 +195,13 @@ class HealthConnectReader(private val ctx: Context) {
             val sessions = sleep?.second.orEmpty()
             val main = sessions.maxByOrNull { Duration.between(it.startTime, it.endTime).toMinutes() }
             // Strain from one app's samples only: a minute is that app's reading, not the mean of two.
-            val minuteHr = hrDay[d]?.second
+            // A minute the live strap measured replaces the Health Connect minute outright.
+            val hcMinuteHr = hrDay[d]?.second
                 ?.groupBy { it.time.epochSecond / 60 }
                 ?.mapValues { e -> e.value.map { it.beatsPerMinute }.average() }
+                .orEmpty()
+            val bleToday = bleByDay[d].orEmpty()
+            val minuteHr = HrMinutes.merge(hcMinuteHr, bleToday)
             DailyMetrics(
                 day = d.toString(),
                 restingHr = rhrDay[d]?.second?.map { it.beatsPerMinute }?.average()?.toInt(),
@@ -194,7 +211,7 @@ class HealthConnectReader(private val ctx: Context) {
                 spo2Pct = spo2Day[d]?.second?.map { it.percentage.value }?.average(),
                 skinTempDeltaC = null, // read later once verified on a real Helio
                 respRate = respDay[d]?.second?.map { it.rate }?.average(),
-                strain = minuteHr?.let { app.helio.domain.Load.strainForDay(it, dayResting, maxHr, profile.male, d == end) },
+                strain = minuteHr.takeIf { it.isNotEmpty() }?.let { app.helio.domain.Load.strainForDay(it, dayResting, maxHr, profile.male, d == end) },
                 bedMinute = main?.let { s -> s.startTime.atZone(zone).let { z -> z.hour * 60 + z.minute }.let { m -> if (m < 720) m + 1440 else m } },
                 wakeMinute = main?.let { s -> s.endTime.atZone(zone).let { z -> z.hour * 60 + z.minute } },
                 distanceM = distanceDay[d]?.second?.sumOf { it.distance.inMeters },
@@ -211,7 +228,7 @@ class HealthConnectReader(private val ctx: Context) {
                 stepsSrc = stepsDay[d]?.first,
                 spo2Src = spo2Day[d]?.first,
                 respSrc = respDay[d]?.first,
-                strainSrc = hrDay[d]?.first,
+                strainSrc = if (bleToday.isNotEmpty()) Origins.BLE else hrDay[d]?.first,
                 activeKcalSrc = activeDay[d]?.first,
                 totalKcalSrc = totalDay[d]?.first,
             )
@@ -227,13 +244,21 @@ class HealthConnectReader(private val ctx: Context) {
         val hc = HealthConnectClient.getOrCreate(ctx)
         val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
         val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
-        val out = mutableListOf<HrSample>()
+        val out = LinkedHashMap<Pair<String, Int>, HrSample>()
         for ((day, byOrigin) in samplesByDayThenOrigin(all(hc, HeartRateRecord::class, range), zone)) {
             val pick = oneSource(byOrigin) ?: continue
             pick.second.groupBy { s -> s.time.atZone(zone).let { z -> z.hour * 60 + z.minute } }
-                .forEach { (minute, v) -> out += HrSample(day.toString(), minute, v.map { it.beatsPerMinute }.average(), pick.first) }
+                .forEach { (minute, v) -> out[day.toString() to minute] = HrSample(day.toString(), minute, v.map { it.beatsPerMinute }.average(), pick.first) }
         }
-        return out.sortedWith(compareBy({ it.day }, { it.minute }))
+        // A minute the live strap measured replaces the Health Connect minute for that minute, and
+        // is marked as the strap's: it carries no marker on screen because it is the same strap.
+        for ((epochMinute, bpm) in bleMinutes) {
+            val z = Instant.ofEpochSecond(epochMinute * 60).atZone(zone)
+            val day = z.toLocalDate().toString()
+            val minute = z.hour * 60 + z.minute
+            out[day to minute] = HrSample(day, minute, bpm, Origins.BLE)
+        }
+        return out.values.sortedWith(compareBy({ it.day }, { it.minute }))
     }
 
     /**

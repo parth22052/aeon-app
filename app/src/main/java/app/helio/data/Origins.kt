@@ -25,8 +25,14 @@ object Origins {
         "com.garmin.android.apps.connectmobile" to "phone",
     )
 
+    /**
+     * The live strap link over the standard Bluetooth heart rate service. Not a package name, but the
+     * strap all the same, so a value from it carries no marker.
+     */
+    const val BLE = "ble:heart-rate"
+
     fun isStrap(pkg: String?): Boolean =
-        pkg != null && STRAP_APPS.any { pkg.contains(it, ignoreCase = true) }
+        pkg == BLE || (pkg != null && STRAP_APPS.any { pkg.contains(it, ignoreCase = true) })
 
     /** True when this package needs a marker, i.e. it is known and is not the strap. */
     fun isMarked(pkg: String?): Boolean = !pkg.isNullOrBlank() && !isStrap(pkg)
