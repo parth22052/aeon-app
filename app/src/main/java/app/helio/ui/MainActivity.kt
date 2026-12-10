@@ -154,6 +154,11 @@ class MainActivity : ComponentActivity() {
                                 val slide: FiniteAnimationSpec<IntOffset> =
                                     if (motion) spring(dampingRatio = 1.0f, stiffness = 340f) else tween(0)
                                 AnimatedContent(tab, transitionSpec = {
+                                    // Direction follows travel: a tab to the right of the current
+                                    // one enters from the right and leaves to the left, and a tab to
+                                    // the left does the reverse. Deliberate, not a fallthrough.
+                                    // dir is derived from the tab order and must never be hardcoded
+                                    // to 1.
                                     val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
                                     if (!motion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
                                     else (slideInHorizontally(slide) { dir * it / 6 } +

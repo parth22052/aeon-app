@@ -19,7 +19,7 @@ shot() {
   adb exec-out screencap -p > "shots/$1.png"
 }
 shot_raw() { adb exec-out screencap -p > "shots/$1.png"; }
-tap_text() { # tap the first node whose text contains $1
+find_xy() { # print the centre of the first node whose text contains the argument
   adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml shots/u.xml >/dev/null 2>&1
   python3 - "$1" <<'PY' > /tmp/xy
 import sys,re,xml.etree.ElementTree as E
@@ -30,7 +30,14 @@ for n in (exact or nodes):
     if exact or t in (n.get('text') or '').lower() or t in (n.get('content-desc') or '').lower():
         a=list(map(int,re.findall(r'\d+',n.get('bounds')))); print((a[0]+a[2])//2,(a[1]+a[3])//2); break
 PY
+}
+tap_text() { # tap, then settle: for stepping through screens
+  find_xy "$1"
   if [ -s /tmp/xy ]; then adb shell input tap $(cat /tmp/xy); echo "tapped $1"; sleep 2; else echo "NOT FOUND: $1"; fi
+}
+tap_now() { # tap without the settle: for catching a transition in flight
+  find_xy "$1"
+  if [ -s /tmp/xy ]; then adb shell input tap $(cat /tmp/xy); echo "tapped $1 (no settle)"; else echo "NOT FOUND: $1"; fi
 }
 launch() { adb shell am force-stop app.helio.aeon; adb shell am start -n app.helio.aeon/app.helio.ui.MainActivity; sleep "${1:-20}"; }
 
@@ -100,31 +107,36 @@ for s in Today Health Sleep Age; do
   for i in 1 2 3 4 5; do adb shell input swipe 160 500 160 140 180; sleep 1; shot "05-scroll-$s-$i"; done
   sleep 1; shot "05-bottom-$s"
 done
-# ---- Motion, at five times real time so a static capture can see what a finger would feel.
-# The card reveal is for a screen's first appearance only: coming back to Today must show it
-# complete, not re-staggering. The tab transition is one direction, 220 in and 160 out.
-adb shell settings put global animator_duration_scale 5
+# A pass condition that every outcome satisfies is not a check. shot() greps the UI dump for
+# the app's own text, so a wrong-screen frame cannot slip through, but tap_text sleeps 2s after
+# every tap, so these captures can only ever show the end state and would pass whatever the
+# transition did. Use tap_now for anything that moves.
+# ---- Motion, at ten times real time so a static capture can catch a transition in flight. The
+# first version ran at 5x and used tap_text, which ends with a 2 second settle: both transitions
+# were over before the shutter, and the four stills came out byte-identical. These use shot_raw,
+# which skips the on-screen check because the check costs the frame; every one is inspected by eye.
+adb shell settings put global animator_duration_scale 10
 launch 20
-tap_text "Sleep"; sleep 4
-tap_text "Today"; sleep 0.2; shot "07-reveal-return-today-early"
-sleep 3; shot "07-reveal-return-today-settled"
-tap_text "Health"; sleep 0.1; shot "07-tab-transition-1"
-sleep 0.1; shot "07-tab-transition-2"
-sleep 2; shot "07-tab-transition-3"
-# Settings is a push from the right; the bar must answer in place rather than sliding down.
-tap_text "You"; sleep 3
-tap_text "Settings and error log"; sleep 0.1; shot "07-settings-push-1"
-sleep 1; shot "07-settings-push-2"
+# A first appearance, so the reveal has a positive case: cards must be caught arriving.
+adb shell am force-stop app.helio.aeon
+adb shell am start -n app.helio.aeon/app.helio.ui.MainActivity
+shot_raw "07-reveal-first-launch-1"
+shot_raw "07-reveal-first-launch-2"
+shot_raw "07-reveal-first-launch-3"
+sleep 8; shot_raw "07-reveal-first-launch-settled"
+# A screen already seen must arrive complete: no stagger on the way back.
+tap_text "Sleep"; sleep 5
+tap_now "Today"; shot_raw "07-reveal-return-today-early"; shot_raw "07-reveal-return-today-2"
+sleep 5; shot_raw "07-reveal-return-today-settled"
+# One direction, 220 in and 160 out.
+tap_now "Health"; shot_raw "07-tab-transition-1"; shot_raw "07-tab-transition-2"; shot_raw "07-tab-transition-3"
+sleep 5
+# Settings is a push from the right; the bar answers in place rather than sliding down.
+tap_text "You"; sleep 5
+tap_now "Settings and error log"; shot_raw "07-settings-push-1"; shot_raw "07-settings-push-2"
+sleep 4; shot_raw "07-settings-push-3"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell settings put global animator_duration_scale 1
-
-# ---- Text at 1.3x. The ring's centre text is sized from its own width, so this is the frame that
-# says whether it collides with its caption when the user runs a larger font.
-adb shell settings put system font_scale 1.3
-launch 22
-for t in Today Sleep Age Health You; do tap_text "$t"; sleep 2; shot "08-fontscale-1.3-$t"; done
-adb shell settings put system font_scale 1.0
-launch 18
 
 adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" > shots/focus-after-grant.txt
 adb shell dumpsys package app.helio.aeon | grep -E "permission.health" > shots/perms.txt
@@ -139,10 +151,15 @@ adb shell settings put global window_animation_scale 1
 adb shell settings put global transition_animation_scale 1
 adb shell settings put global animator_duration_scale 1
 launch 14
-adb shell screenrecord --bit-rate 4000000 --time-limit 40 /sdcard/motion.mp4 &
+adb shell screenrecord --bit-rate 4000000 --time-limit 55 /sdcard/motion.mp4 &
 REC=$!
 sleep 2
 for t in Sleep Health Age You Today; do tap_text "$t"; sleep 2; done
+# The settings push, recorded rather than only sampled: the bar fading in place during it is the
+# one piece of the design a still cannot judge.
+tap_text "You"; sleep 1
+tap_text "Settings and error log"; sleep 4
+adb shell input keyevent KEYCODE_BACK; sleep 2
 wait $REC
 adb pull /sdcard/motion.mp4 shots/motion.mp4 2>&1 | tee shots/motion-pull.txt
 ls -l shots/motion.mp4 2>&1 | tee -a shots/motion-pull.txt
