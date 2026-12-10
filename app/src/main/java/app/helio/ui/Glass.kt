@@ -136,7 +136,7 @@ fun Modifier.glass(radius: Dp = 26.dp, tint: Color = C.Teal, sheen: Float = 0.10
         // light where it meets the top edge, which is what makes a pane read as glass rather than as
         // a painted rectangle. The range is deliberately small (about 5% to 1.5% white): the ramp
         // this replaced ran to a visible skin, and that is what made every card look varnished.
-        val fill = Brush.verticalGradient(
+        val surface = Brush.verticalGradient(
             0f to Color.White.copy(alpha = if (hero) 0.070f else 0.050f),
             0.55f to Color.White.copy(alpha = if (hero) 0.032f else 0.024f),
             1f to Color.White.copy(alpha = if (hero) 0.020f else 0.014f),
@@ -148,7 +148,7 @@ fun Modifier.glass(radius: Dp = 26.dp, tint: Color = C.Teal, sheen: Float = 0.10
         )
         onDrawBehind {
             clipPath(outline) {
-                drawRect(fill)
+                drawRect(surface)
                 // Twice the width, so clipping to the path leaves exactly 1dp inside it.
                 drawPath(outline, flatRim, style = Stroke(edge * 2f))
             }

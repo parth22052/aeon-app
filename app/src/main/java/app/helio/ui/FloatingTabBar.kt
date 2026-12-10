@@ -126,7 +126,7 @@ fun FloatingTabBar(
                 if (Build.VERSION.SDK_INT >= 31 && source != null) {
                     glass.renderEffect = BlurEffect(26f, 26f, TileMode.Clamp)
                     glass.record(
-                        density, layoutDirection,
+                        this, layoutDirection,
                         IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1)),
                     ) {
                         translate(-at.x, -at.y) { drawLayer(source) }

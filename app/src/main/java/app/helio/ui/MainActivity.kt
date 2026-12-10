@@ -187,8 +187,10 @@ class MainActivity : ComponentActivity() {
                             // bar inside its own backdrop would blur itself.
                             Box(
                                 Modifier.fillMaxSize().drawWithContent {
+                                    // `this` is the DrawScope, which is the Density the record
+                                    // needs; the `density` property on it is the Float scale factor.
                                     glassBackdrop.record(
-                                        density, layoutDirection,
+                                        this, layoutDirection,
                                         IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1)),
                                     ) { this@drawWithContent.drawContent() }
                                     drawLayer(glassBackdrop)
