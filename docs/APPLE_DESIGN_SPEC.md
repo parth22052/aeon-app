@@ -345,11 +345,21 @@ Four gaps:
 3. **`T.value` is used with `maxLines = 2` in `Row2`.** The design rules say never let a value wrap.
    One line plus a shorter value plus a footnote is the pattern the repo already chose; enforce it
    with `maxLines = 1` and let a too-long value be a bug the screenshot catches.
-4. **The ring's centre text ignores the user's text size.** `fontSize = (d.value * 0.20f).coerceIn(12f, 22f).sp`
-   derives sp from dp, so a user at 1.3x font scale gets the same pixels as everyone else, and a
-   larger accessibility font makes the label under it collide. Scale by
-   `LocalDensity.current.fontScale`, clamped to the 12 to 22sp window, and drop the caption to
-   `maxLines = 1` with ellipsis.
+4. **The ring's centre text can outgrow the ring, and the fix is not a font-scale multiplier.**
+   An earlier version of this item said the ring ignores the user's text size and told the
+   implementer to multiply by `LocalDensity.current.fontScale`. That was wrong and would have
+   double-scaled: `sp` already resizes with the user's preferred text size, which is what the unit
+   is for (Android's density guidance: "The sp unit is the same size as a dp, by default, but it
+   resizes based on the user's preferred text size"). The real problem is the other half of that
+   sentence: the ring's diameter is fixed in dp while its centre text is in sp, so at a large font
+   scale the number grows and the circle does not. `fontSize = (d.value * 0.20f).coerceIn(12f, 22f).sp`
+   with `maxLines = 1` and `softWrap = false` will then draw outside the ring and into the next
+   ring's space, because three of them sit in one row.
+   Fit the type to the ring instead of to the font scale: measure the string with `TextMeasurer`
+   against the inner circle's width and step the size down until it fits, which keeps the user's
+   text size honoured wherever it can be and stops it where it cannot. The caption under the ring is
+   already `maxLines = 1` and truncates, so it is not the risk; the centre number is.
+   This one is only proven by a frame at `font_scale 1.3`, not by reading the code.
 
 ## 11. Charts: `Screens.kt`, `TrendLine`, `StageBar`, `HrChart`
 
