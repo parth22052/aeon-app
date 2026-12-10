@@ -274,7 +274,7 @@ class BleHrService : Service() {
             }
             // What the strap says it can do, recorded from the device rather than assumed: the strap
             // screen lists this instead of a menu of features Aeon hopes exist.
-            runCatching { BleHr.rememberServices(this, g.services.orEmpty().map { it.uuid.toString() }) }
+            runCatching { BleHr.rememberServices(applicationContext, g.services.orEmpty().map { it.uuid.toString() }) }
                 .onFailure { AppLog.e("ble", "Could not record the strap's services", it) }
             val service = g.getService(Hrs.SERVICE)
             val ch = service?.getCharacteristic(Hrs.MEASUREMENT)
