@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -24,11 +25,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,8 +46,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -70,6 +77,13 @@ private val BarHeight = 64.dp
 
 /** Width the selected item grows to, enough for its icon plus its label. */
 private val PillWidth = 112.dp
+
+/** The capsule outline at a given inset, for the rim, the rings and the inner shadow. */
+private fun capsulePath(w: Float, h: Float, inset: Float = 0f): Path {
+    val p = smoothRoundRectPath(w - inset * 2f, h - inset * 2f, (h - inset * 2f) / 2f)
+    if (inset > 0f) p.translate(Offset(inset, inset))
+    return p
+}
 
 /**
  * Floating navigation capsule.
@@ -108,6 +122,14 @@ fun FloatingTabBar(
     // One spring for both the width change and the colour, so the expansion and the label arriving
     // are one movement instead of two.
     val slide: AnimationSpec<Dp> = if (motion) spring(dampingRatio = 0.84f, stiffness = 560f) else tween(0)
+    // The capsule lifts a couple of dp as the pill expands and settles back, so the movement has
+    // weight instead of sliding flat. Small on purpose: 3dp of travel, and it always returns to 0.
+    val lift = remember { Animatable(0f) }
+    LaunchedEffect(selected) {
+        if (!motion) return@LaunchedEffect
+        lift.snapTo(3f)
+        lift.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 150f))
+    }
     BoxWithConstraints(
         modifier
             .navigationBarsPadding()
@@ -115,10 +137,12 @@ fun FloatingTabBar(
             .padding(bottom = 12.dp)
             .fillMaxWidth()
             .height(BarHeight)
+            .offset(y = (-lift.value).dp)
             .onGloballyPositioned { c -> at = c.positionInRoot() }
             // The lift. A dark surface on a dark page needs a shadow that reads as distance, not as a
-            // grey smudge, so the colour is black rather than the default ambient tint.
-            .shadow(22.dp, capsule, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+            // grey smudge, so the colour is black rather than the default ambient tint. The shadow
+            // grows a little while the capsule is lifted, which is what sells the movement.
+            .shadow((22f + lift.value * 3f).dp, capsule, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(capsule)
             .drawBehind {
                 // RenderEffect needs API 31. Checked here rather than in a remember so the branch
@@ -132,6 +156,19 @@ fun FloatingTabBar(
                         translate(-at.x, -at.y) { drawLayer(source) }
                     }
                     drawLayer(glass)
+                    // Refraction at the edge. A uniformly blurred rectangle is what makes glass read
+                    // as frosted plastic, so the same recording is drawn again, magnified about the
+                    // capsule's centre, inside two thin rings near the rim. Content there bends and
+                    // compresses the way it does through a real lens, and the middle stays a plain
+                    // blur. Two rings are enough to read as a bend; a third adds nothing visible.
+                    val w = size.width
+                    val h = size.height
+                    val ring1 = 8.dp.toPx()
+                    val ring2 = 18.dp.toPx()
+                    val outerRing = Path().apply { op(capsulePath(w, h), capsulePath(w, h, ring1), PathOperation.Difference) }
+                    val innerRing = Path().apply { op(capsulePath(w, h, ring1), capsulePath(w, h, ring2), PathOperation.Difference) }
+                    clipPath(innerRing) { scale(1.02f, 1.02f, center) { drawLayer(glass) } }
+                    clipPath(outerRing) { scale(1.06f, 1.06f, center) { drawLayer(glass) } }
                     // Tint over the blur: enough to keep the labels readable over the brightest thing
                     // that can scroll under the capsule (the ring card), thin enough that content
                     // still reads as moving behind glass.
@@ -140,17 +177,40 @@ fun FloatingTabBar(
                             listOf(C.Bg.copy(alpha = 0.34f), C.Bg.copy(alpha = 0.60f))
                         )
                     )
+                    // Volume. An inner shadow along the bottom rim and a fainter one where the ends
+                    // curve away, so the capsule reads as a solid object with thickness rather than
+                    // a cut-out in the page.
+                    drawPath(
+                        capsulePath(w, h),
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.80f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.36f),
+                        ),
+                        style = Stroke(6.dp.toPx()),
+                    )
+                    drawRect(
+                        Brush.horizontalGradient(
+                            0f to Color.Black.copy(alpha = 0.20f),
+                            0.10f to Color.Transparent,
+                            0.90f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.20f),
+                        )
+                    )
                 } else {
                     // No render effect available: a denser fill, because a light one over live content
                     // is unreadable and pretending otherwise is worse than no glass.
                     drawRect(C.Bg.copy(alpha = 0.95f))
                 }
-                // Specular: light falling through the top edge. A short vertical gradient rather than a
-                // radial one, which is what made the old sheen read as a blob in the corner.
+                // Specular: light falling through the top edge, brightest near the centre of that
+                // edge and falling away towards both ends, so the surface reads as lit from above
+                // rather than evenly filled. Centred on the top edge, not on the panel: a radial
+                // highlight centred in the middle is the blob this replaced.
                 drawRect(
-                    Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = 0.11f),
-                        0.40f to Color.Transparent,
+                    Brush.radialGradient(
+                        listOf(Color.White.copy(alpha = 0.17f), Color.Transparent),
+                        center = Offset(size.width / 2f, 0f),
+                        radius = size.width * 0.62f,
                     )
                 )
                 // Hairline rim, stroked at twice the width and clipped to the shape, so exactly 1dp of
