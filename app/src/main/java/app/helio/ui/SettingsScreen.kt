@@ -165,9 +165,9 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
                     .heightIn(min = 120.dp, max = 240.dp)
                     // A solid fill with a hairline, not a third glass layer: a light translucent
                     // surface stacked inside a translucent screen is the case that collapses into haze.
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(SmoothCornerShape(18.dp))
                     .background(C.Card)
-                    .border(1.dp, C.Hairline, RoundedCornerShape(18.dp))
+                    .border(1.dp, C.Hairline, SmoothCornerShape(18.dp))
                     .padding(12.dp)
             ) {
                 Text(
