@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.helio.ble.BleHr
 import app.helio.ble.BleHrService
 import app.helio.ble.BleHrState
+import app.helio.data.ProfileStore
 import app.helio.data.SyncStatus
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -152,15 +154,42 @@ private fun rememberDev(): Dev {
 }
 
 /**
+ * The strap looks Aeon can draw: the Helio Strap and two band colourways. A person picks the one they
+ * own, once, and the hero uses it from then on. Nothing here is a photograph: each look is the same
+ * drawing with different band and module colours, which is what makes it safe to ship.
+ */
+data class StrapLook(
+    val id: String,
+    val label: String,
+    val bandTop: Color,
+    val bandBottom: Color,
+    val moduleTop: Color,
+    val moduleBottom: Color,
+)
+
+object StrapLooks {
+    val all = listOf(
+        StrapLook("helio", "Helio Strap", Color(0xFF3A4454), Color(0xFF11161F), Color(0xFF4A5567), Color(0xFF232B39)),
+        StrapLook("sand", "Helio Strap, sand band", Color(0xFFC9B49A), Color(0xFF8A7358), Color(0xFF4A5567), Color(0xFF232B39)),
+        StrapLook("midnight", "Helio Strap, midnight band", Color(0xFF2B3444), Color(0xFF0C1118), Color(0xFF3E4859), Color(0xFF1A212C)),
+    )
+    fun byId(id: String?): StrapLook = all.firstOrNull { it.id == id } ?: all.first()
+}
+
+/**
  * The hero: the device itself, drawn, with its name and what it is doing. The reels always open with
  * one, and a health app whose whole subject is a strap had none.
  */
 @Composable
 fun DeviceHero(status: SyncStatus?, modifier: Modifier = Modifier) {
     val d = rememberDev()
+    val ctx = LocalContext.current
+    val store = remember { ProfileStore(ctx) }
+    var lookId by remember { mutableStateOf(store.strapLook()) }
+    val look = StrapLooks.byId(lookId)
     AeonCard(modifier, tint = C.Teal, hero = true) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            StrapHero(live = d.state is BleHrState.Live)
+            StrapHero(live = d.state is BleHrState.Live, look = look)
             Spacer(Modifier.height(Space.l))
             Text(
                 d.name ?: "No strap remembered yet",
@@ -181,6 +210,23 @@ fun DeviceHero(status: SyncStatus?, modifier: Modifier = Modifier) {
                     "battery read " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(d.batteryAt)),
                     style = T.caption, color = C.Dim,
                 )
+            }
+            Spacer(Modifier.height(Space.m))
+            // Which strap you own, chosen once. Three looks, so the choice is provable without a
+            // catalogue of device art Aeon has no right to ship.
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
+                StrapLooks.all.forEach { l ->
+                    val on = l.id == look.id
+                    Box(
+                        Modifier
+                            .size(if (on) 30.dp else 24.dp)
+                            .clip(CircleShape)
+                            .background(Brush.verticalGradient(listOf(l.bandTop, l.bandBottom)))
+                            .border(if (on) 2.dp else 1.dp, if (on) C.Teal else C.Hairline, CircleShape)
+                            .semantics { contentDescription = l.label }
+                            .clickable { lookId = l.id; store.saveStrapLook(l.id) }
+                    )
+                }
             }
         }
         Spacer(Modifier.height(Space.l))
@@ -313,7 +359,7 @@ fun DeviceControls(status: SyncStatus?, modifier: Modifier = Modifier) {
  * product.
  */
 @Composable
-private fun StrapHero(live: Boolean) {
+private fun StrapHero(live: Boolean, look: StrapLook) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -334,7 +380,7 @@ private fun StrapHero(live: Boolean) {
             // The band: a long rounded strip with a highlight along its top edge.
             drawRoundRect(
                 brush = Brush.verticalGradient(
-                    listOf(Color(0xFF3A4454), Color(0xFF1B2230), Color(0xFF11161F)),
+                    listOf(look.bandTop, look.bandBottom),
                     startY = bandTop,
                     endY = bandTop + bandH,
                 ),
@@ -355,7 +401,7 @@ private fun StrapHero(live: Boolean) {
             val modTop = (h - modH) / 2f
             drawRoundRect(
                 brush = Brush.verticalGradient(
-                    listOf(Color(0xFF4A5567), Color(0xFF232B39)),
+                    listOf(look.moduleTop, look.moduleBottom),
                     startY = modTop,
                     endY = modTop + modH,
                 ),
