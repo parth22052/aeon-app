@@ -21,10 +21,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +39,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -778,10 +784,20 @@ private fun StageBar(deep: Int, light: Int, rem: Int, awake: Int) {
     ).filter { it.first > 0 }
     val total = parts.sumOf { it.first }
     if (total == 0) return
+    // The one stagger in the app that explains the data rather than decorating it: the segments
+    // arrive in the order they are read, each 30ms after the one before.
+    val motion = LocalMotion.current
+    val grow = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        if (!motion) { grow.snapTo(1f) } else { grow.snapTo(0f); grow.animateTo(1f, tween(320, easing = Ease.out)) }
+    }
     Row(Modifier.fillMaxWidth().height(10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        parts.forEach { (min, color, _) ->
+        parts.forEachIndexed { i, (min, color, _) ->
+            val start = i * 0.08f
+            val f = ((grow.value - start) / (1f - start)).coerceIn(0f, 1f)
             Box(
-                Modifier.weight(min.toFloat()).fillMaxHeight()
+                Modifier.weight((min.toFloat() * f).coerceAtLeast(0.0001f)).fillMaxHeight()
+                    .graphicsLayer { alpha = if (f > 0f) 1f else 0f }
                     .clip(RoundedCornerShape(5.dp)).background(color)
             )
         }
@@ -808,6 +824,14 @@ private fun TrendLine(points: List<Pair<Float, Double>>, color: Color, modifier:
     val lo = points.minOf { it.second }
     val hi = points.maxOf { it.second }
     val span = (hi - lo).coerceAtLeast(1.0)
+    // Charts are seen a few times a day, so they earn an entrance, once: the line draws itself in
+    // over 400ms. It is not re-run when the screen is revisited, because the composable is new only
+    // when the screen is.
+    val motion = LocalMotion.current
+    val enter = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        if (!motion) { enter.snapTo(1f) } else { enter.snapTo(0f); enter.animateTo(1f, tween(400, easing = Ease.out)) }
+    }
     Canvas(modifier.fillMaxWidth().height(72.dp)) {
         val stroke = 2.dp.toPx()
         drawLine(
@@ -821,9 +845,21 @@ private fun TrendLine(points: List<Pair<Float, Double>>, color: Color, modifier:
             )
         }
         if (pts.size == 1) { drawCircle(color, radius = stroke, center = pts.first()); return@Canvas }
+        val p = enter.value
+        if (p <= 0f) return@Canvas
+        val reach = size.width * p
+        val drawn = pts.takeWhile { it.x <= reach }
+        if (drawn.isEmpty()) return@Canvas
         val path = Path().apply {
-            moveTo(pts.first().x, pts.first().y)
-            for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+            moveTo(drawn.first().x, drawn.first().y)
+            for (i in 1 until drawn.size) lineTo(drawn[i].x, drawn[i].y)
+            // The partial segment at the drawing edge, so the line grows smoothly rather than in
+            // point-sized jumps.
+            if (drawn.size < pts.size) {
+                val a = drawn.last(); val b = pts[drawn.size]
+                val t = if (b.x > a.x) ((reach - a.x) / (b.x - a.x)).coerceIn(0f, 1f) else 0f
+                lineTo(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+            }
         }
         drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }

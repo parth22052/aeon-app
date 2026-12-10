@@ -178,5 +178,11 @@ fun AnimCount(value: Int, style: TextStyle, color: Color, suffix: String = "", m
     LaunchedEffect(value) {
         if (!motion) a.snapTo(value.toFloat()) else a.animateTo(value.toFloat(), Motion.move)
     }
-    Text("${a.value.toInt()}$suffix", style = style, color = color, maxLines = 1, modifier = modifier)
+    // Tabular figures: a proportional digit changes width as the number climbs, so the whole row
+    // jitters while it counts.
+    Text(
+        "${a.value.toInt()}$suffix",
+        style = style.copy(fontFeatureSettings = "tnum"),
+        color = color, maxLines = 1, modifier = modifier,
+    )
 }

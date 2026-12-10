@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -94,14 +95,25 @@ fun FloatingTabBar(
         Row(Modifier.fillMaxSize()) {
             Tab.entries.forEach { t ->
                 val on = t == selected
-                val col by animateColorAsState(if (on) C.Teal else C.Dim, tween(240), label = "c")
-                val sc by animateFloatAsState(if (on) 1.12f else 1f, if (motion) Motion.move else tween(0), label = "s")
+                // The bar answers the finger before the screen changes. An unselected tab used to give
+                // nothing at all on touch-down and only react when it committed, which is the one rule
+                // both design skills put first.
+                val src = remember { MutableInteractionSource() }
+                val held by src.collectIsPressedAsState()
+                val col by animateColorAsState(
+                    if (on) C.Teal else if (held) C.TextSoft else C.Dim,
+                    tween(if (motion) 160 else 0), label = "c",
+                )
+                val sc by animateFloatAsState(
+                    if (held) 0.94f else if (on) 1.12f else 1f,
+                    if (motion) Motion.move else tween(0), label = "s",
+                )
                 Column(
                     Modifier
                         .width(itemW)
                         .fillMaxHeight()
                         .semantics { role = Role.Tab; semSelected = on }
-                        .clickable(remember { MutableInteractionSource() }, null) {
+                        .clickable(src, null) {
                             if (!on) {
                                 // A selection, not a long press: LongPress was the only pattern the
                                 // Compose type offered and it reads as the wrong gesture entirely.
