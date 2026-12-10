@@ -9,15 +9,20 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -31,18 +36,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.helio.ble.BleHr
 import app.helio.ble.BleHrService
 import app.helio.ble.BleHrState
 import app.helio.data.SyncStatus
-import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -89,31 +97,46 @@ fun DeviceScreen(status: SyncStatus?, onClose: () -> Unit) {
     }
 
     BackHandler { onClose() }
-    Column(Modifier.fillMaxSize().background(C.Bg)) {
+    Column(Modifier.fillMaxSize().background(C.Bg).statusBarsPadding()) {
+        // One header band for the whole app's pushed pages: the title and the close control share a
+        // baseline, the control is sized to the header rather than to the page, and both sit on the
+        // same 20dp margin as the cards below, so nothing crowds the top edge.
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Strap", style = T.bodyStrong, color = C.Text, modifier = Modifier.padding(start = 12.dp))
+            Text("Strap", style = T.title, color = C.Text, maxLines = 1)
             Spacer(Modifier.weight(1f))
-            Box48(onClose)
+            CloseControl(onClose)
         }
         Column(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp).padding(top = 6.dp),
+                .padding(horizontal = 16.dp),
         ) {
+            Spacer(Modifier.height(4.dp))
             AeonCard(tint = C.Teal, hero = true) {
-                Label("Strap")
-                Spacer(Modifier.height(6.dp))
-                Text(last?.name ?: "No strap remembered yet", style = T.title, color = C.Text)
-                Spacer(Modifier.height(10.dp))
-                Row2(
-                    "Battery",
-                    battery?.let { "${it.percent}%" } ?: "not read yet",
-                    sub = battery?.let { "read " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it.atMs)) },
-                )
-                Hairline()
-                Row2("Connection", connectionLabel(state), connectionTone(state))
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    StrapDisc(live = state is BleHrState.Live)
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        last?.name ?: "No strap remembered yet",
+                        style = T.title, color = C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(battery?.let { "${it.percent}%" } ?: "battery not read", style = T.bodyStrong, color = C.Text)
+                        Text("   ", style = T.caption)
+                        Text(connectionLabel(state), style = T.body, color = connectionTone(state))
+                    }
+                    if (battery != null) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "battery read " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(battery!!.atMs)),
+                            style = T.caption, color = C.Dim,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 Hairline()
                 Row2(
                     "Last sync",
@@ -183,9 +206,7 @@ fun DeviceScreen(status: SyncStatus?, onClose: () -> Unit) {
             }
 
             AeonCard(tint = C.Teal) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label("What the strap reports")
-                }
+                Label("What the strap reports")
                 Spacer(Modifier.height(6.dp))
                 if (services.isEmpty()) {
                     Text(
@@ -222,27 +243,68 @@ fun DeviceScreen(status: SyncStatus?, onClose: () -> Unit) {
                     style = T.caption, color = C.Dim,
                 )
             }
-            Spacer(Modifier.height(60.dp))
+            // Clear the floating bar and the system navigation inset, the same clearance every
+            // scrolling page uses: without it the last card's rows run under the bar.
+            Spacer(Modifier.height(96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
         }
     }
 }
 
-/** The close control, the same one every pushed page uses: 48dp target, drawn X, spoken name. */
+/**
+ * The close control every pushed page uses: a 44dp touch target with a 32dp disc inside it, sized to
+ * the header band rather than to the page, and named for screen readers.
+ */
 @Composable
-private fun Box48(onClose: () -> Unit) {
-    androidx.compose.foundation.layout.Box(
-        Modifier.size(48.dp).clip(CircleShape).semantics { contentDescription = "Close" }.clickable(onClick = onClose),
+private fun CloseControl(onClose: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).semantics { contentDescription = "Close" }.clickable(onClick = onClose),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.foundation.layout.Box(
-            Modifier.size(36.dp).background(C.Card, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.size(14.dp)) {
+        Box(Modifier.size(32.dp).background(C.Card, CircleShape), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(13.dp)) {
                 val w = 2.dp.toPx()
                 drawLine(C.Text, Offset(0f, 0f), Offset(size.width, size.height), w, StrokeCap.Round)
                 drawLine(C.Text, Offset(size.width, 0f), Offset(0f, size.height), w, StrokeCap.Round)
             }
+        }
+    }
+}
+
+/**
+ * A neutral strap, drawn rather than photographed: a band across a disc with a clasp in the middle.
+ * There is no licensed product image to use, and borrowing one from Zepp's app is not an option, so
+ * this is Aeon's own mark for the device. The clasp takes the live colour when the link is up.
+ */
+@Composable
+private fun StrapDisc(live: Boolean) {
+    Box(
+        Modifier
+            .size(104.dp)
+            .clip(CircleShape)
+            .background(Brush.verticalGradient(listOf(C.Card, C.Bg))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(76.dp)) {
+            val w = size.width
+            val h = size.height
+            val bandH = h * 0.34f
+            drawRoundRect(
+                color = C.Text.copy(alpha = 0.20f),
+                topLeft = Offset(w * 0.04f, (h - bandH) / 2f),
+                size = Size(w * 0.92f, bandH),
+                cornerRadius = CornerRadius(bandH / 2f),
+            )
+            drawRoundRect(
+                color = C.Text.copy(alpha = 0.10f),
+                topLeft = Offset(w * 0.04f, (h - bandH) / 2f + bandH * 0.62f),
+                size = Size(w * 0.92f, bandH * 0.38f),
+                cornerRadius = CornerRadius(bandH * 0.19f),
+            )
+            drawCircle(
+                color = if (live) C.Teal else C.Dim,
+                radius = w * 0.11f,
+                center = Offset(w * 0.5f, h * 0.5f),
+            )
         }
     }
 }
