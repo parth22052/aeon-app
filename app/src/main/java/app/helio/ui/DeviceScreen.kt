@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.helio.R
 import app.helio.ble.BleHr
 import app.helio.ble.BleHrService
 import app.helio.ble.BleHrState

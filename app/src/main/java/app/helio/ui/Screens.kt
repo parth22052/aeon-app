@@ -376,81 +376,7 @@ fun TodayScreen(
         }
         Footer(sample)
     }
-    if (hcOpen) {
-        Dialog(
-            onDismissRequest = { hcOpen = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .background(C.Bg)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Space.gutter, vertical = Space.l),
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Health Connect", style = T.display, color = C.Text, maxLines = 1, modifier = Modifier.weight(1f))
-                    Text("Close", style = T.bodyStrong, color = C.Teal, modifier = Modifier.clickable { hcOpen = false })
-                }
-                Spacer(Modifier.height(Space.l))
-                Text(
-                    "Aeon reads what Zepp writes to Health Connect. Nothing leaves your phone.",
-                    style = T.body, color = C.TextSoft,
-                )
-                Spacer(Modifier.height(Space.l))
-                val full = hasPermission && missing.isEmpty()
-                val partial = hasPermission && missing.isNotEmpty()
-                Hairline()
-                Row2(
-                    "Permissions",
-                    when {
-                        full -> "Granted"
-                        partial -> "Partial"
-                        else -> "Needed"
-                    },
-                    if (full) C.Teal else C.Amber,
-                )
-                if (partial) {
-                    Spacer(Modifier.height(Space.s))
-                    Text(
-                        "Not allowed on this phone: ${missing.sorted().joinToString(", ") { prettyPermission(it) }}. " +
-                            "The cards that need them say they have nothing, rather than showing a zero.",
-                        style = T.caption, color = C.TextSoft,
-                    )
-                }
-                Hairline()
-                Row2("Sync", syncLabel(status?.state), syncTone(status?.state))
-                status?.lastGoodSyncMs?.let {
-                    Hairline()
-                    Row2("Last good sync", SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(it)))
-                }
-                status?.lastError?.let {
-                    Spacer(Modifier.height(Space.s))
-                    Text(it, style = T.caption, color = C.Red)
-                }
-                if (message != null) {
-                    Spacer(Modifier.height(Space.m))
-                    Text(message, style = T.caption, color = C.Amber)
-                }
-                Spacer(Modifier.height(Space.l))
-                val label = when {
-                    !hasPermission -> "Grant access"
-                    missing.isNotEmpty() -> "Grant the rest"
-                    else -> "Sync now"
-                }
-                val primary: () -> Unit = {
-                    view.hapticConfirm()
-                    if (hasPermission && missing.isEmpty()) onSync() else onGrant()
-                }
-                GlassButton(label, primary, Modifier.fillMaxWidth())
-                Spacer(Modifier.height(10.dp))
-                GlassButton("HC settings", onOpenHc, Modifier.fillMaxWidth(), primary = false)
-            }
-        }
-    }
-}
+
 
 /**
  * Movement: steps as the one large figure, the last seven days as bars, and distance and energy as
@@ -973,6 +899,80 @@ fun YouScreen(
             }
         }
         Footer(sample)
+    }
+    if (hcOpen) {
+        Dialog(
+            onDismissRequest = { hcOpen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .background(C.Bg)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Space.gutter, vertical = Space.l),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Health Connect", style = T.display, color = C.Text, maxLines = 1, modifier = Modifier.weight(1f))
+                    Text("Close", style = T.bodyStrong, color = C.Teal, modifier = Modifier.clickable { hcOpen = false })
+                }
+                Spacer(Modifier.height(Space.l))
+                Text(
+                    "Aeon reads what Zepp writes to Health Connect. Nothing leaves your phone.",
+                    style = T.body, color = C.TextSoft,
+                )
+                Spacer(Modifier.height(Space.l))
+                val full = hasPermission && missing.isEmpty()
+                val partial = hasPermission && missing.isNotEmpty()
+                Hairline()
+                Row2(
+                    "Permissions",
+                    when {
+                        full -> "Granted"
+                        partial -> "Partial"
+                        else -> "Needed"
+                    },
+                    if (full) C.Teal else C.Amber,
+                )
+                if (partial) {
+                    Spacer(Modifier.height(Space.s))
+                    Text(
+                        "Not allowed on this phone: ${missing.sorted().joinToString(", ") { prettyPermission(it) }}. " +
+                            "The cards that need them say they have nothing, rather than showing a zero.",
+                        style = T.caption, color = C.TextSoft,
+                    )
+                }
+                Hairline()
+                Row2("Sync", syncLabel(status?.state), syncTone(status?.state))
+                status?.lastGoodSyncMs?.let {
+                    Hairline()
+                    Row2("Last good sync", SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(it)))
+                }
+                status?.lastError?.let {
+                    Spacer(Modifier.height(Space.s))
+                    Text(it, style = T.caption, color = C.Red)
+                }
+                if (message != null) {
+                    Spacer(Modifier.height(Space.m))
+                    Text(message, style = T.caption, color = C.Amber)
+                }
+                Spacer(Modifier.height(Space.l))
+                val label = when {
+                    !hasPermission -> "Grant access"
+                    missing.isNotEmpty() -> "Grant the rest"
+                    else -> "Sync now"
+                }
+                val primary: () -> Unit = {
+                    view.hapticConfirm()
+                    if (hasPermission && missing.isEmpty()) onSync() else onGrant()
+                }
+                GlassButton(label, primary, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
+                GlassButton("HC settings", onOpenHc, Modifier.fillMaxWidth(), primary = false)
+            }
+        }
     }
 }
 
