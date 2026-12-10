@@ -28,7 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -42,6 +44,7 @@ import java.time.LocalDate
 @Composable
 fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (Int, Boolean, Int?, Int) -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     var log by remember { mutableStateOf(AppLog.read()) }
     Column(
         Modifier
@@ -105,7 +108,16 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
             GlassButton(if (saved) "Saved, syncing" else "Save profile", {
                 val mins = (sleepH * 60).toInt()
                 err = app.helio.domain.ProfileInput.validate(by, hr, mins, LocalDate.now().year)
-                if (err == null) { onSave(by.toInt(), male, hr.toIntOrNull(), mins); saved = true }
+                if (err == null) {
+                    // The tick belongs to the commit, and only to a commit that happened: Confirm
+                    // when the profile is valid and saved, Reject when validation refuses it. A
+                    // Confirm on a rejected save would be feedback that lies.
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    onSave(by.toInt(), male, hr.toIntOrNull(), mins)
+                    saved = true
+                } else {
+                    haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                }
             }, Modifier.fillMaxWidth())
         }
 
