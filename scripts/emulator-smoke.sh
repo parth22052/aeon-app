@@ -129,7 +129,10 @@ launch 18   # back to Aeon: the Health tab's "Grant access" row leaves it for He
 shot 03-after-grant
 # Scroll each long screen to the bottom: the last card and its footnote must clear the floating
 # bar, on any navigation-bar height. This is the check that a mid-scroll screenshot cannot make.
-for s in Today Health Sleep Age; do
+# You is in the list because it is the screen whose last card sits under the bar at rest, and a tap
+# aimed at that card landed on the tab bar instead. The other four prove the frame's bottom spacer
+# clears the bar; You is the one that has to be shown rather than argued.
+for s in Today Health Sleep Age You; do
   tap_text "$s"
   # A frame after every swipe, not only at the end: cards between the top of a screen and its
   # bottom fell between the two shots and could not be checked at all.
