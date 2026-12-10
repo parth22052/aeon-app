@@ -142,7 +142,7 @@ fun paletteFor(v: TodayVariant, readiness: Int?): VPal {
             // thumbnail size: ember at the top left, mineral at the bottom right, never through grey.
             heroTop = if (low) Color(0xFF7A2230) else Color(0xFF6E2A1C),
             heroBottom = if (low) Color(0xFF0B2540) else Color(0xFF0E3F35),
-            negative = Color(0xFFF7B63E), light = false,
+            negative = Negative,, light = false,
         )
         TodayVariant.B_FIELD_LIGHT -> VPal(
             bg = Color(0xFFF1F3F7), card = Color(0xFFFFFFFF), text = Color(0xFF0E1420),
@@ -150,14 +150,14 @@ fun paletteFor(v: TodayVariant, readiness: Int?): VPal {
             track = Color(0xFFE3E7EE), rim = Color(0x14000000),
             heroTop = if (low) Color(0xFFFFB48C) else Color(0xFFFFCBA8),
             heroBottom = if (low) Color(0xFFC9D6FF) else Color(0xFFA8E7D2),
-            negative = Color(0xFFC9761F), light = true,
+            negative = Negative,, light = true,
         )
         TodayVariant.C_REFERENCE -> VPal(
             bg = Color(0xFFEDEDEF), card = Color(0xFFFFFFFF), text = Color(0xFF14161A),
             soft = Color(0xFF3C414B), dim = Color(0xFF8A8F98), accent = Color(0xFF14161A),
             track = Color(0xFFE8E8EA), rim = Color(0x0F000000),
             heroTop = Color(0xFFFFB486), heroBottom = Color(0xFFFF5C7A),
-            negative = Color(0xFFE0663C), light = true,
+            negative = Negative,, light = true,
             floatingControl = true, shadow = true,
         )
         TodayVariant.D_MONO_DARK -> VPal(
@@ -165,14 +165,14 @@ fun paletteFor(v: TodayVariant, readiness: Int?): VPal {
             soft = Color(0xFFB9C0CB), dim = Color(0xFF767E8B), accent = Color(0xFF4DF0B0),
             track = Color(0xFF1B1F27), rim = Color(0x16FFFFFF),
             heroTop = Color(0xFF06070A), heroBottom = Color(0xFF06070A),
-            negative = Color(0xFFE3E7EE), light = false, hairlineRules = true,
+            negative = Negative,, light = false, hairlineRules = true,
         )
         TodayVariant.D_MONO_LIGHT -> VPal(
             bg = Color(0xFFF7F8FA), card = Color(0xFFFFFFFF), text = Color(0xFF0C1016),
             soft = Color(0xFF39404C), dim = Color(0xFF7C8493), accent = Color(0xFF0E7C5A),
             track = Color(0xFFE6E9EF), rim = Color(0x10000000),
             heroTop = Color(0xFFF7F8FA), heroBottom = Color(0xFFF7F8FA),
-            negative = Color(0xFF2A3038), light = true, hairlineRules = true,
+            negative = Negative,, light = true, hairlineRules = true,
         )
         // Editorial: warm paper, ink, one burnt accent, and no card fills at all. The hierarchy is
         // type size and hairlines, so a section is a rule and a headline rather than a box.
@@ -181,7 +181,7 @@ fun paletteFor(v: TodayVariant, readiness: Int?): VPal {
             soft = Color(0xFF4A443C), dim = Color(0xFF8B837A), accent = Color(0xFFB4451F),
             track = Color(0xFFE5E0D8), rim = Color(0x1F14110E),
             heroTop = Color(0xFFFBFAF7), heroBottom = Color(0xFFFBFAF7),
-            negative = Color(0xFF1F4D8F), light = true,
+            negative = Negative,, light = true,
             serifDisplay = true, hairlineRules = true,
         )
         TodayVariant.E_EDITORIAL_DARK -> VPal(
@@ -189,7 +189,7 @@ fun paletteFor(v: TodayVariant, readiness: Int?): VPal {
             soft = Color(0xFFC6BDB2), dim = Color(0xFF8C8378), accent = Color(0xFFE8763A),
             track = Color(0xFF2B2723), rim = Color(0x26F6F2EB),
             heroTop = Color(0xFF12100E), heroBottom = Color(0xFF12100E),
-            negative = Color(0xFF7FA6E0), light = false,
+            negative = Negative,, light = false,
             serifDisplay = true, hairlineRules = true,
         )
         // Glass: the card is a pane over a coloured bloom, so the page has depth without any card
@@ -199,14 +199,14 @@ fun paletteFor(v: TodayVariant, readiness: Int?): VPal {
             soft = Color(0xFFC7CFDB), dim = Color(0xFF8B95A4), accent = Color(0xFF6BF3C0),
             track = Color(0x22FFFFFF), rim = Color(0x44FFFFFF),
             heroTop = Color(0x2EFFFFFF), heroBottom = Color(0x0AFFFFFF),
-            negative = Color(0xFFF7B63E), light = false, glassCards = true,
+            negative = Negative,, light = false, glassCards = true,
         )
         TodayVariant.F_GLASS_LIGHT -> VPal(
             bg = Color(0xFFE7ECF5), card = Color(0x5CFFFFFF), text = Color(0xFF0B0F16),
             soft = Color(0xFF333B48), dim = Color(0xFF6C7686), accent = Color(0xFF0E9E76),
             track = Color(0x1A0B0F16), rim = Color(0x99FFFFFF),
             heroTop = Color(0xA6FFFFFF), heroBottom = Color(0x59FFFFFF),
-            negative = Color(0xFFB4611C), light = true, glassCards = true,
+            negative = Negative,, light = true, glassCards = true,
         )
     }
 }
@@ -252,6 +252,12 @@ private fun Modifier.vSurface(p: VPal, radius: Dp): Modifier = when {
 
 /** The editorial face, bundled: a display serif with enough contrast to carry a page at 40sp. */
 private val EditorialSerif = FontFamily(Font(app.helio.R.font.librebaskerville, weight = FontWeight.Normal))
+
+/**
+ * The one colour for a value below your usual, in every direction and both modes. A muted clay, far
+ * enough from every accent in the set that a negative bar never reads as a second accent colour.
+ */
+private val Negative = Color(0xFFC0713F)
 
 private fun fmtSteps(n: Int): String = "%,d".format(n)
 
@@ -301,14 +307,34 @@ fun VariantToday(
             }
             StatusPill(syncLabel(status?.state), p.dim)
         }
-        Column(
-            Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            HeroCard(variant, p, t, sc, go, onInfo, onScrollTop = { scope.launch { scroll.animateScrollTo(0) } })
-            BreakdownCard(p, sc, onInfo)
-            MovementCardVariant(p, days)
-            Spacer(Modifier.height(120.dp))
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                HeroCard(variant, p, t, sc, go, onInfo, onScrollTop = { scope.launch { scroll.animateScrollTo(0) } })
+                BreakdownCard(p, sc, onInfo)
+                MovementCardVariant(p, days)
+                Spacer(Modifier.height(150.dp))
+            }
+            // The bottom fade. A floating bar over scrolling content either dissolves what reaches it
+            // or leaks words through itself, and a word legible through the bar is the one thing that
+            // makes it look broken rather than deliberate. This runs from transparent to the page's
+            // own colour at the very bottom edge, so content is gone before it is under the capsule,
+            // whether or not the render effect applies. No pointer input, so taps pass through.
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to p.bg.copy(alpha = 0f),
+                            0.55f to p.bg.copy(alpha = 0.92f),
+                            1f to p.bg,
+                        )
+                    ),
+            )
         }
     }
 }
