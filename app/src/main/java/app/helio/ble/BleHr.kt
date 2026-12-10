@@ -31,6 +31,27 @@ object BleHr {
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences("aeon_ble", Context.MODE_PRIVATE)
 
+    /**
+     * The last battery the strap reported, with when it was read.
+     *
+     * Battery is a slow-moving display value, and holding a GATT link open to poll it would cost more
+     * than it is worth: the link is the scarce resource, not the reading. So every reading is cached
+     * here, and the home page shows the last one with its time, which makes an old number visibly old
+     * instead of silently wrong.
+     */
+    data class CachedBattery(val percent: Int, val atMs: Long)
+
+    fun cachedBattery(ctx: Context): CachedBattery? {
+        val p = prefs(ctx)
+        val pct = p.getInt("battery_pct", -1)
+        val at = p.getLong("battery_at", 0L)
+        return if (pct in 0..100 && at > 0L) CachedBattery(pct, at) else null
+    }
+
+    fun rememberBattery(ctx: Context, percent: Int, atMs: Long = System.currentTimeMillis()) {
+        prefs(ctx).edit().putInt("battery_pct", percent).putLong("battery_at", atMs).apply()
+    }
+
     fun lastDevice(ctx: Context): BleDevice? {
         val p = prefs(ctx)
         val a = p.getString("address", null) ?: return null

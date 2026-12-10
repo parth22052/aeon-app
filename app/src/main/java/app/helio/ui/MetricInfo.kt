@@ -129,6 +129,12 @@ object Info {
             noEstablishedNormal = true,
             note = "This is not a measured biological age and there is no clinical normal for it. It is a rough estimate, and the screen labels it as one.",
         ),
+        "battery" to MetricInfo(
+            title = "Strap battery",
+            what = "The battery level the strap last reported, read from the standard Battery Service (0x180F, level 0x2A19) over the same connection as heart rate. The time under the value is when that reading was taken.",
+            noEstablishedNormal = true,
+            note = "This is the strap's own battery, not a health measurement, so there is no normal range. A reading stays on screen after the strap disconnects and is replaced the next time a session reads it, which is why the time matters: an old number is labelled as old rather than shown as current.",
+        ),
         "energy" to MetricInfo(
             title = "Energy burned",
             what = "Active and total calories burned, as the device that wrote them to Health Connect reported them.",

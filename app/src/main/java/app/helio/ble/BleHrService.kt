@@ -381,6 +381,7 @@ class BleHrService : Service() {
             return
         }
         val level = HrParser.batteryLevel(value) ?: return
+        BleHr.rememberBattery(this, level)
         battery = level
         lastBatteryMs = System.currentTimeMillis()
         val bpm = lastBpm

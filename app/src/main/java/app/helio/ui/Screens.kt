@@ -25,6 +25,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -247,6 +248,23 @@ fun TodayScreen(
                 "Readiness" to readinessSrc,
                 "Strain" to t?.strainSrc,
             )
+            // The strap's battery, as last recorded, with when. A disconnected strap must not make the
+            // number vanish: the last reading stays, labelled with its age, and a fresh reading replaces
+            // it whenever a session is open.
+            val batteryCtx = androidx.compose.ui.platform.LocalContext.current
+            val bleNow by app.helio.ble.BleHr.state.collectAsState()
+            val cachedBattery = remember(bleNow) { app.helio.ble.BleHr.cachedBattery(batteryCtx) }
+            cachedBattery?.let {
+                Spacer(Modifier.height(10.dp))
+                Hairline()
+                Row2(
+                    "Strap battery",
+                    "${it.percent}%",
+                    sub = batteryWhen(it.atMs),
+                    infoKey = "battery",
+                    onInfo = onInfo,
+                )
+            }
             val note = when (r) {
                 is Readiness.NotEnoughData -> r.reason
                 is Readiness.Scored -> if (r.phase == "learning") "Still learning your baseline." else null
@@ -972,3 +990,18 @@ private fun TrendLine(points: List<Pair<Float, Double>>, color: Color, modifier:
 @Composable
 private fun HrChart(samples: List<HrSample>, modifier: Modifier = Modifier) =
     TrendLine(samples.map { it.minute / 1440f to it.bpm }, C.Teal, modifier)
+
+/** "read today at 12:40", "read yesterday at 18:05", or a date for anything older. */
+private fun batteryWhen(atMs: Long): String {
+    val now = java.util.Calendar.getInstance()
+    val then = java.util.Calendar.getInstance().apply { timeInMillis = atMs }
+    val hm = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(atMs))
+    val sameDay = now.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR) &&
+        now.get(java.util.Calendar.DAY_OF_YEAR) == then.get(java.util.Calendar.DAY_OF_YEAR)
+    if (sameDay) return "read today at $hm"
+    val y = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
+    val wasYesterday = y.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR) &&
+        y.get(java.util.Calendar.DAY_OF_YEAR) == then.get(java.util.Calendar.DAY_OF_YEAR)
+    if (wasYesterday) return "read yesterday at $hm"
+    return "read " + SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(atMs)) + " at $hm"
+}
