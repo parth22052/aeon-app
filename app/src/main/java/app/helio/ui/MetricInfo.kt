@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.helio.domain.Zones
 
 /**
  * One page per metric, opened from the small i beside a value.
@@ -54,6 +55,8 @@ data class MetricInfo(
     /** The citation, shown as the link's own text. */
     val sourceName: String? = null,
     val sourceUrl: String? = null,
+    /** True for a page whose subject is Aeon's own bands, so the page can draw them. */
+    val zoneBands: Boolean = false,
 )
 
 object Info {
@@ -84,7 +87,8 @@ object Info {
         "strain" to MetricInfo(
             title = "Strain",
             what = "Aeon's estimate of how hard your heart worked today.",
-            means = "Zero means little heart rate above your resting rate, which can also mean the strap was off.",
+            means = "Aeon's own number, with no published scale to compare it to. Zero means little " +
+                "heart rate above your resting rate, which can also mean the strap was off.",
         ),
         "steps" to MetricInfo(
             title = "Steps",
@@ -157,8 +161,10 @@ object Info {
         ),
         "zones" to MetricInfo(
             title = "Heart rate zones",
-            what = "Time in each zone today, as a share of your maximum heart rate.",
-            means = "Aeon's own arithmetic. The strap has no zone setting, so nothing here is measured by the strap.",
+            what = "Zones are bands of heart rate, each one a share of your maximum.",
+            means = "Aeon computes them from heart rate it already has. The strap has no zone setting, " +
+                "so nothing here is measured by the strap.",
+            zoneBands = true,
         ),
     )
 
@@ -199,17 +205,46 @@ fun InfoPage(key: String, onClose: () -> Unit) {
             if (p == null) {
                 Text("No page for this metric yet.", style = T.body, color = C.Dim)
             } else {
-                Text(p.what, style = T.body, color = C.Dim)
-                Spacer(Modifier.height(20.dp))
-                // The figure is the headline. A page with no published band says so in the same place,
-                // at the same size, so the absence is as visible as a band would be.
-                Text(
-                    p.band ?: "No published range",
-                    style = T.display,
-                    color = if (p.band != null) C.Teal else C.TextSoft,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(p.means, style = T.body, color = C.TextSoft)
+                // A page with a published band leads with the band: it is the one figure the
+                // reader came for. A page without one leads with what the thing is, because the
+                // biggest text on a page must not be a non-answer, and "no published range" at
+                // display size was exactly that on every page Aeon computes itself. The absence is
+                // not lost: means says it in words on each of those pages.
+                if (p.band != null) {
+                    Text(p.what, style = T.body, color = C.Dim)
+                    Spacer(Modifier.height(20.dp))
+                    Text(p.band, style = T.display, color = C.Teal)
+                    Spacer(Modifier.height(10.dp))
+                    Text(p.means, style = T.body, color = C.TextSoft)
+                } else {
+                    Text(p.what, style = T.title, color = C.Text)
+                    Spacer(Modifier.height(10.dp))
+                    Text(p.means, style = T.body, color = C.TextSoft)
+                }
+                if (p.zoneBands) {
+                    val profile = LocalProfile.current
+                    val maxHr = Zones.maxHr(profile)
+                    Spacer(Modifier.height(20.dp))
+                    Row2(
+                        "Maximum heart rate",
+                        "%.0f bpm".format(maxHr),
+                        sub = "from " + Zones.maxHrSource(profile),
+                    )
+                    Zones.bands.forEach { b ->
+                        Hairline()
+                        Row2(
+                            b.first,
+                            "%.0f to %.0f bpm".format(maxHr * b.second / 100.0, maxHr * (b.third - 1) / 100.0),
+                            sub = "${b.second} to ${b.third - 1}% of maximum",
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Below 50% of maximum is not a band. Aeon has no zone setting to copy from the " +
+                            "strap, so these are the only bands it has.",
+                        style = T.caption, color = C.Dim,
+                    )
+                }
                 if (p.sourceName != null && p.sourceUrl != null) {
                     Spacer(Modifier.height(22.dp))
                     Text("Source", style = T.label, color = C.Dim)

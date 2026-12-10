@@ -77,6 +77,27 @@ private const val NP = "not provided"
 // (restingheartrate), so comparing them raw never matched and every refused permission read as
 // "not provided": the frame showed "Skin temp / not provided" on a phone where the permission had
 // simply not been granted. Underscores are ignored here so the mapping lives in one place.
+/**
+ * Health Connect's own short permission name in words. The set Aeon asks for is fixed, so the names
+ * it can show are too, and anything new falls back to the identifier split into words rather than
+ * disappearing.
+ */
+private fun prettyPermission(short: String): String = when (short) {
+    "heart_rate" -> "Heart rate"
+    "heart_rate_variability" -> "Heart rate variability"
+    "resting_heart_rate" -> "Resting heart rate"
+    "sleep" -> "Sleep"
+    "steps" -> "Steps"
+    "oxygen_saturation" -> "Blood oxygen"
+    "respiratory_rate" -> "Breathing rate"
+    "exercise" -> "Workouts"
+    "distance" -> "Distance"
+    "total_calories_burned" -> "Total calories"
+    "active_calories_burned" -> "Active calories"
+    "skin_temperature" -> "Skin temperature"
+    else -> short.split('_').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+}
+
 private fun absent(missing: Set<String>, key: String) =
     if (missing.any { it.replace("_", "") == key }) "not allowed" else NP
 
@@ -93,7 +114,10 @@ private fun SourceNote(vararg items: Pair<String, String?>) {
         .map { (marker, names) -> names.joinToString(", ") + " " + marker }
     if (bySource.isNotEmpty()) {
         Spacer(Modifier.height(6.dp))
-        Text(bySource.joinToString(". "), style = T.caption, color = C.Amber)
+        // Dim, not amber. As amber this line was louder than the number it annotates, and on Today
+        // two of them ran at once: the note saying where a value came from was competing with the
+        // value. It is secondary information, so it is painted like every other secondary line.
+        Text(bySource.joinToString(". "), style = T.caption, color = C.Dim)
     }
 }
 
@@ -846,10 +870,14 @@ fun YouScreen(
             )
             if (partial) {
                 Spacer(Modifier.height(8.dp))
+                // The names arrive as Health Connect's own identifiers, so they are read out in
+                // words: a screen that prints "skin_temperature" to someone who has never seen the
+                // permission list is showing them the plumbing. "Partial" beside the row above is
+                // the warning; this is the explanation, so it is not painted as one.
                 Text(
-                    "Not allowed on this phone: ${missing.sorted().joinToString(", ")}. " +
+                    "Not allowed on this phone: ${missing.sorted().joinToString(", ") { prettyPermission(it) }}. " +
                         "The cards that need them say they have nothing, rather than showing a zero.",
-                    style = T.caption, color = C.Amber,
+                    style = T.caption, color = C.TextSoft,
                 )
             }
             Hairline()
