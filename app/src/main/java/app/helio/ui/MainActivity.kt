@@ -93,6 +93,8 @@ class MainActivity : ComponentActivity() {
                     val animateReveal = remember(tab) { tab !in visited }
                     LaunchedEffect(tab) { if (tab !in visited) visited = visited + tab }
                     var settings by remember { mutableStateOf(false) }
+                    // Which metric's info page is open, if any. One page at a time, over everything.
+                    var infoKey by remember { mutableStateOf<String?>(null) }
                     var granted by remember { mutableStateOf(false) }
                     // What the phone has not granted, as short names. "Granted" on a phone holding
                     // three of eleven was a claim the screen could not support: the app reads what it
@@ -185,10 +187,10 @@ class MainActivity : ComponentActivity() {
                                             fadeOut(tween(Motion.exitMs, easing = Ease.out)))
                                 }, label = "tab") { t ->
                                     when (t) {
-                                        Tab.Today -> TodayScreen(days, false, status, missing) { tab = it }
+                                        Tab.Today -> TodayScreen(days, false, status, missing, { tab = it }, onInfo = { infoKey = it })
                                         Tab.Sleep -> SleepScreen(days, false, spo2Samples)
                                         Tab.Age -> AgeScreen(days, false)
-                                        Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing, skinTempOk)
+                                        Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing, skinTempOk, onInfo = { infoKey = it })
                                         Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false)
                                     }
                                 }
@@ -232,6 +234,9 @@ class MainActivity : ComponentActivity() {
                                     fadeOut(tween(Motion.exitMs, easing = Ease.out))) {
                                 SettingsScreen(vm.birthYear(), profile, { b, m, h, s -> vm.saveProfile(b, m, h, s) }) { settings = false }
                             }
+                            // Metric info sits above everything, including the bar, so a page opened
+                            // from a row can be read without the bar cutting its last line off.
+                            if (infoKey != null) InfoPage(infoKey!!) { infoKey = null }
                         }
                     }
                 }

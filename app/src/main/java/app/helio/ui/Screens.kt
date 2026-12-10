@@ -176,7 +176,14 @@ private fun stateText(n: Night?): Pair<String, Color> = when {
 private fun nights(days: List<DailyMetrics>) = Illness.evaluate(days.reversed())
 
 @Composable
-fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, missing: Set<String> = emptySet(), go: (Tab) -> Unit) {
+fun TodayScreen(
+    days: List<DailyMetrics>,
+    sample: Boolean,
+    status: SyncStatus?,
+    missing: Set<String> = emptySet(),
+    go: (Tab) -> Unit,
+    onInfo: (String) -> Unit = {},
+) {
     val t = days.firstOrNull()
     val r = ReadinessModel.compute(days, LocalProfile.current)
     val age = BodyAge.estimate(days, LocalProfile.current)
@@ -219,17 +226,20 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, 
                     t?.sleepMinutes?.let { (it / 480f).coerceAtMost(1f) },
                     C.Blue, fmtSleep(t?.sleepMinutes), "Sleep",
                     Modifier.weight(1f), onClick = { go(Tab.Sleep) },
+                    infoKey = "sleep", onInfo = onInfo,
                 )
                 val sc = r as? Readiness.Scored
                 Ring(
                     sc?.score?.div(100f), C.Teal,
                     sc?.let { "${it.score}%" } ?: "—", "Readiness",
                     Modifier.weight(1f), onClick = { go(Tab.Health) },
+                    infoKey = "readiness", onInfo = onInfo,
                 )
                 Ring(
                     t?.strain?.let { (it / 21.0).toFloat() }, C.Amber,
                     t?.strain?.let { "%.1f".format(it) } ?: "—", "Strain",
                     Modifier.weight(1f), onClick = { go(Tab.Health) },
+                    infoKey = "strain", onInfo = onInfo,
                 )
             }
             SourceNote(
@@ -247,7 +257,7 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, 
                 Text(note, style = T.caption, color = C.Dim)
             }
         }
-        StepsCard(days)
+        StepsCard(days, onInfo)
         DistanceCard(days)
         AeonCard(tint = C.Blue) {
             Label("Insight")
@@ -255,7 +265,11 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, 
             Text(Insights.insightLine(days, LocalProfile.current) ?: "Nothing stands out today.", style = T.body, color = C.Text)
         }
         AeonCard(onClick = { go(Tab.Age) }, tint = C.Blue) {
-            Label("Body age (estimate)")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("Body age (estimate)")
+                Spacer(Modifier.width(6.dp))
+                InfoDot("body_age", onInfo)
+            }
             when (age) {
                 is BodyAge.Out.Ok -> {
                     Spacer(Modifier.height(4.dp))
@@ -282,8 +296,8 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, 
         AeonCard(tint = C.Teal) {
             Label("Vitals")
             Spacer(Modifier.height(6.dp))
-            Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: absent(missing, "restingheartrate"), sub = Origins.marker(t?.restingHrSrc))
-            Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: absent(missing, "heartratevariability"), sub = Origins.marker(t?.hrvSrc))
+            Row2("Resting HR", t?.restingHr?.let { "$it bpm" } ?: absent(missing, "restingheartrate"), sub = Origins.marker(t?.restingHrSrc), infoKey = "rhr", onInfo = onInfo)
+            Row2("HRV", t?.hrvMs?.let { "%.0f ms".format(it) } ?: absent(missing, "heartratevariability"), sub = Origins.marker(t?.hrvSrc), infoKey = "hrv", onInfo = onInfo)
             Row2("SpO₂", t?.spo2Pct?.let { "%.0f%%".format(it) } ?: absent(missing, "oxygensaturation"), sub = Origins.marker(t?.spo2Src))
         }
         Footer(sample)
@@ -292,7 +306,7 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, 
 
 /** Steps: today's count, the last seven days as bars, and the week's average. */
 @Composable
-private fun StepsCard(days: List<DailyMetrics>) {
+private fun StepsCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}) {
     val week = days.take(7).reversed()
     val today = days.firstOrNull()?.steps
     val todaySrc = days.firstOrNull()?.stepsSrc
@@ -303,6 +317,8 @@ private fun StepsCard(days: List<DailyMetrics>) {
     AeonCard(tint = C.Blue) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Label("Steps")
+            Spacer(Modifier.width(6.dp))
+            InfoDot("steps", onInfo)
             Spacer(Modifier.weight(1f))
             if (avg != null) Text("7-day avg ${fmtSteps(avg)}", style = T.caption, color = C.Dim)
         }
@@ -453,6 +469,7 @@ fun HealthScreen(
     missing: Set<String> = emptySet(),
     /** False when this Health Connect has no skin temperature support at all, which is a device state. */
     skinTempAvailable: Boolean = true,
+    onInfo: (String) -> Unit = {},
 ) {
     val ns = nights(days)
     val n = ns.lastOrNull()
@@ -503,9 +520,11 @@ fun HealthScreen(
                     !skinTempAvailable -> "this Health Connect has no skin temperature"
                     else -> null
                 },
+                infoKey = "skin_temp",
+                onInfo = onInfo,
             )
             Hairline()
-            Row2("Breathing", t?.respRate?.let { "%.1f/min".format(it) } ?: absent(missing, "respiratoryrate"), sub = Origins.marker(t?.respSrc))
+            Row2("Breathing", t?.respRate?.let { "%.1f/min".format(it) } ?: absent(missing, "respiratoryrate"), sub = Origins.marker(t?.respSrc), infoKey = "breathing", onInfo = onInfo)
             Insights.rhrTrendBpm(days)?.let {
                 Hairline()
                 Row2("RHR trend", "%+.1f bpm".format(it), sub = "7 days against the 3 weeks before")
@@ -523,7 +542,11 @@ fun HealthScreen(
             }
         }
         AeonCard(tint = C.Teal) {
-            Label("Heart rate")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("Heart rate")
+                Spacer(Modifier.width(6.dp))
+                InfoDot("heart_rate", onInfo)
+            }
             Spacer(Modifier.height(4.dp))
             val todayHr = hr.filter { it.day == LocalDate.now().toString() }.sortedBy { it.minute }
             if (todayHr.isEmpty()) {

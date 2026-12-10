@@ -165,6 +165,8 @@ fun Ring(
     caption: String,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    infoKey: String? = null,
+    onInfo: (String) -> Unit = {},
 ) {
     val anim = remember { Animatable(0f) }
     val motion = LocalMotion.current
@@ -207,7 +209,13 @@ fun Ring(
             )
         }
         Spacer(Modifier.height(6.dp))
-        Text(caption, style = T.caption, color = C.Dim, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(caption, style = T.caption, color = C.Dim, maxLines = 1)
+            if (infoKey != null) {
+                Spacer(Modifier.width(4.dp))
+                InfoDot(infoKey, onInfo)
+            }
+        }
     }
 }
 
@@ -216,10 +224,23 @@ fun Ring(
  * width, so a long label can never squeeze the number to nothing.
  */
 @Composable
-fun Row2(label: String, value: String, valueColor: Color = C.Text, sub: String? = null) {
+fun Row2(
+    label: String,
+    value: String,
+    valueColor: Color = C.Text,
+    sub: String? = null,
+    infoKey: String? = null,
+    onInfo: (String) -> Unit = {},
+) {
     Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(label, style = T.body, color = C.TextSoft)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = T.body, color = C.TextSoft)
+                if (infoKey != null) {
+                    Spacer(Modifier.width(6.dp))
+                    InfoDot(infoKey, onInfo)
+                }
+            }
             if (sub != null) Text(sub, style = T.caption, color = C.Dim)
         }
         Spacer(Modifier.width(14.dp))
