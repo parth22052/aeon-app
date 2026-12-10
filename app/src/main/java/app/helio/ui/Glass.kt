@@ -87,27 +87,20 @@ private fun DrawScope.auroraBlob(cx: Float, cy: Float, r: Float, color: Color, a
  * separating, and stacked shadows muddy the surfaces behind.
  */
 fun Modifier.glass(radius: Dp = 26.dp, tint: Color = C.Teal, sheen: Float = 0.10f, body: Float = 1f): Modifier =
-    this.clip(RoundedCornerShape(radius)).drawWithCache {
+    this.clip(SmoothCornerShape(radius)).drawWithCache {
         val r = radius.toPx()
         val edge = 1.dp.toPx()
         // Every layer below is drawn inside this outline, not merely under a modifier clip. A
         // clip modifier alone left a lighter rounded blob escaping a card corner on a real phone
         // at ~2.75x density: the sheen was painting outside the card's own shape. Drawing inside
         // an explicit outline makes that impossible at any density or radius.
-        val outline = Path().apply {
-            addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(r, r)))
-        }
-        // The rim is stroked on a path inset by half its width so the whole 1dp line sits inside
-        // the card at any density. A centred stroke loses its outer half to the clip, which reads
-        // as a thicker, brighter arc right at the corners.
-        val rimPath = Path().apply {
-            addRoundRect(
-                RoundRect(
-                    edge / 2f, edge / 2f, size.width - edge / 2f, size.height - edge / 2f,
-                    CornerRadius(r - edge / 2f, r - edge / 2f),
-                )
-            )
-        }
+        //
+        // One path for the fill, the clip and the rim: the corner is continuous in curvature (see
+        // SmoothCornerShape), and the 1dp line is the same path stroked at twice its width and then
+        // clipped to itself. An inset copy of the path was the old approach, and an inset of a
+        // continuous corner is not the same curve: the line and the fill would have had different
+        // curvature at the corner and separated there.
+        val outline = smoothRoundRectPath(size.width, size.height, r)
         val rim = Brush.verticalGradient(listOf(C.RimTop, C.RimBottom))
         val fill = Brush.verticalGradient(
             listOf(C.GlassTop.copy(alpha = C.GlassTop.alpha * body), C.GlassBottom.copy(alpha = C.GlassBottom.alpha * body))
@@ -127,8 +120,9 @@ fun Modifier.glass(radius: Dp = 26.dp, tint: Color = C.Teal, sheen: Float = 0.10
             clipPath(outline) {
                 drawRect(fill)
                 drawRect(light)
+                // Twice the width, so clipping to the path leaves exactly 1dp inside it.
+                drawPath(outline, rim, style = Stroke(edge * 2f))
             }
-            drawPath(rimPath, rim, style = Stroke(edge))
         }
     }
 
@@ -159,7 +153,7 @@ fun GlassButton(
 ) {
     val base = modifier.heightIn(min = 48.dp)
     val skin: Modifier = if (primary) {
-        base.clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(C.Teal, Color(0xFF35CE97))))
+        base.clip(SmoothCornerShape(16.dp)).background(Brush.linearGradient(listOf(C.Teal, Color(0xFF35CE97))))
     } else {
         base.glass(16.dp, C.Text, 0.07f)
     }

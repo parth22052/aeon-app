@@ -344,6 +344,45 @@ Whether or not that lands, three rules from `apple-design` §12 are not yet in t
   (`scroll.canScrollForward || scroll.value > 0`), not on scroll offset, and leave it unpainted
   only when the whole screen fits the viewport.
 
+### Corners are G2, not G1
+
+Parth's read of the shipped build was that the rounded-corner curves "ate g1 or g2", meaning
+geometric continuity, and he was right about the mechanism: every corner in the app was a
+`RoundedCornerShape`, which resolves to a `RoundRect`, four straight edges joined by quarter circles.
+At each of those eight joins per card the tangent is continuous and the curvature steps from 0 to
+`1/r` and back. That is G1: the corner switches on instead of easing in.
+
+`SmoothCornerShape` (new, `app/src/main/java/app/helio/ui/SmoothCornerShape.kt`) builds each corner
+from three pieces: a cubic ramp that leaves the straight edge, a circular arc of radius `r`, and a
+mirrored ramp back to the next edge. Two properties make it exact rather than close:
+
+- Both inner control points of the ramp sit on the edge's own line, so the second derivative at that
+  end is parallel to the tangent and curvature there is exactly 0, matching the straight edge.
+- The distance from the far control point to the arc start is solved, `n = 3λ²/(2r|u × t|)`, so the
+  curvature at that end is exactly `1/r`, matching the arc.
+
+Curvature is therefore continuous at both joins of every corner, which is G2. With smoothing `s` the
+corner occupies `r(1+s)` along each edge and the arc spans `90(1-s)` degrees; `s = 0` degenerates to
+the old arc corner. The app ships `s = 0.6`. The corner extent is clamped to half the short side, so
+a 48dp button or the 66dp bar cannot produce overlapping corners; the bar's 33dp capsule therefore
+becomes a continuous corner at an effective radius of 20.6dp, which is the same shape at the ends
+without the curvature step.
+
+Applied to the card (`Modifier.glass`), the tab bar, the primary button and the settings field. The
+5dp and 6dp chips and the `RoundedCornerShape(50)` percent pill are left as circular arcs and a true
+capsule: at those sizes the curvature step is under a pixel of visual difference, and a capsule is
+the intended shape.
+
+One path serves the clip, the fill and the rim. The 1dp line used to be an inset copy of the corner
+path at `r - 0.5dp`, which is not the same curve once the corner is continuous: the line and the fill
+would have carried different curvature and separated at the corner. It is now the same path stroked
+at twice its width and clipped to itself, leaving exactly 1dp inside.
+
+Verified two ways. `SmoothCornerTest` asserts curvature 0 at the edge join and `1/r` at the arc join
+to 1e-3 for the radii the app uses, that curvature rises monotonically across the ramp, and that the
+corner extent never exceeds half the short side. In pixels, the 3x frames before and after are
+compared corner for corner.
+
 ## 10. Typography: `Theme.kt`, `object T`
 
 The scale itself is right: one place, size-specific tracking, tight leading on the large styles and
