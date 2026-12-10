@@ -74,10 +74,16 @@ fun FloatingTabBar(
         val x by animateDpAsState(itemW * selected.ordinal, slide, label = "pill")
         Box(
             Modifier
-                .offset(x = x)
-                .width(itemW)
+                // The pill is its own shape inside the bar, not a second capsule. At 27dp on a 54dp
+                // content height it was a capsule, so at Today and at You its ends ran parallel to the
+                // bar's own ends: the two curves read as one and the pill's corner looked eaten by the
+                // bar's edge. A smaller radius and a 4dp inset keep its corner visibly its own at both
+                // end positions, and a middle position still looks centred.
+                .offset(x = x + 4.dp)
+                .width(itemW - 8.dp)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(27.dp))
+                .padding(vertical = 4.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .background(
                     Brush.verticalGradient(
                         listOf(C.Teal.copy(alpha = 0.20f), C.Teal.copy(alpha = 0.06f))
