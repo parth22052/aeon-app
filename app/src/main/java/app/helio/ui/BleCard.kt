@@ -91,6 +91,9 @@ fun LiveHrCard() {
                 } else if (s.contact == Contact.NoContact) {
                     Text("The strap is not detecting skin contact, so this reading may be wrong.", style = T.caption, color = C.Amber)
                 }
+                Spacer(Modifier.height(8.dp))
+                // Null means the strap exposed no Battery Service, which is a fact worth printing.
+                Row2("Strap battery", s.battery?.let { "$it%" } ?: "not reported by the strap")
                 Spacer(Modifier.height(10.dp))
                 GlassButton("Stop live heart rate", { BleHrService.stop(ctx) }, primary = false)
             }

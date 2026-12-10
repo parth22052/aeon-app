@@ -62,4 +62,13 @@ class HrParserTest {
         assertNull(HrParser.parse(bytes(0x00, 0)))
         assertNull(HrParser.parse(bytes(0x01, 0x00, 0x00)))
     }
+
+    @Test fun batteryIsAPercentageOrNothing() {
+        assertEquals(82, HrParser.batteryLevel(bytes(82)))
+        assertEquals(0, HrParser.batteryLevel(bytes(0)))
+        assertEquals(100, HrParser.batteryLevel(bytes(100)))
+        // Outside 0 to 100 is not a percentage, and must not be clamped into a plausible number.
+        assertNull(HrParser.batteryLevel(bytes(200)))
+        assertNull(HrParser.batteryLevel(bytes()))
+    }
 }

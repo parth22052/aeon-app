@@ -64,6 +64,12 @@ class BleHrService : Service() {
     private var scanning = false
     private var liveName = ""
     private var lastSampleMs = 0L
+    /** Last battery reading, or null when the strap exposes no Battery Service. Never a zero stand-in. */
+    private var battery: Int? = null
+    private var batteryChar: BluetoothGattCharacteristic? = null
+    private var lastBatteryMs = 0L
+    private var lastBpm: Int? = null
+    private var lastContact: Contact = Contact.NotSupported
     private val found = LinkedHashMap<String, BleDevice>()
 
     private val watchdog = object : Runnable {
@@ -71,6 +77,11 @@ class BleHrService : Service() {
             val s = BleHr.state.value
             if (s is BleHrState.Live && System.currentTimeMillis() - lastSampleMs > SILENCE_LIMIT_MS) {
                 BleHr.set(BleHrState.Lost("The strap stopped sending heart rate. Tap retry, or check that the broadcast is still on."))
+            }
+            // Battery is re-read on the connection that is already open, every five minutes.
+            if (s is BleHrState.Live && System.currentTimeMillis() - lastBatteryMs > 5 * 60_000) {
+                runCatching { gatt?.let { g -> batteryChar?.let { g.readCharacteristic(it) } } }
+                    .onFailure { AppLog.e("ble", "Battery re-read failed", it) }
             }
             handler.postDelayed(this, 5_000)
         }
@@ -242,6 +253,7 @@ class BleHrService : Service() {
         }
 
         @Suppress("DEPRECATION")
+        @Suppress("DEPRECATION")
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 closeGatt(); BleHr.set(BleHrState.Refused("Could not read the strap's services (GATT $status).")); return
@@ -253,6 +265,8 @@ class BleHrService : Service() {
                 BleHr.set(BleHrState.Refused("This device does not offer the standard heart rate service. Check that Heart Rate Broadcast is on."))
                 return
             }
+            // Heart rate first: the reading is what the link exists for, and Android's GATT stack
+            // takes one descriptor write at a time.
             runCatching {
                 g.setCharacteristicNotification(ch, true)
                 ch.getDescriptor(Hrs.CCCD)?.let { d ->
@@ -263,6 +277,22 @@ class BleHrService : Service() {
                 AppLog.e("ble", "Subscribe failed", it)
                 closeGatt(); BleHr.set(BleHrState.Refused("The strap would not start sending heart rate."))
             }
+            // The Battery Service is optional and is discovered in this same pass, on this same
+            // connection: a second GATT link for one byte would cost one of the strap's two slots.
+            // A strap that does not expose it leaves battery null, which the card says out loud.
+            batteryChar = g.getService(Hrs.BATTERY_SERVICE)?.getCharacteristic(Hrs.BATTERY_LEVEL)
+            runCatching { batteryChar?.let { g.readCharacteristic(it) } }
+                .onFailure { AppLog.e("ble", "Battery read failed", it) }
+        }
+
+        override fun onCharacteristicRead(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+            if (characteristic.uuid == Hrs.BATTERY_LEVEL) onBattery(value, status)
+        }
+
+        @Suppress("DEPRECATION")
+        override fun onCharacteristicRead(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            if (characteristic.uuid != Hrs.BATTERY_LEVEL) return
+            onBattery(characteristic.value ?: return, status)
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
@@ -286,12 +316,30 @@ class BleHrService : Service() {
     private fun onFrame(value: ByteArray) {
         val f = HrParser.parse(value) ?: return
         lastSampleMs = System.currentTimeMillis()
-        BleHr.set(BleHrState.Live(f.bpm, f.contact, lastSampleMs))
+        lastBpm = f.bpm
+        lastContact = f.contact
+        BleHr.set(BleHrState.Live(f.bpm, f.contact, lastSampleMs, battery))
         val minute = lastSampleMs / 60_000
         scope.launch {
             runCatching { AppDb.get(applicationContext).dao().upsertBle(listOf(BleHrMinute(minute, f.bpm.toDouble()))) }
                 .onFailure { AppLog.e("ble", "Could not store a live sample", it) }
         }
+    }
+
+    /**
+     * Battery is a display value, not a measurement: a strap that has no Battery Service simply never
+     * calls this, and the card keeps saying the level is unknown instead of showing zero.
+     */
+    private fun onBattery(value: ByteArray, status: Int) {
+        if (status != BluetoothGatt.GATT_SUCCESS) {
+            AppLog.e("ble", "Battery read failed $status", null)
+            return
+        }
+        val level = HrParser.batteryLevel(value) ?: return
+        battery = level
+        lastBatteryMs = System.currentTimeMillis()
+        val bpm = lastBpm
+        if (bpm != null) BleHr.set(BleHrState.Live(bpm, lastContact, lastSampleMs, battery))
     }
 
     private fun closeGatt() {

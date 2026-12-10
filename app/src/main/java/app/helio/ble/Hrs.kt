@@ -11,6 +11,10 @@ object Hrs {
     val MEASUREMENT: UUID = UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb")
     val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     val SENSOR_LOCATION: UUID = UUID.fromString("00002a38-0000-1000-8000-00805f9b34fb")
+
+    /** The standard Battery Service. Optional on a peripheral: not every device exposes it. */
+    val BATTERY_SERVICE: UUID = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
+    val BATTERY_LEVEL: UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
 }
 
 /** Sensor-contact state, as the measurement characteristic reports it. */
@@ -75,6 +79,16 @@ object HrParser {
         if (bpm <= 0) return null
         return HrFrame(bpm, contact, energy, rr, sixteen)
     }
+
+    /**
+     * Battery Level (0x2A19) is one byte, 0 to 100 percent. Anything outside that range is not a
+     * percentage and is reported as unknown rather than clamped into a plausible-looking number.
+     */
+    fun batteryLevel(b: ByteArray): Int? {
+        if (b.isEmpty()) return null
+        val v = b[0].toInt() and 0xFF
+        return if (v in 0..100) v else null
+    }
 }
 
 /**
@@ -100,7 +114,7 @@ sealed interface BleHrState {
     data object Scanning : BleHrState
     data class Found(val devices: List<BleDevice>) : BleHrState
     data class Connecting(val name: String) : BleHrState
-    data class Live(val bpm: Int, val contact: Contact, val atMs: Long) : BleHrState
+    data class Live(val bpm: Int, val contact: Contact, val atMs: Long, val battery: Int? = null) : BleHrState
     /** The strap said no, or never answered. Never a stale number in its place. */
     data class Refused(val message: String) : BleHrState
     data class Lost(val message: String) : BleHrState
