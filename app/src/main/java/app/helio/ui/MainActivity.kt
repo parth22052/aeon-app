@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
@@ -55,10 +56,22 @@ class MainActivity : ComponentActivity() {
             AeonTheme {
                 val effects = rememberEffects()
                 val scrollProgress = remember { ScrollProgress() }
+                // Which paint the surfaces use. Read once per process from a global setting so one
+                // build can be captured all three ways; anything unexpected falls back to the shipped
+                // look, so a missing or odd value can never change what users see.
+                val ctx = LocalContext.current
+                val surfaceStyle = remember {
+                    runCatching {
+                        SurfaceStyle.entries[
+                            android.provider.Settings.Global.getInt(ctx.contentResolver, "aeon_surface_style", 0)
+                        ]
+                    }.getOrDefault(SurfaceStyle.CURRENT)
+                }
                 CompositionLocalProvider(
                     LocalMotion provides effects.motion,
                     LocalEffects provides effects,
                     LocalScrollFraction provides scrollProgress,
+                    LocalSurfaceStyle provides surfaceStyle,
                 ) {
                     val vm: AeonViewModel = viewModel()
                     val reader = vm.reader
