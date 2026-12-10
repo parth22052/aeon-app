@@ -186,7 +186,7 @@ adb shell settings put global window_animation_scale 1
 adb shell settings put global transition_animation_scale 1
 adb shell settings put global animator_duration_scale 1
 launch 14
-adb shell screenrecord --bit-rate 4000000 --time-limit 55 /sdcard/motion.mp4 &
+adb shell screenrecord --bit-rate 4000000 --time-limit 75 /sdcard/motion.mp4 &
 REC=$!
 sleep 2
 for t in Sleep Health Age You Today; do tap_text "$t"; sleep 2; done
