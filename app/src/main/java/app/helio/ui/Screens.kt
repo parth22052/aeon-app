@@ -567,7 +567,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
                 val lo = night.minOf { it.pct }
                 val hi = night.maxOf { it.pct }
                 Text("${"%.0f".format(lo)} to ${"%.0f".format(hi)} %", style = T.title, color = C.Text)
-                Text("${night.size} readings between midnight and noon", style = T.caption, color = C.Dim)
+                Text("${night.size} ${if (night.size == 1) "reading" else "readings"} between midnight and noon", style = T.caption, color = C.Dim)
                 Spacer(Modifier.height(10.dp))
                 TrendLine(night.map { it.minute / 720f to it.pct }, C.Teal)
                 Spacer(Modifier.height(8.dp))

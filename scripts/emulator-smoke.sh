@@ -95,7 +95,9 @@ shot 03-after-grant
 # bar, on any navigation-bar height. This is the check that a mid-scroll screenshot cannot make.
 for s in Today Health Sleep Age; do
   tap_text "$s"
-  for i in 1 2 3 4 5; do adb shell input swipe 160 500 160 140 180; sleep 1; done
+  # A frame after every swipe, not only at the end: cards between the top of a screen and its
+  # bottom fell between the two shots and could not be checked at all.
+  for i in 1 2 3 4 5; do adb shell input swipe 160 500 160 140 180; sleep 1; shot "05-scroll-$s-$i"; done
   sleep 1; shot "05-bottom-$s"
 done
 adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" > shots/focus-after-grant.txt

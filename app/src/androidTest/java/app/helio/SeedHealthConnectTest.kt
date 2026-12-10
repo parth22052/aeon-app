@@ -69,9 +69,17 @@ class SeedHealthConnectTest {
             recs += RestingHeartRateRecord(end, off, (56 + wiggle).toLong())
             if (mode != "partial") {
                 recs += HeartRateVariabilityRmssdRecord(end.minusSeconds(3600), off, 58.0 - wiggle * 2)
-                val night = if (i == 0) Instant.now().minus(Duration.ofMinutes(45)) else end.minusSeconds(7200)
-                recs += OxygenSaturationRecord(night, off, Percentage(96.0 + wiggle % 2))
-                recs += RespiratoryRateRecord(night, off, 14.0 + wiggle * 0.2)
+                // A strap samples oxygen through the night, not once. One reading per night drew a
+                // single dot and left the overnight trend with nothing to plot, which looked like a
+                // broken chart rather than thin data. Ten-minute spacing over the eight hours
+                // before waking is the shape the card is built for.
+                var t = end.minus(Duration.ofHours(8))
+                var k = 0
+                while (t.isBefore(end)) {
+                    recs += OxygenSaturationRecord(t, off, Percentage(95.0 + (k % 4) * 0.7))
+                    t = t.plus(Duration.ofMinutes(10)); k++
+                }
+                recs += RespiratoryRateRecord(end.minusSeconds(7200), off, 14.0 + wiggle * 0.2)
             }
             val ds = at(d, 9, 0)
             if (i > 0 && mode != "partial") recs += StepsRecord(ds, off, ds.plus(Duration.ofHours(10)), off, 6000L + wiggle * 900)
