@@ -44,12 +44,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -367,12 +369,16 @@ fun DeviceControls(status: SyncStatus?, modifier: Modifier = Modifier) {
  * product.
  */
 /**
- * The strap at hero scale, from Amazfit's own product photograph of the Helio Strap loop.
+ * The strap at hero scale, art directed rather than placed.
  *
- * The motion is an entrance, not a loop. It runs once each time this screen is composed, takes 1.8
- * seconds, and settles on a still frame. Leaving the You tab disposes this content, so coming back
- * composes it again and the entrance replays; nothing moves while the screen sits idle, so the
- * animation costs no frames and no battery once it has finished.
+ * One direction: a studio sweep. The photograph stands in a pool of neutral light on a dark sweep,
+ * with a floor reflection under it that fades into the ground, and the whole thing arrives as the
+ * product being set down: it rises through a mask from the bottom, settles, and stops.
+ *
+ * The motion is the styling, not a trick on top of it. It runs once each time this screen is
+ * composed, takes 1.8 seconds, and settles on a still frame. Leaving the You tab disposes this
+ * content, so coming back composes it again and the entrance replays; nothing moves while the screen
+ * sits idle, so it costs no frames and no battery once it has finished.
  */
 @Composable
 private fun StrapPhotoHero() {
@@ -382,41 +388,80 @@ private fun StrapPhotoHero() {
         if (!motion) entrance.snapTo(1f) else entrance.animateTo(1f, tween(1800, easing = Ease.out))
     }
     val v = entrance.value
+    val strap = painterResource(R.drawable.helio_strap)
     Box(
         Modifier
             .fillMaxWidth()
-            .height(316.dp)
+            .height(320.dp)
             .clip(SmoothCornerShape(Radius.media))
-            .background(Brush.verticalGradient(listOf(Color(0xFF1B2028), Color(0xFF0B0E13))))
+            .background(
+                Brush.verticalGradient(
+                    0f to Color(0xFF232A34),
+                    0.55f to Color(0xFF12161D),
+                    1f to Color(0xFF06080C),
+                )
+            )
             .clipToBounds(),
         contentAlignment = Alignment.Center,
     ) {
-        // A shadow on the ground under the product, neutral. Not a coloured glow: the glow was the
-        // thing that read as a smudge behind the drawn loop.
-        Canvas(Modifier.fillMaxWidth().height(58.dp).align(Alignment.BottomCenter)) {
+        // The pool of light the product stands in. Neutral studio light: a white pool on a dark
+        // sweep, not a coloured glow behind the object.
+        Canvas(Modifier.fillMaxSize()) {
             drawOval(
                 brush = Brush.radialGradient(
-                    listOf(Color.Black.copy(alpha = 0.55f * v), Color.Transparent),
+                    listOf(Color.White.copy(alpha = 0.13f * v), Color.Transparent),
+                    center = Offset(size.width * 0.5f, size.height * 0.46f),
+                    radius = size.width * 0.56f,
                 ),
-                topLeft = Offset(size.width * 0.20f, 0f),
-                size = Size(size.width * 0.60f, size.height),
+                topLeft = Offset(size.width * 0.04f, size.height * 0.04f),
+                size = Size(size.width * 0.92f, size.height * 0.84f),
             )
         }
-        Image(
-            painter = painterResource(R.drawable.helio_strap),
-            contentDescription = "Amazfit Helio Strap",
-            modifier = Modifier
-                .fillMaxHeight(0.84f)
-                .aspectRatio(1f)
-                .graphicsLayer {
-                    val s = 0.94f + 0.06f * v
-                    scaleX = s
-                    scaleY = s
-                    rotationZ = -2.2f + 2.2f * v
-                    alpha = 0.25f + 0.75f * v
-                    translationY = (1f - v) * 12.dp.toPx()
-                },
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(
+                painter = strap,
+                contentDescription = "Amazfit Helio Strap",
+                modifier = Modifier
+                    .height(238.dp)
+                    .aspectRatio(1f)
+                    .drawWithContent {
+                        clipRect(top = size.height * (1f - v)) { this@drawWithContent.drawContent() }
+                    }
+                    .graphicsLayer {
+                        val s = 0.95f + 0.05f * v
+                        scaleX = s
+                        scaleY = s
+                        alpha = 0.35f + 0.65f * v
+                        translationY = (1f - v) * 16.dp.toPx()
+                    },
+            )
+            // The floor. A mirrored copy under the strap, faded out as it goes down, so it reads as
+            // a reflection on the sweep and not as a second strap.
+            Box(Modifier.height(74.dp).aspectRatio(1f)) {
+                Image(
+                    painter = strap,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleY = -1f
+                            alpha = 0.20f * v
+                            translationY = (1f - v) * -10.dp.toPx()
+                        },
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color(0x0006080C),
+                                0.45f to Color(0xE606080C),
+                                1f to Color(0xFF06080C),
+                            )
+                        )
+                )
+            }
+        }
     }
 }
 
