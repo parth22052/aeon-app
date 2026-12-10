@@ -999,12 +999,18 @@ fun YouScreen(
 }
 
 @Composable
-private fun Footer(sample: Boolean) = Text(
-    if (sample) "Sample data. Nothing verified from Helio yet." else "Values come from Health Connect. Missing means Zepp did not provide it.",
-    style = T.caption,
-    color = C.Dim,
-    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-)
+private fun Footer(sample: Boolean) {
+    // Nothing at all when the data is real. This line explained that a missing value meant Zepp had
+    // not provided it, which was noise under a card of numbers and not always true either: a missing
+    // value can be a permission this phone never gave. The metric's own page says which it is.
+    if (!sample) return
+    Text(
+        "Sample data. Nothing verified from Helio yet.",
+        style = T.caption,
+        color = C.Dim,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+    )
+}
 
 /**
  * Health Connect exercise type to a short name. The constants are used rather than their integer
