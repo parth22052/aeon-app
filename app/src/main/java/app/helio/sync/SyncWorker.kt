@@ -46,7 +46,13 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
             }
             Fetch.Empty -> dao.setStatus(st("HC_EMPTY"))
             Fetch.Unavailable -> dao.setStatus(st("HC_UNAVAILABLE"))
-            Fetch.NoPermission -> dao.setStatus(st("NO_PERMISSION"))
+            Fetch.NoPermission -> {
+                // Say which permission is missing, not just that one is. Without this the log said
+                // "no access" while the device held most of what Aeon asks for.
+                val missing = runCatching { reader.missingPermissions().joinToString().take(400) }.getOrNull()
+                AppLog.e("sync", "No permission. Missing: ${missing ?: "unknown"}", null)
+                dao.setStatus(st("NO_PERMISSION"))
+            }
             is Fetch.Failed -> { AppLog.e("sync", "Health Connect read failed", f.error); dao.setStatus(st("ERROR", f.error.message?.take(200))) }
         }
         return Result.success()

@@ -95,7 +95,7 @@ for s in Today Health Sleep Age; do
   sleep 1; shot "05-bottom-$s"
 done
 adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" > shots/focus-after-grant.txt
-adb shell dumpsys package app.helio.aeon | grep -A3 "granted=" | head -20 > shots/perms.txt
+adb shell dumpsys package app.helio.aeon | grep -E "permission.health" > shots/perms.txt
 adb logcat -d > shots/logcat.txt
 # The app's own log, where a failed read or a missing permission lands. logcat does not carry it.
 adb shell run-as app.helio.aeon cat files/aeon.log > shots/aeon-log.txt 2>&1 || echo 'WARN could not read the app log'

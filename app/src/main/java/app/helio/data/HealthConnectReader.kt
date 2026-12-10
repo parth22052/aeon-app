@@ -28,8 +28,15 @@ class HealthConnectReader(private val ctx: Context) {
 
     fun available() = HealthConnectClient.getSdkStatus(ctx) == HealthConnectClient.SDK_AVAILABLE
 
-    suspend fun hasPermissions(): Boolean =
-        HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions().containsAll(permissions)
+    suspend fun hasPermissions(): Boolean = missingPermissions().isEmpty()
+
+    /**
+     * The permissions Aeon asks for that this device has not granted. Naming them is the difference
+     * between "no access" and knowing which one, which is the whole difficulty of a Health Connect
+     * permission problem.
+     */
+    suspend fun missingPermissions(): Set<String> =
+        permissions - HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions()
 
     private suspend fun <T : Record> all(hc: HealthConnectClient, cls: kotlin.reflect.KClass<T>, range: TimeRangeFilter): List<T> {
         val out = mutableListOf<T>(); var tok: String? = null
