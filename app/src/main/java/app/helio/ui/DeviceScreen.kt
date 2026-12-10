@@ -211,11 +211,21 @@ fun DeviceHero(status: SyncStatus?, modifier: Modifier = Modifier) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             StrapPhotoHero()
             Spacer(Modifier.height(Space.l))
+            // Short label, and the explanation under it. The old fallback was the sentence "No
+            // strap remembered yet" drawn at title size, which ran out of room and ellipsised to
+            // "No strap remembere...": a truncation reads as a bug, not as a narrow screen.
             Text(
-                d.name ?: "No strap remembered yet",
-                style = T.title, color = C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                d.name ?: "No strap yet",
+                style = T.title, color = C.Text, maxLines = 2, overflow = TextOverflow.Clip,
             )
             Spacer(Modifier.height(Space.xs))
+            if (d.name == null) {
+                Text(
+                    "Nothing paired with Aeon on this phone.",
+                    style = T.caption, color = C.Dim,
+                )
+                Spacer(Modifier.height(Space.xs))
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(connectionLabel(d.state), style = T.body, color = connectionTone(d.state))
                 Text("  \u00b7  ", style = T.body, color = C.Dim)

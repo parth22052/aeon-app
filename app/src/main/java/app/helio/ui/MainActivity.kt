@@ -224,11 +224,15 @@ class MainActivity : ComponentActivity() {
                             Box(
                                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(170.dp)
                                     .graphicsLayer { alpha = scrollProgress.value }
+                                    // The scrim goes opaque early. Fading a row to 55 percent and
+                                    // stopping there is the worst of both: the row is not readable
+                                    // and it is not hidden either, which is what a half-swallowed
+                                    // Distance row looked like at rest.
                                     .background(
                                         Brush.verticalGradient(
                                             0f to Color.Transparent,
-                                            0.30f to C.Bg.copy(alpha = 0.55f),
-                                            0.62f to C.Bg.copy(alpha = 0.94f),
+                                            0.22f to C.Bg.copy(alpha = 0.92f),
+                                            0.42f to C.Bg,
                                             1f to C.Bg,
                                         )
                                     )

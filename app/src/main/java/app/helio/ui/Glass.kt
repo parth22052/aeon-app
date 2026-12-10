@@ -135,17 +135,14 @@ fun Modifier.glass(radius: Dp = 26.dp, tint: Color = C.Teal, sheen: Float = 0.10
         val flatRim = SolidColor(Color.White.copy(alpha = if (hero) 0.14f else 0.08f))
         onDrawBehind {
             clipPath(outline) {
-                when (style) {
-                    SurfaceStyle.CURRENT -> {
-                        drawRect(fill)
-                        drawRect(light)
-                    }
-                    // The fill ramp is structural: it is what makes a panel read as glass.
-                    SurfaceStyle.FALLBACK -> drawRect(fill)
-                    SurfaceStyle.FLAT -> drawRect(flatFill)
-                }
+                // One flat surface for every style. The vertical fill ramp was the thing that made
+                // cards read as a glass skin: on a dark backdrop the ramp is invisible where it
+                // works and a smudge where it does not, and it put a second light source under the
+                // tint. Flat fill, one rim, nothing else. Hierarchy is carried by the alpha of the
+                // fill and the strength of the rim, which is what a hero card actually needs.
+                drawRect(flatFill)
                 // Twice the width, so clipping to the path leaves exactly 1dp inside it.
-                drawPath(outline, if (style == SurfaceStyle.FLAT) flatRim else rim, style = Stroke(edge * 2f))
+                drawPath(outline, flatRim, style = Stroke(edge * 2f))
             }
         }
     }
