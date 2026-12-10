@@ -249,6 +249,14 @@ fun TodayScreen(
     go: (Tab) -> Unit,
     onInfo: (String) -> Unit = {},
 ) {
+    // A design variant, when one is selected, replaces this screen wholesale. The shipped screen is
+    // variant zero and is what runs whenever the setting is absent, so nothing here changes for him
+    // unless a variant has been chosen for a capture run.
+    val variant = rememberTodayVariant()
+    if (variant != TodayVariant.SHIPPED) {
+        VariantToday(variant, days, status, missing, go, onInfo)
+        return
+    }
     val t = days.firstOrNull()
     // Everything below is a pure function of the day list and the profile, and it was recomputed on
     // every recomposition: readiness, body age and the illness evaluation each walk the whole
