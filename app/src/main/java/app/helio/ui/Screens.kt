@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,7 +95,14 @@ private fun Page(
     rightTone: Color = C.Dim,
     body: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding()) {
+    val scroll = rememberScrollState()
+    val progress = LocalScrollFraction.current
+    // Published for the bottom scrim. snapshotFlow rather than a keyed effect, so a scroll does not
+    // restart a coroutine on every pixel.
+    LaunchedEffect(scroll) {
+        snapshotFlow { scroll.value }.collect { v -> progress.value = (v / 140f).coerceIn(0f, 1f) }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding()) {
         Column(Modifier.padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (eyebrow != null) Text(eyebrow.uppercase(), style = T.label, color = C.Dim, maxLines = 1)

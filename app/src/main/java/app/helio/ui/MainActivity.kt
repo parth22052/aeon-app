@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
@@ -53,7 +54,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             AeonTheme {
                 val effects = rememberEffects()
-                CompositionLocalProvider(LocalMotion provides effects.motion, LocalEffects provides effects) {
+                val scrollProgress = remember { ScrollProgress() }
+                CompositionLocalProvider(
+                    LocalMotion provides effects.motion,
+                    LocalEffects provides effects,
+                    LocalScrollFraction provides scrollProgress,
+                ) {
                     val vm: AeonViewModel = viewModel()
                     val reader = vm.reader
                     val realOrNull by vm.days.collectAsStateWithLifecycle()
@@ -166,8 +172,11 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             // Scrim under the floating bar so scrolling content never collides with it.
+                            // It fades in with scroll position: at the top of a screen there is nothing
+                            // behind the bar, so a permanently painted gradient was dimming empty space.
                             Box(
                                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(170.dp)
+                                    .graphicsLayer { alpha = scrollProgress.value }
                                     .background(
                                         Brush.verticalGradient(
                                             0f to Color.Transparent,

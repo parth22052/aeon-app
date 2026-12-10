@@ -101,6 +101,20 @@ data class Effects(val motion: Boolean, val contrast: Boolean, val transparency:
 
 val LocalEffects = compositionLocalOf { Effects(motion = true, contrast = false, transparency = true) }
 
+/**
+ * How far the screen on display has scrolled: 0 at the top, 1 once there is content under the
+ * floating bar. The bottom scrim reads it, so the fade is only painted where it is doing work
+ * instead of dimming content that is not behind the bar.
+ */
+class ScrollProgress {
+    private val state = androidx.compose.runtime.mutableStateOf(0f)
+    var value: Float
+        get() = state.value
+        set(v) { state.value = v }
+}
+
+val LocalScrollFraction = compositionLocalOf { ScrollProgress() }
+
 @Composable
 fun rememberMotionEnabled(): Boolean {
     val ctx = LocalContext.current
