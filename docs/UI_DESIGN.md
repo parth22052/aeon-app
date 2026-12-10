@@ -56,17 +56,24 @@ caption 12/17, value 16/21 semibold. A screen may only use these.
 **Spacing**: page gutter 16dp, header gutter 20dp, card padding 20dp, gap between cards 12dp,
 row vertical padding 9dp. Hairline dividers between rows inside a card, never between cards.
 
-**Glass** (`Modifier.glass`): translucent white gradient body (12% to 4%), a tinted sheen radial
-from the top-left in the card's accent colour, and a 1dp specular rim that fades top to bottom.
-No drop shadows: on a dark backdrop the rim does the separating and stacked shadows muddy the
-surfaces behind. Every card sits on the animated aurora backdrop, which is what gives the
-translucency something to refract.
+**Glass** (`Modifier.glass`): a translucent white fill that ramps 12% to 4% down the card, and a
+1dp specular rim that fades top to bottom. No drop shadows: on a dark backdrop the rim does the
+separating and stacked shadows muddy the surfaces behind. The card carries no tinted sheen and the
+screen carries no aurora backdrop. Both were removed because the sheen is what washed the cards
+green: at 3x the hero card read green-minus-red +34 with the sheen and +4 without it, while the
+backdrop's own cast was cool blue-green and contributed only a few points through a 12% fill.
+Hierarchy now rests on the fill ramp and the rim alone, and it holds: at 1x the hero card measures
+luminance 42 to 26 top to bottom against 35 to 22 for a supporting card.
+
+The paint is behind a switch, `SurfaceStyle` in `Theme.kt`, read once per process from the global
+setting `aeon_surface_style`. 2 (`FALLBACK`) is what ships; 0 (`CURRENT`, the original glass with
+the sheen and the aurora) and 1 (`FLAT`, no ramp at all) stay reachable so either can be captured
+and compared against what users see.
 
 Honest limit: this is not a captured backdrop blur. A true backdrop blur needs the content behind
 the panel rendered into a graphics layer and blurred with `RenderEffect` (API 31+); Compose has no
-built-in for that and the app carries no third-party dependency for it. The glass samples a
-backdrop that is itself soft (large radial gradients), so the panel reads as glass, and the rim
-and sheen carry the rest. If we want true capture later, the place to add it is one composable
+built-in for that and the app carries no third-party dependency for it. The rim and the fill ramp
+carry the read on their own. If we want true capture later, the place to add it is one composable
 around the scroll content, not a change to every card.
 
 **Motion** (`Motion`): settle (damping 0.85 / stiffness 340) for position, snappy (0.70 / 640) for

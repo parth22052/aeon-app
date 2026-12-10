@@ -56,16 +56,18 @@ class MainActivity : ComponentActivity() {
             AeonTheme {
                 val effects = rememberEffects()
                 val scrollProgress = remember { ScrollProgress() }
-                // Which paint the surfaces use. Read once per process from a global setting so one
-                // build can be captured all three ways; anything unexpected falls back to the shipped
-                // look, so a missing or odd value can never change what users see.
+                // Which paint the surfaces use. FALLBACK ships: the structural fill ramp stays, the
+                // tinted sheen and the aurora backdrop do not, which is what took the green wash off
+                // the cards. CURRENT (the original glass) and FLAT stay reachable through the same
+                // setting so either can be looked at again; anything unexpected falls back to the
+                // shipped look, so a missing or odd value can never change what users see.
                 val ctx = LocalContext.current
                 val surfaceStyle = remember {
                     runCatching {
                         SurfaceStyle.entries[
-                            android.provider.Settings.Global.getInt(ctx.contentResolver, "aeon_surface_style", 0)
+                            android.provider.Settings.Global.getInt(ctx.contentResolver, "aeon_surface_style", 2)
                         ]
-                    }.getOrDefault(SurfaceStyle.CURRENT)
+                    }.getOrDefault(SurfaceStyle.FALLBACK)
                 }
                 CompositionLocalProvider(
                     LocalMotion provides effects.motion,
