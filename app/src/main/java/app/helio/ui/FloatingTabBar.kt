@@ -55,7 +55,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalView
@@ -110,12 +109,11 @@ fun FloatingTabBar(
     modifier: Modifier = Modifier,
     /** The recorded screen behind the bar. Null falls back to a plain tinted capsule. */
     backdrop: GraphicsLayer? = null,
+    /** The same content, already blurred, recorded by the caller. Null means no blur available. */
+    blur: GraphicsLayer? = null,
 ) {
     val motion = LocalMotion.current
     val view = LocalView.current
-    // A second layer holds the blurred copy for this frame: a render effect belongs to a layer, and
-    // the layer behind the bar has to keep drawing sharp.
-    val glass = rememberGraphicsLayer()
     var at by remember { mutableStateOf(Offset.Zero) }
     val source = backdrop
     val capsule = RoundedCornerShape(percent = 50)
@@ -147,56 +145,29 @@ fun FloatingTabBar(
             .drawBehind {
                 // RenderEffect needs API 31. Checked here rather than in a remember so the branch
                 // reads as what it is: either there is a real blur or there is a denser tint.
-                if (Build.VERSION.SDK_INT >= 31 && source != null) {
-                    glass.renderEffect = BlurEffect(26f, 26f, TileMode.Clamp)
-                    glass.record(
-                        this, layoutDirection,
-                        IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1)),
-                    ) {
-                        translate(-at.x, -at.y) { drawLayer(source) }
-                    }
-                    drawLayer(glass)
+                if (Build.VERSION.SDK_INT >= 31 && blur != null) {
+                    // The blurred copy is recorded by the caller, in the pass where the content is
+                    // drawn, and only drawn here: drawing it is what a layer is for. Recording one
+                    // layer into another produced nothing, which is why the first build showed a
+                    // tint with sharp text reading straight through it.
+                    translate(-at.x, -at.y) { drawLayer(blur) }
                     // Refraction at the edge. A uniformly blurred rectangle is what makes glass read
-                    // as frosted plastic, so the same recording is drawn again, magnified about the
-                    // capsule's centre, inside two thin rings near the rim. Content there bends and
-                    // compresses the way it does through a real lens, and the middle stays a plain
-                    // blur. Two rings are enough to read as a bend; a third adds nothing visible.
+                    // as frosted plastic, so the same blurred copy is drawn again, magnified about
+                    // the capsule's centre, inside two thin rings near the rim. Content there bends
+                    // and compresses the way it does through a real lens, and the middle stays a
+                    // plain blur. Two rings read as a bend; a third adds nothing visible.
                     val w = size.width
                     val h = size.height
                     val ring1 = 8.dp.toPx()
                     val ring2 = 18.dp.toPx()
                     val outerRing = Path().apply { op(capsulePath(w, h), capsulePath(w, h, ring1), PathOperation.Difference) }
                     val innerRing = Path().apply { op(capsulePath(w, h, ring1), capsulePath(w, h, ring2), PathOperation.Difference) }
-                    clipPath(innerRing) { scale(1.02f, 1.02f, center) { drawLayer(glass) } }
-                    clipPath(outerRing) { scale(1.06f, 1.06f, center) { drawLayer(glass) } }
-                    // Tint over the blur: enough to keep the labels readable over the brightest thing
-                    // that can scroll under the capsule (the ring card), thin enough that content
-                    // still reads as moving behind glass.
-                    drawRect(
-                        Brush.verticalGradient(
-                            listOf(C.Bg.copy(alpha = 0.34f), C.Bg.copy(alpha = 0.60f))
-                        )
-                    )
-                    // Volume. An inner shadow along the bottom rim and a fainter one where the ends
-                    // curve away, so the capsule reads as a solid object with thickness rather than
-                    // a cut-out in the page.
-                    drawPath(
-                        capsulePath(w, h),
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.80f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.36f),
-                        ),
-                        style = Stroke(6.dp.toPx()),
-                    )
-                    drawRect(
-                        Brush.horizontalGradient(
-                            0f to Color.Black.copy(alpha = 0.20f),
-                            0.10f to Color.Transparent,
-                            0.90f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.20f),
-                        )
-                    )
+                    clipPath(innerRing) {
+                        scale(1.02f, 1.02f, center) { translate(-at.x, -at.y) { drawLayer(blur) } }
+                    }
+                    clipPath(outerRing) {
+                        scale(1.06f, 1.06f, center) { translate(-at.x, -at.y) { drawLayer(blur) } }
+                    }
                 } else {
                     // No render effect available: a denser fill, because a light one over live content
                     // is unreadable and pretending otherwise is worse than no glass.

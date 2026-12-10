@@ -32,8 +32,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -180,6 +182,11 @@ class MainActivity : ComponentActivity() {
 
                     CompositionLocalProvider(LocalProfile provides profile) {
                         val glassBackdrop = rememberGraphicsLayer()
+                        // A second recording of the same content with a blur attached. It is captured
+                        // here, in the pass where the content is actually being drawn, because a
+                        // layer recorded from inside another layer's recording comes out empty: that
+                        // is why the first attempt drew a tint and no blur at all.
+                        val glassBlur = rememberGraphicsLayer()
                         Box(Modifier.fillMaxSize().background(C.Bg)) {
                             // Everything that can scroll under the bar is recorded into one layer
                             // per frame, so the bar can draw a blurred copy of what is actually
@@ -189,10 +196,19 @@ class MainActivity : ComponentActivity() {
                                 Modifier.fillMaxSize().drawWithContent {
                                     // `this` is the DrawScope, which is the Density the record
                                     // needs; the `density` property on it is the Float scale factor.
-                                    glassBackdrop.record(
-                                        this, layoutDirection,
-                                        IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1)),
-                                    ) { this@drawWithContent.drawContent() }
+                                    val px = IntSize(
+                                        size.width.toInt().coerceAtLeast(1),
+                                        size.height.toInt().coerceAtLeast(1),
+                                    )
+                                    glassBackdrop.record(this, layoutDirection, px) {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                    if (Build.VERSION.SDK_INT >= 31) {
+                                        glassBlur.renderEffect = BlurEffect(26f, 26f, TileMode.Clamp)
+                                        glassBlur.record(this, layoutDirection, px) {
+                                            this@drawWithContent.drawContent()
+                                        }
+                                    }
                                     drawLayer(glassBackdrop)
                                 }
                             ) {
@@ -252,7 +268,7 @@ class MainActivity : ComponentActivity() {
                                     scaleIn(tween(Motion.exitMs, easing = Ease.out), initialScale = 0.96f),
                                 exit = fadeOut(tween(Motion.exitMs, easing = Ease.out)) +
                                     scaleOut(tween(Motion.exitMs, easing = Ease.out), targetScale = 0.96f)) {
-                                FloatingTabBar(tab, { tab = it }, backdrop = glassBackdrop)
+                                FloatingTabBar(tab, { tab = it }, backdrop = glassBackdrop, blur = glassBlur)
                             }
                             // A pushed panel driven by a tap, so it is scripted, not thrown: the drawer
                             // curve over 320ms, the one transition allowed past 300ms because it carries
