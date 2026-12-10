@@ -480,7 +480,10 @@ private fun MovementCard(days: List<DailyMetrics>, onInfo: (String) -> Unit = {}
         if (t?.totalKcal == null && t?.activeKcal != null) {
             Spacer(Modifier.height(Space.s))
             // One line. The reasoning is on the energy info page, which is where a paragraph belongs.
-            Text("No total: the app that wrote active energy wrote no total.", style = T.caption, color = C.Dim)
+            Text(
+                "Total left blank: none was written today, or the one written came from another app than the active figure, or it read below it.",
+                style = T.caption, color = C.Dim,
+            )
         }
         Spacer(Modifier.height(Space.s))
         Text("Distance can come from your phone; the strap has no GPS.", style = T.caption, color = C.Dim)

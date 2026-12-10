@@ -206,7 +206,10 @@ class HealthConnectReader(
         // already reduced to one app's number.
         val recentRhr = rhrDay.entries.sortedByDescending { it.key }.take(14)
             .mapNotNull { it.value?.second?.map { r -> r.beatsPerMinute }?.average() }
-        val dayResting = if (recentRhr.isNotEmpty()) app.helio.domain.Stats.median(recentRhr) else 60.0
+        // No resting HR anywhere in the window means no strain. A 60.0 stand-in turned a missing
+        // input into a bar reading 0.0, which is a number nothing measured: a day with no resting HR
+        // shows a dash instead, and so does a day whose own resting HR is missing.
+        val dayResting = recentRhr.takeIf { it.isNotEmpty() }?.let { app.helio.domain.Stats.median(it) }
         val maxHr = profile.maxHrOrEstimate()
 
         return (0 until days).map { i ->
@@ -222,6 +225,10 @@ class HealthConnectReader(
                 .orEmpty()
             val bleToday = bleByDay[d].orEmpty()
             val minuteHr = HrMinutes.merge(hcMinuteHr, bleToday)
+            val ownRhr = rhrDay[d]?.second?.map { r -> r.beatsPerMinute }?.average()
+            val strainToday = if (dayResting == null || ownRhr == null) null
+            else minuteHr.takeIf { it.isNotEmpty() }
+                ?.let { app.helio.domain.Load.strainForDay(it, dayResting, maxHr, profile.male, d == end) }
             // Energy: a total has to include the active figure, so the pair is only usable when one
             // app wrote both. Zepp writes activity energy and not always a total, and the phone writes
             // a total that covers only what the phone itself tracked. Taking the strap's active next
@@ -246,7 +253,7 @@ class HealthConnectReader(
                 skinTempDeltaC = skinDay[d]?.second?.flatMap { it.deltas }?.map { it.delta.inCelsius }
                     ?.takeIf { it.isNotEmpty() }?.average(),
                 respRate = respDay[d]?.second?.map { it.rate }?.average(),
-                strain = minuteHr.takeIf { it.isNotEmpty() }?.let { app.helio.domain.Load.strainForDay(it, dayResting, maxHr, profile.male, d == end) },
+                strain = strainToday,
                 bedMinute = main?.let { s -> s.startTime.atZone(zone).let { z -> z.hour * 60 + z.minute }.let { m -> if (m < 720) m + 1440 else m } },
                 wakeMinute = main?.let { s -> s.endTime.atZone(zone).let { z -> z.hour * 60 + z.minute } },
                 distanceM = distanceDay[d]?.second?.sumOf { it.distance.inMeters },
@@ -263,7 +270,7 @@ class HealthConnectReader(
                 stepsSrc = stepsDay[d]?.first,
                 spo2Src = spo2Day[d]?.first,
                 respSrc = respDay[d]?.first,
-                strainSrc = if (bleToday.isNotEmpty()) Origins.BLE else hrDay[d]?.first,
+                strainSrc = if (strainToday == null) null else if (bleToday.isNotEmpty()) Origins.BLE else hrDay[d]?.first,
                 activeKcalSrc = activeDay[d]?.first,
                 totalKcalSrc = if (totalUsable) totalDay[d]?.first else null,
                 skinTempSrc = skinDay[d]?.first,
