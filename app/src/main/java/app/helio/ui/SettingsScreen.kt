@@ -105,7 +105,12 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
                 Spacer(Modifier.weight(1f))
                 Text("%.1f h".format(sleepH), style = T.value, color = C.Text)
             }
-            Slider(sleepH, { sleepH = Math.round(it * 2) / 2f; saved = false }, valueRange = 6f..10f, steps = 7)
+            // A tick each time the value lands on a step, not on every pixel of travel.
+            Slider(sleepH, { v ->
+                val snapped = Math.round(v * 2) / 2f
+                if (snapped != sleepH) view.hapticStep()
+                sleepH = snapped; saved = false
+            }, valueRange = 6f..10f, steps = 7)
             if (err != null) {
                 Text(err!!, style = T.caption, color = C.Amber)
                 Spacer(Modifier.height(8.dp))
@@ -118,10 +123,7 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
                     // confirm pattern comes from the platform constant. CONFIRM is API 30 and minSdk
                     // is 28, where a soft-key tick is the closest thing available. See
                     // docs/APPLE_DESIGN_SPEC.md section 6.
-                    view.performHapticFeedback(
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM
-                        else HapticFeedbackConstants.KEYBOARD_TAP
-                    )
+                    view.hapticConfirm()
                     onSave(by.toInt(), male, hr.toIntOrNull(), mins)
                     saved = true
                 }

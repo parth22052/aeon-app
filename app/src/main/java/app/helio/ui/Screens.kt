@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -613,6 +614,7 @@ fun YouScreen(
     message: String?,
     sample: Boolean,
 ) {
+    val view = LocalView.current
     Page("You", "Connection", syncLabel(status?.state), syncTone(status?.state)) {
         AeonCard(tint = C.Teal, hero = true) {
             Label("Health Connect")
@@ -640,7 +642,9 @@ fun YouScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 GlassButton(
                     if (!hasPermission) "Grant access" else "Sync now",
-                    if (!hasPermission) onGrant else onSync,
+                    // A grant and a sync both complete something, so both answer with the confirm
+                    // pattern rather than the generic press haptic.
+                    { view.hapticConfirm(); if (!hasPermission) onGrant() else onSync() },
                     Modifier.weight(1f),
                 )
                 GlassButton("HC settings", onOpenHc, Modifier.weight(1f), primary = false)

@@ -33,8 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -57,7 +56,7 @@ fun FloatingTabBar(
     modifier: Modifier = Modifier,
 ) {
     val motion = LocalMotion.current
-    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
     BoxWithConstraints(
         modifier
             .navigationBarsPadding()
@@ -102,7 +101,9 @@ fun FloatingTabBar(
                         .semantics { role = Role.Tab; semSelected = on }
                         .clickable(remember { MutableInteractionSource() }, null) {
                             if (!on) {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                // A selection, not a long press: LongPress was the only pattern the
+                                // Compose type offered and it reads as the wrong gesture entirely.
+                                view.hapticSelect()
                                 onSelect(t)
                             }
                         },
