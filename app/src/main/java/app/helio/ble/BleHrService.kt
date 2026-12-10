@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * The live strap link: scan for a heart-rate device, connect, subscribe to the standard Heart Rate
@@ -276,6 +277,16 @@ class BleHrService : Service() {
             // screen lists this instead of a menu of features Aeon hopes exist.
             runCatching { BleHr.rememberServices(applicationContext, g.services.orEmpty().map { it.uuid.toString() }) }
                 .onFailure { AppLog.e("ble", "Could not record the strap's services", it) }
+            // An inventory of the strap's own services, taken from what the device declared. Nothing
+            // here is read, written, subscribed to or authenticated: the properties and permissions
+            // are the device's own statement of what each characteristic would allow, which is how we
+            // learn whether anything is open without Zepp's handshake.
+            runCatching {
+                val lines = g.services.orEmpty()
+                    .filter { it.uuid !in Hrs.STANDARD }
+                    .flatMap { svc -> svc.characteristics.orEmpty().map { c -> describeChar(svc.uuid, c) } }
+                BleHr.rememberChars(applicationContext, lines)
+            }.onFailure { AppLog.e("ble", "Could not record the vendor characteristics", it) }
             val service = g.getService(Hrs.SERVICE)
             val ch = service?.getCharacteristic(Hrs.MEASUREMENT)
             if (ch == null) {
@@ -480,4 +491,35 @@ class BleHrService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
+}
+
+/**
+ * One line per characteristic a vendor service declared: its UUID, the properties the device reports,
+ * the permissions the device reports, and how many descriptors hang off it. Properties say what the
+ * characteristic does; permissions say whether the stack will require an encrypted or authenticated
+ * link before it allows it, which is the question that matters here.
+ */
+@Suppress("DEPRECATION")
+private fun describeChar(service: UUID, c: BluetoothGattCharacteristic): String {
+    fun props(p: Int) = buildList {
+        if (p and BluetoothGattCharacteristic.PROPERTY_READ != 0) add("READ")
+        if (p and BluetoothGattCharacteristic.PROPERTY_WRITE != 0) add("WRITE")
+        if (p and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0) add("WRITE_NO_RESPONSE")
+        if (p and BluetoothGattCharacteristic.PROPERTY_SIGNED_WRITE != 0) add("SIGNED_WRITE")
+        if (p and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0) add("NOTIFY")
+        if (p and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0) add("INDICATE")
+        if (p and BluetoothGattCharacteristic.PROPERTY_BROADCAST != 0) add("BROADCAST")
+    }.joinToString("|").ifEmpty { "none" }
+    fun perms(p: Int) = buildList {
+        if (p and BluetoothGattCharacteristic.PERMISSION_READ != 0) add("read")
+        if (p and BluetoothGattCharacteristic.PERMISSION_READ_ENCRYPTED != 0) add("read-encrypted")
+        if (p and BluetoothGattCharacteristic.PERMISSION_READ_ENCRYPTED_MITM != 0) add("read-encrypted-mitm")
+        if (p and BluetoothGattCharacteristic.PERMISSION_WRITE != 0) add("write")
+        if (p and BluetoothGattCharacteristic.PERMISSION_WRITE_ENCRYPTED != 0) add("write-encrypted")
+        if (p and BluetoothGattCharacteristic.PERMISSION_WRITE_ENCRYPTED_MITM != 0) add("write-encrypted-mitm")
+        if (p and BluetoothGattCharacteristic.PERMISSION_WRITE_SIGNED != 0) add("write-signed")
+    }.joinToString("|").ifEmpty { "none" }
+    return service.toString() + "  " + c.uuid.toString() +
+        "  props=" + props(c.properties) + "  perms=" + perms(c.permissions) +
+        "  descriptors=" + c.descriptors.orEmpty().size
 }

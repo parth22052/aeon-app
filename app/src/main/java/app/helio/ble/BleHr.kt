@@ -79,6 +79,23 @@ object BleHr {
 
     fun servicesAt(ctx: Context): Long = prefs(ctx).getLong("services_at", 0L)
 
+    /**
+     * What the strap's own, non-standard services declared on the last connection: each
+     * characteristic's UUID with the properties and permissions the device reported for it.
+     *
+     * This is an inventory and nothing else. Aeon does not read, write, subscribe to or authenticate
+     * against any of these characteristics: the list exists to say what the device claims to allow,
+     * which is the only way to know whether anything there is open without Zepp's handshake.
+     */
+    fun rememberChars(ctx: Context, lines: List<String>) {
+        prefs(ctx).edit().putString("chars", lines.joinToString("\n")).putLong("chars_at", System.currentTimeMillis()).apply()
+    }
+
+    fun chars(ctx: Context): List<String> =
+        prefs(ctx).getString("chars", null)?.split("\n")?.filter { it.isNotBlank() }.orEmpty()
+
+    fun charsAt(ctx: Context): Long = prefs(ctx).getLong("chars_at", 0L)
+
     fun forgetDevice(ctx: Context) {
         prefs(ctx).edit().remove("address").remove("name").apply()
     }

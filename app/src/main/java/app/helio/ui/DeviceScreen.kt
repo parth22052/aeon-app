@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.helio.R
 import app.helio.ble.BleHr
@@ -101,6 +102,8 @@ private class Dev(
     val batteryAt: Long?,
     val services: List<String>,
     val servicesAt: Long,
+    val vendorChars: List<String>,
+    val vendorCharsAt: Long,
     val state: BleHrState,
     val probe: String?,
     val connect: () -> Unit,
@@ -123,6 +126,8 @@ private fun rememberDev(): Dev {
     var battery by remember { mutableStateOf(BleHr.cachedBattery(ctx)) }
     var services by remember { mutableStateOf(BleHr.services(ctx)) }
     var servicesAt by remember { mutableStateOf(BleHr.servicesAt(ctx)) }
+    var vendorChars by remember { mutableStateOf(BleHr.chars(ctx)) }
+    var vendorCharsAt by remember { mutableStateOf(BleHr.charsAt(ctx)) }
     // A connect writes battery, services and the remembered device, so the section re-reads them when
     // the link state changes rather than showing what was true when the page opened.
     LaunchedEffect(state) {
@@ -130,6 +135,8 @@ private fun rememberDev(): Dev {
         battery = BleHr.cachedBattery(ctx)
         services = BleHr.services(ctx)
         servicesAt = BleHr.servicesAt(ctx)
+        vendorChars = BleHr.chars(ctx)
+        vendorCharsAt = BleHr.charsAt(ctx)
     }
     val needed = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
@@ -150,6 +157,7 @@ private fun rememberDev(): Dev {
         BleHr.forgetDevice(ctx)
         last = null
         services = emptyList()
+        vendorChars = emptyList()
         Unit
     }
     return Dev(
@@ -158,6 +166,8 @@ private fun rememberDev(): Dev {
         batteryAt = battery?.atMs,
         services = services,
         servicesAt = servicesAt,
+        vendorChars = vendorChars,
+        vendorCharsAt = vendorCharsAt,
         state = state,
         probe = probe,
         connect = connect,
@@ -351,6 +361,25 @@ fun DeviceControls(status: SyncStatus?, modifier: Modifier = Modifier) {
             }
         }
 
+        if (d.vendorChars.isNotEmpty()) {
+            AeonCard(tint = C.Teal) {
+                Label("Vendor services, read-only")
+                Spacer(Modifier.height(Space.s))
+                Text(
+                    "What the strap's own services declared when Aeon last connected" +
+                        (if (d.vendorCharsAt > 0) ", " + SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(d.vendorCharsAt)) else "") +
+                        ". Aeon sends nothing to them, reads nothing from them, and does not authenticate against them.",
+                    style = T.caption, color = C.Dim,
+                )
+                Spacer(Modifier.height(Space.s))
+                // Plain lines on purpose: this is an inventory for a person to read out, so the
+                // identifiers are shown as the device gave them rather than prettified.
+                d.vendorChars.forEach { line ->
+                    Text(line, style = T.caption.copy(fontSize = 10.sp, lineHeight = 13.sp), color = C.TextSoft)
+                    Spacer(Modifier.height(2.dp))
+                }
+            }
+        }
         AeonCard(tint = C.Teal) {
             Label("Settings that stay in Zepp")
             Spacer(Modifier.height(Space.s))

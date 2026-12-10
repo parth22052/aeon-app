@@ -22,6 +22,17 @@ object Hrs {
      */
     val IMMEDIATE_ALERT: UUID = UUID.fromString("00001802-0000-1000-8000-00805f9b34fb")
     val ALERT_LEVEL: UUID = UUID.fromString("00002a06-0000-1000-8000-00805f9b34fb")
+
+    /**
+     * The standard services Aeon knows by name. Anything else the strap declares is the vendor's own,
+     * and is only ever inventoried, never used.
+     */
+    val STANDARD: Set<UUID> = setOf(
+        UUID.fromString("00001800-0000-1000-8000-00805f9b34fb"), // Generic access
+        UUID.fromString("00001801-0000-1000-8000-00805f9b34fb"), // Generic attribute
+        UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb"), // Device information
+        SERVICE, BATTERY_SERVICE, IMMEDIATE_ALERT,
+    )
 }
 
 /** Sensor-contact state, as the measurement characteristic reports it. */
