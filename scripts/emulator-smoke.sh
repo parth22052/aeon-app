@@ -292,3 +292,17 @@ launch 22
 for t in Today Sleep Age Health You; do tap_text "$t"; sleep 2; shot "08-fontscale-1.3-$t"; done
 adb shell settings put system font_scale 1.0
 launch 18
+
+# ---- Design variants of Today. Same screen, same seeded day, same three rings; only the treatment
+# changes, which is the whole point: he is choosing a look, and every frame here is rendered by the
+# real app rather than drawn. The variant is read once per process, so each one needs a relaunch.
+for v in 1 2 3 4 5; do
+  adb shell settings put global aeon_today_variant $v
+  launch 14
+  on_app "variant-$v"
+  shot "12-variant-$v-top"
+  adb shell input swipe 160 560 160 320 240; sleep 2
+  shot "12-variant-$v-mid"
+done
+adb shell settings put global aeon_today_variant 0
+launch 12
