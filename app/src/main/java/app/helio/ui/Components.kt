@@ -221,7 +221,9 @@ fun Row2(label: String, value: String, valueColor: Color = C.Text, sub: String? 
             if (sub != null) Text(sub, style = T.caption, color = C.Dim)
         }
         Spacer(Modifier.width(14.dp))
-        Text(value, style = T.value, color = valueColor, textAlign = TextAlign.End, maxLines = 2)
+        // One line: a value that wraps breaks the row's alignment against its label. A value too long
+        // for the row is a bug the screenshot catches, not something the layout should absorb.
+        Text(value, style = T.value, color = valueColor, textAlign = TextAlign.End, maxLines = 1)
     }
 }
 
