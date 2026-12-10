@@ -136,6 +136,9 @@ for t in Today Sleep Age Health You; do tap_text "$t"; sleep 2; shot "04-data-$t
 # The info page's way out: a drawn X carrying the content description "Close", in a pinned bar inside
 # the status bar inset. Opened from the Health tab, then closed with the control itself, so the frames
 # prove the position, the tap target and that the tap lands rather than being argued from code.
+tap_text "You"; sleep 2
+tap_text "Strap controls"; sleep 2; shot 06-strap
+tap_text "Close"; sleep 2
 tap_text "Health"; sleep 2
 tap_text "i"; sleep 2; shot 05-info-close
 tap_text "Close"; sleep 2; shot 05-info-closed
