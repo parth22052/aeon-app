@@ -16,6 +16,9 @@ data class DailyMetrics(
     // Distance and energy. Distance can come from the phone's GPS during an outdoor session, not
     // from the strap (it has no GPS), so the UI must say which it is rather than comparing them.
     val distanceM: Double? = null,
+    // Which apps wrote the distance records behind distanceM, comma separated. The strap has no GPS,
+    // so an outdoor session's distance can come from the phone, and the UI says which it is.
+    val distanceOrigin: String? = null,
     val activeKcal: Double? = null,
     val totalKcal: Double? = null,
     // Sleep stages for the main sleep session, in minutes. Null = Zepp sent no stage detail for that
@@ -69,7 +72,7 @@ data class SyncStatus(
     @Upsert suspend fun setStatus(s: SyncStatus)
 }
 
-@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class], version = 6, exportSchema = false)
+@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class], version = 7, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): MetricsDao
     companion object {

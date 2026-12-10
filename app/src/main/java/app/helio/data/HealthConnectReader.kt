@@ -65,9 +65,14 @@ class HealthConnectReader(private val ctx: Context) {
             Period.ofDays(1))).associate { it.startTime.toLocalDate() to it.result[StepsRecord.COUNT_TOTAL]?.toInt() }
         // Separate requests per metric rather than one mixed request: a single unsupported metric
         // in a combined request fails the whole read, and a missing type must not cost us the rest.
-        val distance = hc.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
-            setOf(DistanceRecord.DISTANCE_TOTAL), range, Period.ofDays(1)))
-            .associate { it.startTime.toLocalDate() to it.result[DistanceRecord.DISTANCE_TOTAL]?.inMeters }
+        // Distance is summed from the records rather than aggregated, because each record carries the
+        // app that wrote it. The strap has no GPS, so an outdoor session's distance can come from the
+        // phone instead, and the screen has to be able to say which number it is showing.
+        val distanceRows = all(hc, DistanceRecord::class, range)
+        val distance = distanceRows.groupBy { it.startTime.atZone(zone).toLocalDate() }
+            .mapValues { e -> e.value.sumOf { it.distance.inMeters } }
+        val distanceOrigin = distanceRows.groupBy { it.startTime.atZone(zone).toLocalDate() }
+            .mapValues { e -> e.value.map { it.metadata.dataOrigin.packageName }.distinct() }
         // Calories are summed from the records rather than aggregated: the aggregate metric
         // constants differ between Health Connect client versions, and the record's own energy
         // field is the stable way in.
@@ -95,6 +100,7 @@ class HealthConnectReader(private val ctx: Context) {
                 wakeMinute = mainSleep[d]?.let { s -> s.endTime.atZone(zone).let { z -> z.hour * 60 + z.minute } },
                 strain = hrByDay[d]?.let { m -> app.helio.domain.Load.strainForDay(m.mapValues { it.value.average() }, dayResting, maxHr, profile.male, d == end) },
                 distanceM = distance[d],
+                distanceOrigin = distanceOrigin[d]?.let { origins -> origins.joinToString(",") },
                 activeKcal = activeKcal[d],
                 totalKcal = totalKcal[d],
                 deepMin = stageMin(mainSleep[d], SleepSessionRecord.STAGE_TYPE_DEEP),

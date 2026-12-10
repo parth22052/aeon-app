@@ -192,6 +192,7 @@ fun TodayScreen(days: List<DailyMetrics>, sample: Boolean, status: SyncStatus?, 
             }
         }
         StepsCard(days)
+        DistanceCard(days)
         AeonCard(tint = C.Blue) {
             Label("Insight")
             Spacer(Modifier.height(6.dp))
@@ -282,6 +283,60 @@ private fun StepsCard(days: List<DailyMetrics>) {
         }
         Spacer(Modifier.height(10.dp))
         Text("From your Helio, through Zepp. Days with no record stay blank.", style = T.caption, color = C.Dim)
+    }
+}
+
+/**
+ * Distance and energy. The strap has no GPS, so an outdoor session's distance can come from the
+ * phone, and that is a different number from anything the strap would say. The card names the source
+ * rather than leaving him to compare two distances and wonder which one moved.
+ */
+@Composable
+private fun DistanceCard(days: List<DailyMetrics>) {
+    val t = days.firstOrNull()
+    val km = t?.distanceM?.let { it / 1000.0 }
+    val source = t?.distanceOrigin?.let { distanceSourceLabel(it) }
+    AeonCard(tint = C.Teal) {
+        Label("Distance and energy")
+        Spacer(Modifier.height(6.dp))
+        if (km == null && t?.activeKcal == null && t?.totalKcal == null) {
+            Text(
+                "No distance or energy for today. Zepp sends distance for the sessions it tracks, and energy only if it writes it to Health Connect.",
+                style = T.body, color = C.Dim,
+            )
+        } else {
+            if (km != null) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("%.2f".format(km), style = T.metric, color = C.Text)
+                    Spacer(Modifier.width(8.dp))
+                    Text("km today", style = T.caption, color = C.Dim, modifier = Modifier.padding(bottom = 7.dp))
+                }
+                if (source != null) Text(source, style = T.caption, color = if (source.contains("phone")) C.Amber else C.Dim)
+            }
+            if (t?.activeKcal != null || t?.totalKcal != null) {
+                Hairline()
+                Row2("Active energy", t.activeKcal?.let { "%.0f kcal".format(it) } ?: "Not provided")
+                Hairline()
+                Row2("Total energy", t.totalKcal?.let { "%.0f kcal".format(it) } ?: "Not provided")
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "The strap has no GPS, so an outdoor session's distance can come from your phone instead. " +
+                "That is a different measurement from the strap's and will not match Zepp's number. " +
+                "Active energy is what you burned moving; total energy adds your resting burn.",
+            style = T.caption, color = C.Dim,
+        )
+    }
+}
+
+/** Which app wrote the distance records behind today's number. */
+private fun distanceSourceLabel(origins: String): String {
+    val parts = origins.split(",").filter { it.isNotBlank() }
+    return when {
+        parts.isEmpty() -> "Source not recorded"
+        parts.any { it.contains("zepp", ignoreCase = true) } -> "Measured by the strap, through Zepp"
+        else -> "Measured by the phone, not the strap"
     }
 }
 

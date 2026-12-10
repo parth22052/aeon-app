@@ -2,6 +2,7 @@ package app.helio
 
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.*
+import androidx.health.connect.client.units.Length
 import androidx.health.connect.client.units.Percentage
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
@@ -63,6 +64,9 @@ class SeedHealthConnectTest {
                     1 -> Triple(ExerciseSessionRecord.EXERCISE_TYPE_WALKING, 26L + wiggle * 2, "Walk")
                     else -> Triple(ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING, 45L, "Strength")
                 }
+                // Distance written by the seed app, not Zepp: on the phone that is what an outdoor
+                // session's distance looks like, which is the case the screen has to label honestly.
+                recs += DistanceRecord(s0, off, s0.plus(Duration.ofMinutes(mins)), off, Length.meters(3200.0 + wiggle * 220))
                 recs += ExerciseSessionRecord(
                     startTime = s0, startZoneOffset = off,
                     endTime = s0.plus(Duration.ofMinutes(mins)), endZoneOffset = off,
