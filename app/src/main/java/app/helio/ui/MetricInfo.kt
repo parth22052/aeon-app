@@ -149,21 +149,21 @@ object Info {
         ),
         "spo2" to MetricInfo(
             title = "Oxygen saturation",
-            what = "Blood oxygen from your overnight readings.",
+            what = "Average blood oxygen from the readings shared for this day.",
             band = "95 to 100%",
             means = "Below that is worth a doctor's look if it repeats. A wrist sensor is less accurate than a fingertip one.",
             sourceName = MEDLINEPLUS_SPO2, sourceUrl = MEDLINEPLUS_SPO2_URL,
             perms = listOf("oxygen_saturation"),
-            whenEmpty = "No overnight oxygen reading was recorded for today.",
+            whenEmpty = "No blood oxygen reading has been shared for today.",
         ),
         "breathing" to MetricInfo(
             title = "Breathing rate",
-            what = "Breaths per minute, averaged overnight.",
+            what = "Breaths per minute, averaged across the readings shared for this day.",
             band = "12 to 20 per minute",
             means = "Normal for an adult at rest. It is higher when you are awake and active.",
             sourceName = MEDLINEPLUS_RESP, sourceUrl = MEDLINEPLUS_RESP_URL,
             perms = listOf("respiratory_rate"),
-            whenEmpty = "No breathing rate was recorded overnight.",
+            whenEmpty = "No breathing rate has been shared for today.",
         ),
         "skin_temp" to MetricInfo(
             title = "Skin temperature",
@@ -265,7 +265,7 @@ private data class TodayState(
 )
 
 private fun todayState(key: String, days: List<DailyMetrics>, profile: Profile): TodayState {
-    val day = days.firstOrNull()
+    val day = days.firstOrNull { it.day == java.time.LocalDate.now().toString() }
     return when (key) {
     "steps" -> TodayState(true, day?.steps != null, day?.stepsSrc)
     "distance" -> TodayState(true, day?.distanceM != null, day?.distanceOrigin)
@@ -280,7 +280,7 @@ private fun todayState(key: String, days: List<DailyMetrics>, profile: Profile):
         val inputs = listOf(day?.hrvSrc, day?.restingHrSrc, day?.respSrc, day?.sleepSrc)
         TodayState(
             known = true,
-            present = day?.hrvMs != null && day?.restingHr != null,
+            present = day != null && app.helio.domain.ReadinessModel.compute(days, profile) is app.helio.domain.Readiness.Scored,
             src = inputs.firstOrNull { Origins.isMarked(it) },
             strap = false,
         )
@@ -343,12 +343,13 @@ fun InfoPage(
                 // The card used to carry this as a line under the value, which made the note about a
                 // number as loud as the number. Here it is the answer to the only question a dash or
                 // a foreign number raises, and it costs one tap.
-                val day = days.firstOrNull()
+                val day = days.firstOrNull { it.day == java.time.LocalDate.now().toString() }
                 val state = todayState(key, days, LocalProfile.current)
                 val refused = p.perms.any { perm -> missing.any { it.replace("_", "") == perm.replace("_", "") } }
                 val note = when {
-                    refused -> "This phone has not given Aeon access to this, so there is nothing to show. " +
-                        "Turn it on in Health Connect, then sync."
+                    refused && !state.present -> "Review access for this metric in Health Connect, then sync."
+                    key == "readiness" && !state.present && day?.hrvMs != null && day.restingHr != null ->
+                        "Aeon needs about seven prior nights of resting heart rate and HRV to establish your baseline."
                     !state.known -> null
                     !state.present -> p.whenEmpty
                     Origins.marker(state.src) != null -> "Today's value came ${Origins.marker(state.src)}."

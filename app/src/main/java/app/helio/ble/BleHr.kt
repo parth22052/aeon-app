@@ -41,6 +41,9 @@ object BleHr {
      */
     data class CachedBattery(val percent: Int, val atMs: Long)
 
+    private val latestBattery = MutableStateFlow<CachedBattery?>(null)
+    val batteryReadings = latestBattery.asStateFlow()
+
     fun cachedBattery(ctx: Context): CachedBattery? {
         val p = prefs(ctx)
         val pct = p.getInt("battery_pct", -1)
@@ -50,6 +53,7 @@ object BleHr {
 
     fun rememberBattery(ctx: Context, percent: Int, atMs: Long = System.currentTimeMillis()) {
         prefs(ctx).edit().putInt("battery_pct", percent).putLong("battery_at", atMs).apply()
+        latestBattery.value = CachedBattery(percent, atMs)
     }
 
     fun lastDevice(ctx: Context): BleDevice? {

@@ -44,13 +44,17 @@ import kotlinx.coroutines.delay
  * current heart rate; the card says it has nothing rather than leaving the last number on screen.
  */
 @Composable
-fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
+fun LiveHrCard(onOpenStrap: () -> Unit = {}, onBatteryInfo: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val state by BleHr.state.collectAsStateWithLifecycle()
-    val probe by BleHr.probe.collectAsStateWithLifecycle()
+    val latestBattery by BleHr.batteryReadings.collectAsStateWithLifecycle()
+    val savedBattery = remember(ctx) { BleHr.cachedBattery(ctx) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) { now = System.currentTimeMillis(); delay(2_000) }
+    val live = state is BleHrState.Live
+    LaunchedEffect(live) {
+        if (live) {
+            while (true) { now = System.currentTimeMillis(); delay(2_000) }
+        }
     }
 
     val needed = remember {
@@ -72,7 +76,7 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
     // number is drawn at display scale, and the state, the battery and the button sit under it.
     AeonCard(tint = C.Teal, hero = true) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Label("Heart rate")
+            Label("Live heart rate")
             Spacer(Modifier.weight(1f))
             Text("Bluetooth", style = T.caption, color = C.Dim)
         }
@@ -100,12 +104,6 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
                     Text("The strap is not detecting skin contact, so this reading may be wrong.", style = T.caption, color = C.Amber)
                 }
                 Spacer(Modifier.height(Space.s))
-                // Null means the strap exposed no Battery Service, which is a fact worth printing.
-                Row2(
-                    "Strap battery",
-                    s.battery?.let { "$it%" } ?: "not provided",
-                    valueSlot = { BatteryBar(s.battery) },
-                )
                 Spacer(Modifier.height(Space.m))
                 GlassButton("Stop live heart rate", { BleHrService.stop(ctx) }, primary = false)
 
@@ -164,27 +162,9 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
                 Text("This phone has no Bluetooth LE, so the strap's live heart rate cannot be read here. Everything else still comes from Health Connect.", style = T.body, color = C.TextSoft)
             }
             BleHrState.Idle -> {
-                // The same anchor as the live state: a big dash where the number goes. Without it
-                // the card collapses to a paragraph and a button, and the screen loses the one
-                // element it is supposed to be about.
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        "\u2014",
-                        style = T.display.copy(fontSize = 96.sp, lineHeight = 100.sp, letterSpacing = (-3).sp),
-                        color = C.Dim, maxLines = 1,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "not connected", style = T.body, color = C.Dim,
-                        modifier = Modifier.padding(bottom = 14.dp),
-                    )
-                }
-                Spacer(Modifier.height(Space.s))
-                Text(
-                    "The strap can send heart rate straight to Aeon over Bluetooth, without waiting for Zepp to write it. " +
-                        "Heart rate only: sleep, HRV, oxygen, steps and energy stay on Health Connect.",
-                    style = T.caption, color = C.TextSoft,
-                )
+                Text("Strap disconnected", style = T.headline, color = C.Text)
+                Spacer(Modifier.height(Space.xs))
+                Text("Connect to see your pulse as it arrives.", style = T.body, color = C.TextSoft)
                 Spacer(Modifier.height(Space.m))
                 if (last != null) {
                     GlassButton("Reconnect ${last.name}", { BleHrService.connect(ctx, last) })
@@ -195,6 +175,16 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
                 }
             }
         }
+        val cached = latestBattery ?: savedBattery
+        val battery = cached?.percent ?: (state as? BleHrState.Live)?.battery
+        Spacer(Modifier.height(Space.m))
+        Hairline()
+        Row2("Strap battery", battery?.let { "$it%" } ?: "—",
+            sub = cached?.let { "Read ${batteryWhen(it.atMs)}" },
+            infoKey = if (onBatteryInfo != null) "battery" else null,
+            onInfo = { onBatteryInfo?.invoke() },
+            valueSlot = { BatteryBar(battery) })
+
     }
 }
 

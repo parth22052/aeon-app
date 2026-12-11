@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -119,7 +121,9 @@ class MainActivity : ComponentActivity() {
                             app.helio.ble.BleHrService.batteryOnce(ctx)
                         }
                     }
-                    var tab by remember { mutableStateOf(Tab.Today) }
+                    val tabState = rememberSaveableStateHolder()
+                    var hcOpen by rememberSaveable { mutableStateOf(false) }
+                    var tab by rememberSaveable { mutableStateOf(Tab.Today) }
                     // Tabs already opened once. The card reveal is for a screen's first appearance,
                     // not for navigation between screens the user has already seen; without this the
                     // whole stagger re-ran on every tab switch, which is the animation a user meets
@@ -127,12 +131,12 @@ class MainActivity : ComponentActivity() {
                     var visited by remember { mutableStateOf(setOf<Tab>()) }
                     val animateReveal = remember(tab) { tab !in visited }
                     LaunchedEffect(tab) { if (tab !in visited) visited = visited + tab }
-                    var settings by remember { mutableStateOf(false) }
+                    var settings by rememberSaveable { mutableStateOf(false) }
                     // The device lives on You now, so a request from another screen bumps this and You
                     // scrolls its device section into view instead of pushing a screen that is gone.
                     var deviceFocus by remember { mutableStateOf(0) }
                     // Which metric's info page is open, if any. One page at a time, over everything.
-                    var infoKey by remember { mutableStateOf<String?>(null) }
+                    var infoKey by rememberSaveable { mutableStateOf<String?>(null) }
                     var granted by remember { mutableStateOf(false) }
                     // What the phone has not granted, as short names. "Granted" on a phone holding
                     // three of eleven was a claim the screen could not support: the app reads what it
@@ -264,12 +268,16 @@ class MainActivity : ComponentActivity() {
                                             (slideOutHorizontally(slide) { -dir * it / 6 } +
                                                 fadeOut(tween(Motion.exitMs, easing = Ease.out)))
                                     }, label = "tab") { t ->
-                                        when (t) {
-                                            Tab.Today -> TodayScreen(days, false, status, missing, { tab = it }, onInfo = { infoKey = it })
-                                            Tab.Sleep -> SleepScreen(days, false, spo2Samples, onInfo = { infoKey = it })
-                                            Tab.Age -> AgeScreen(days, false)
-                                            Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing, skinTempOk, onInfo = { infoKey = it }, onStrap = { tab = Tab.You; deviceFocus++ })
-                                            Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false, deviceFocus = deviceFocus)
+                                        tabState.SaveableStateProvider(t.name) {
+                                            when (t) {
+                                                Tab.Today -> TodayScreen(days, false, status, missing, { tab = it },
+                                                    onConnection = { tab = Tab.You; hcOpen = true },
+                                                    onStrap = { tab = Tab.You; deviceFocus++ }, onInfo = { infoKey = it })
+                                                Tab.Sleep -> SleepScreen(days, false, spo2Samples, onInfo = { infoKey = it })
+                                                Tab.Age -> AgeScreen(days, false)
+                                                Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing, skinTempOk, onInfo = { infoKey = it }, onStrap = { tab = Tab.You; deviceFocus++ })
+                                                Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false, deviceFocus = deviceFocus, hcOpen = hcOpen, setHcOpen = { hcOpen = it })
+                                            }
                                         }
                                     }
                                     }

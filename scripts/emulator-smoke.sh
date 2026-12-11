@@ -117,7 +117,8 @@ launch 22
 # Connect's own approval, which only its UI gives. Without this the app reports "no access" and
 # every frame is the empty state, which is how the previous run lost the full-data frames.
 grant_hc() {
-  tap_text "Grant access"; sleep 4
+  tap_text "Connection details"
+  tap_text "Choose permissions"; sleep 4
   tap_text "Get started"; sleep 4
   tap_text "Allow all"; sleep 2
   tap_text "Allow"; sleep 3
