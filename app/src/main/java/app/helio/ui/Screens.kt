@@ -744,6 +744,14 @@ fun HealthScreen(
 
 @Composable
 fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample> = emptyList(), onInfo: (String) -> Unit = {}) {
+    // A design variant replaces this screen wholesale, the same way it does for Today, so a set of
+    // frames can show whether a direction holds together on a second screen. The shipped screen is
+    // what runs whenever the setting is absent.
+    val variant = rememberTodayVariant()
+    if (variant != TodayVariant.SHIPPED) {
+        VariantSleep(variant, days, {}) { onInfo(it) }
+        return
+    }
     val week = days.take(7)
     val debt = Scores.sleepDebtMinutes(days, LocalProfile.current.sleepNeedMin)
     val consistency = Insights.sleepConsistency(days)

@@ -303,6 +303,12 @@ for v in 1 2 3 4 5 6 7 8 9 10 11 12; do
   shot "12-variant-$v-top"
   adb shell input swipe 160 560 160 320 240; sleep 2
   shot "12-variant-$v-mid"
+  # The second screen. A direction that only works when the content happens to be one big score
+  # falls apart on Sleep, which has a stage timeline and per-stage rows, so every variant is
+  # captured there too.
+  tap_text "Sleep"; sleep 2
+  shot "13-sleep-variant-$v"
+  tap_text "Today"; sleep 1
 done
 adb shell settings put global aeon_today_variant 0
 launch 12
