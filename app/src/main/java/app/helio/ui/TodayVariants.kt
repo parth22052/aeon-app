@@ -1566,3 +1566,344 @@ private fun PillIcon(kind: PillIconKind, color: Color, side: Dp) {
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// The second screen. Each direction renders Sleep in its own idiom, from the same night, so the set
+// can be judged as a system rather than as one pretty screen. Sleep is the hard test on purpose: it
+// has a stage timeline, per-stage rows and a nightly number, so a direction that only works when the
+// content happens to be one big score falls apart here.
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+fun VariantSleep(
+    variant: TodayVariant,
+    days: List<DailyMetrics>,
+    go: (Tab) -> Unit,
+    onInfo: (String) -> Unit,
+) {
+    val t = days.firstOrNull()
+    val p = paletteFor(variant, null)
+    val weekday = remember { SimpleDateFormat("EEEE", Locale.getDefault()).format(Date()) }
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxSize().background(p.bg)) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            when (variant.dir) {
+                VDir.HERO -> SleepHero(v, p, days, t, weekday, onInfo)
+                VDir.TILES -> SleepTiles(v, p, days, t, weekday, onInfo)
+                VDir.WEEK -> SleepWeek(v, p, days, t, weekday, onInfo)
+                VDir.RINGS -> SleepRings(v, p, t, weekday, onInfo)
+                VDir.EDITORIAL -> SleepEditorial(v, p, days, t, weekday, onInfo)
+                VDir.INSTRUMENT -> SleepInstrument(v, p, t, weekday, onInfo)
+                VDir.SHIPPED -> Unit
+            }
+            Spacer(Modifier.height(170.dp))
+        }
+        Box(Modifier.align(Alignment.BottomCenter)) { BottomFade(p.bg) }
+    }
+}
+
+private fun sleepFrac(m: Int?): Float? = m?.let { (it / 480f).coerceIn(0f, 1f) }
+
+/** The night as one band of stage blocks. */
+@Composable
+private fun StageBand(p: VPal, t: DailyMetrics?, height: Dp = 16.dp) {
+    val total = listOfNotNull(t?.lightMin, t?.deepMin, t?.remMin, t?.awakeMin).sum()
+    Row(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(height / 2))) {
+        if (total <= 0) {
+            Box(Modifier.fillMaxWidth().fillMaxHeight().background(p.track))
+        } else {
+            listOf(
+                (t?.lightMin ?: 0) to p.accent.copy(alpha = 0.40f),
+                (t?.deepMin ?: 0) to p.accent2,
+                (t?.remMin ?: 0) to p.accent,
+                (t?.awakeMin ?: 0) to p.dim.copy(alpha = 0.45f),
+            ).forEach { (m, c) ->
+                if (m > 0) Box(Modifier.weight(m.toFloat()).fillMaxHeight().background(c))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SleepHero(v: TodayVariant, p: VPal, days: List<DailyMetrics>, t: DailyMetrics?, weekday: String, onInfo: (String) -> Unit) {
+    Box(Modifier.fillMaxWidth().height(430.dp)) {
+        HeroField(p, Modifier.fillMaxSize(), scrimTo = p.bg)
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 22.dp)) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Text("Sleep", fontSize = 23.sp, fontWeight = FontWeight.SemiBold, color = p.text, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                FrameTag(v, p, weekday)
+            }
+            Spacer(Modifier.weight(1f))
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Text("LAST NIGHT", fontSize = 10.sp, letterSpacing = 1.6.sp, color = p.soft.copy(alpha = 0.85f), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(
+                    fmtSleep(t?.sleepMinutes), fontSize = 62.sp, lineHeight = 66.sp,
+                    fontWeight = FontWeight.Light, color = p.text, letterSpacing = (-2.4).sp, maxLines = 1,
+                )
+                Text(bedWake(t), style = T.caption, color = p.soft.copy(alpha = 0.75f), maxLines = 1)
+            }
+            Spacer(Modifier.height(34.dp))
+        }
+    }
+    Column(
+        Modifier.fillMaxWidth().offset(y = (-26).dp).background(p.bg, RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).padding(horizontal = 20.dp),
+    ) {
+        Spacer(Modifier.height(9.dp))
+        Box(Modifier.align(Alignment.CenterHorizontally).size(width = 40.dp, height = 4.dp).clip(CircleShape).background(p.track))
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth().offset(y = (-44).dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HeroPill(p, PillIconKind.MOON, t?.deepMin?.let { fmtGap(it) } ?: "—", "Deep", Modifier.weight(1f)) { onInfo("sleep") }
+            HeroPill(p, PillIconKind.MOON, t?.lightMin?.let { fmtGap(it) } ?: "—", "Light", Modifier.weight(1f)) { onInfo("sleep") }
+            HeroPill(p, PillIconKind.MOON, t?.remMin?.let { fmtGap(it) } ?: "—", "REM", Modifier.weight(1f)) { onInfo("sleep") }
+        }
+        Spacer(Modifier.height(4.dp))
+        StageBand(p, t)
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            HeroStat(p, "Deep", t?.deepMin?.let { fmtGap(it) } ?: "—", "", Modifier.weight(1f)) { onInfo("sleep") }
+            HeroStat(p, "REM", t?.remMin?.let { fmtGap(it) } ?: "—", "", Modifier.weight(1f)) { onInfo("sleep") }
+        }
+    }
+}
+
+@Composable
+private fun SleepTiles(v: TodayVariant, p: VPal, days: List<DailyMetrics>, t: DailyMetrics?, weekday: String, onInfo: (String) -> Unit) {
+    val week = remember(days) { days.take(7).reversed() }
+    Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Sleep", style = T.title, color = p.text, maxLines = 1)
+            Spacer(Modifier.weight(1f))
+            FrameTag(v, p, weekday)
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.card).border(1.dp, p.rim, RoundedCornerShape(20.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("LAST NIGHT", fontSize = 10.sp, letterSpacing = 1.4.sp, color = p.dim, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Spacer(Modifier.height(2.dp))
+                Text(fmtSleep(t?.sleepMinutes), fontSize = 42.sp, lineHeight = 46.sp, fontWeight = FontWeight.Bold, color = p.text, letterSpacing = (-1.6).sp, maxLines = 1)
+                Text(bedWake(t), style = T.caption, color = p.dim, maxLines = 1)
+            }
+            MiniRing(sleepFrac(t?.sleepMinutes), p.accent, p.track, 52.dp, 5.dp)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MetricTile(p, "Deep", t?.deepMin?.let { fmtGap(it) } ?: "—", "", week.map { it.deepMin?.toDouble() }, p.accent2, null, Modifier.weight(1f)) { onInfo("sleep") }
+            MetricTile(p, "REM", t?.remMin?.let { fmtGap(it) } ?: "—", "", week.map { it.remMin?.toDouble() }, p.accent, null, Modifier.weight(1f)) { onInfo("sleep") }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MetricTile(p, "Light", t?.lightMin?.let { fmtGap(it) } ?: "—", "", week.map { it.lightMin?.toDouble() }, p.accent.copy(alpha = 0.55f), null, Modifier.weight(1f)) { onInfo("sleep") }
+            MetricTile(p, "Awake", t?.awakeMin?.let { fmtGap(it) } ?: "—", "", week.map { it.awakeMin?.toDouble() }, p.dim, null, Modifier.weight(1f)) { onInfo("sleep") }
+        }
+        Spacer(Modifier.height(12.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.card).border(1.dp, p.rim, RoundedCornerShape(20.dp)).padding(16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Sleep a night", style = T.label, color = p.soft, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                Text("7 days", style = T.caption, color = p.dim, maxLines = 1)
+            }
+            Spacer(Modifier.height(14.dp))
+            Spark(week.map { it.sleepMinutes?.toDouble() }, p.accent, Modifier.fillMaxWidth().height(64.dp))
+        }
+    }
+}
+
+@Composable
+private fun SleepWeek(v: TodayVariant, p: VPal, days: List<DailyMetrics>, t: DailyMetrics?, weekday: String, onInfo: (String) -> Unit) {
+    val chrono = remember(days) { days.take(7).reversed() }
+    val labels = remember(days) { chrono.map { dayLabel(it.day) } }
+    val peak = remember(chrono) { chrono.mapNotNull { it.sleepMinutes }.maxOrNull() ?: 480 }
+    Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text("Sleep", style = T.title, color = p.text, maxLines = 1)
+                Text("Seven nights", style = T.caption, color = p.dim, maxLines = 1)
+            }
+            FrameTag(v, p, weekday)
+        }
+        Spacer(Modifier.height(18.dp))
+        Segmented(p, listOf("Week", "Month", "Year"), 0)
+        Spacer(Modifier.height(24.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Text(fmtSleep(t?.sleepMinutes), fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, color = p.text, letterSpacing = (-1.4).sp, maxLines = 1)
+            Text("last night", style = T.caption, color = p.dim, modifier = Modifier.padding(bottom = 7.dp, start = 6.dp))
+            Spacer(Modifier.weight(1f))
+            Text("need 8h", style = T.caption, color = p.dim, maxLines = 1)
+        }
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.fillMaxWidth().height(200.dp)) {
+            Canvas(Modifier.fillMaxSize()) {
+                val n = chrono.size.coerceAtLeast(1)
+                val slot = size.width / n
+                val barW = slot * 0.46f
+                val base = size.height
+                val needY = base - (480f / peak.toFloat()).coerceIn(0.15f, 1f) * (base - 6.dp.toPx())
+                var x = 0f
+                while (x < size.width) {
+                    drawLine(p.dim.copy(alpha = 0.55f), Offset(x, needY), Offset((x + 6.dp.toPx()).coerceAtMost(size.width), needY), 1.dp.toPx())
+                    x += 11.dp.toPx()
+                }
+                chrono.forEachIndexed { i, d ->
+                    val cx = slot * i + slot / 2f
+                    val m = d.sleepMinutes
+                    if (m == null) {
+                        drawLine(p.track, Offset(cx - barW / 2, base - 2.dp.toPx()), Offset(cx + barW / 2, base - 2.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
+                    } else {
+                        val h = (m / peak.toFloat()).coerceIn(0.04f, 1f) * (base - 6.dp.toPx())
+                        val top = base - h
+                        val shape = androidx.compose.ui.geometry.CornerRadius(barW / 2.6f)
+                        if (i == chrono.lastIndex) {
+                            drawRoundRect(Brush.verticalGradient(listOf(p.accent2, p.accent), startY = top, endY = base), topLeft = Offset(cx - barW / 2, top), size = Size(barW, h), cornerRadius = shape)
+                        } else {
+                            drawRoundRect(p.track, topLeft = Offset(cx - barW / 2, top), size = Size(barW, h), cornerRadius = shape)
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth()) {
+            labels.forEachIndexed { i, l ->
+                Text(l, style = T.caption, fontSize = 10.sp, color = if (i == labels.lastIndex) p.text else p.dim, textAlign = TextAlign.Center, modifier = Modifier.weight(1f), maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        WeekRow(p, "Average", avgOf(days) { it.sleepMinutes?.toDouble() }?.let { fmtSleep(it.roundToInt()) } ?: "—", "a night")
+        WeekRow(p, "Deep", avgOf(days) { it.deepMin?.toDouble() }?.let { fmtGap(it.roundToInt()) } ?: "—", "a night")
+        WeekRow(p, "REM", avgOf(days) { it.remMin?.toDouble() }?.let { fmtGap(it.roundToInt()) } ?: "—", "a night")
+        WeekRow(p, "Awake", avgOf(days) { it.awakeMin?.toDouble() }?.let { fmtGap(it.roundToInt()) } ?: "—", "a night")
+    }
+}
+
+@Composable
+private fun SleepRings(v: TodayVariant, p: VPal, t: DailyMetrics?, weekday: String, onInfo: (String) -> Unit) {
+    Box(Modifier.fillMaxWidth().height(470.dp)) {
+        HeroField(p, Modifier.fillMaxSize(), scrimTo = p.card)
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Sleep", style = T.label, color = p.dim, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                FrameTag(v, p, weekday)
+            }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(190.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val sw = 12.dp.toPx()
+                        val inset = sw / 2f
+                        val sz = Size(size.width - sw, size.height - sw)
+                        drawArc(p.track.copy(alpha = 0.5f), 0f, 360f, false, Offset(inset, inset), sz, style = Stroke(sw, cap = StrokeCap.Round))
+                        val f = sleepFrac(t?.sleepMinutes) ?: 0f
+                        if (f > 0.01f) {
+                            drawArc(Brush.linearGradient(listOf(p.accent, p.accent2), start = Offset(0f, 0f), end = Offset(size.width, size.height)), -90f, 360f * f, false, Offset(inset, inset), sz, style = Stroke(sw, cap = StrokeCap.Round))
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(fmtSleep(t?.sleepMinutes), fontSize = 30.sp, fontWeight = FontWeight.Light, color = p.text, letterSpacing = (-1.2).sp, maxLines = 1)
+                        Text(bedWake(t), fontSize = 9.sp, color = p.dim, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(22.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                BigRing(p, (t?.deepMin ?: 0) / 480f, t?.deepMin?.let { fmtGap(it) } ?: "—", "Deep") { onInfo("sleep") }
+                BigRing(p, (t?.lightMin ?: 0) / 480f, t?.lightMin?.let { fmtGap(it) } ?: "—", "Light") { onInfo("sleep") }
+                BigRing(p, (t?.remMin ?: 0) / 480f, t?.remMin?.let { fmtGap(it) } ?: "—", "REM") { onInfo("sleep") }
+            }
+            Spacer(Modifier.weight(0.5f))
+        }
+    }
+    Column(Modifier.fillMaxWidth().offset(y = (-36).dp).background(p.card, RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)).padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.align(Alignment.CenterHorizontally).size(width = 40.dp, height = 4.dp).clip(CircleShape).background(p.track))
+        Spacer(Modifier.height(20.dp))
+        StageBand(p, t, 20.dp)
+        Spacer(Modifier.height(18.dp))
+        WeekRow(p, "Deep", t?.deepMin?.let { fmtGap(it) } ?: "—", "")
+        WeekRow(p, "Light", t?.lightMin?.let { fmtGap(it) } ?: "—", "")
+        WeekRow(p, "REM", t?.remMin?.let { fmtGap(it) } ?: "—", "")
+        WeekRow(p, "Awake", t?.awakeMin?.let { fmtGap(it) } ?: "—", "")
+    }
+}
+
+@Composable
+private fun SleepEditorial(v: TodayVariant, p: VPal, days: List<DailyMetrics>, t: DailyMetrics?, weekday: String, onInfo: (String) -> Unit) {
+    val date = remember { SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date()) }
+    Column(Modifier.statusBarsPadding().padding(horizontal = 26.dp)) {
+        Spacer(Modifier.height(22.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Text(date.uppercase(Locale.getDefault()), fontSize = 10.sp, letterSpacing = 1.8.sp, color = p.dim, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Spacer(Modifier.weight(1f))
+            FrameTag(v, p, weekday)
+        }
+        Spacer(Modifier.height(30.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(fmtSleep(t?.sleepMinutes), fontFamily = EditorialSerif, fontSize = 82.sp, lineHeight = 88.sp, color = p.text, maxLines = 1)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.padding(bottom = 16.dp)) {
+                Text("asleep", fontFamily = EditorialSerif, fontStyle = FontStyle.Italic, fontSize = 16.sp, color = p.soft, maxLines = 1)
+                Text(bedWake(t), fontSize = 10.sp, letterSpacing = 0.6.sp, color = p.dim, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Rule(p.rim)
+        EditRow(p, "Deep", t?.deepMin?.let { fmtGap(it) } ?: "—", "")
+        EditRow(p, "Light", t?.lightMin?.let { fmtGap(it) } ?: "—", "")
+        EditRow(p, "REM", t?.remMin?.let { fmtGap(it) } ?: "—", "")
+        EditRow(p, "Awake", t?.awakeMin?.let { fmtGap(it) } ?: "—", "")
+        Spacer(Modifier.height(26.dp))
+        Text("The night", fontFamily = EditorialSerif, fontSize = 26.sp, color = p.text, maxLines = 1)
+        Spacer(Modifier.height(14.dp))
+        StageBand(p, t, 20.dp)
+        Spacer(Modifier.height(24.dp))
+        Text(
+            "Seven nights, averaged: " + (avgOf(days) { it.sleepMinutes?.toDouble() }?.let { fmtSleep(it.roundToInt()) } ?: "—") + ".",
+            fontFamily = EditorialSerif, fontSize = 18.sp, lineHeight = 28.sp, color = p.soft,
+        )
+    }
+}
+
+@Composable
+private fun SleepInstrument(v: TodayVariant, p: VPal, t: DailyMetrics?, weekday: String, onInfo: (String) -> Unit) {
+    Column(Modifier.statusBarsPadding().padding(horizontal = 18.dp)) {
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("AEON / SLEEP", fontFamily = Mono, fontSize = 10.sp, letterSpacing = 2.sp, color = p.dim, maxLines = 1)
+            Spacer(Modifier.weight(1f))
+            FrameTag(v, p, weekday)
+        }
+        Spacer(Modifier.height(20.dp))
+        Box(Modifier.fillMaxWidth().height(250.dp)) {
+            Canvas(Modifier.fillMaxSize()) {
+                val step = 24.dp.toPx()
+                var x = 0f
+                while (x < size.width) {
+                    drawLine(p.rim.copy(alpha = 0.35f), Offset(x, 0f), Offset(x, size.height), 1f)
+                    x += step
+                }
+            }
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                TickRing(p, sleepFrac(t?.sleepMinutes), fmtSleep(t?.sleepMinutes), "ASLEEP") { onInfo("sleep") }
+                TickRing(p, (t?.deepMin ?: 0) / 480f, t?.deepMin?.let { fmtGap(it) } ?: "—", "DEEP") { onInfo("sleep") }
+                TickRing(p, (t?.remMin ?: 0) / 480f, t?.remMin?.let { fmtGap(it) } ?: "—", "REM") { onInfo("sleep") }
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("STAGE TIMELINE", fontFamily = Mono, fontSize = 9.sp, letterSpacing = 1.6.sp, color = p.dim, maxLines = 1)
+        Spacer(Modifier.height(10.dp))
+        StageBand(p, t, 18.dp)
+        Spacer(Modifier.height(22.dp))
+        ReadoutRow(p, "BED", bedWake(t).substringBefore(" —"), "")
+        ReadoutRow(p, "WAKE", bedWake(t).substringAfter(" — "), "")
+        ReadoutRow(p, "ASLEEP", fmtSleep(t?.sleepMinutes), "h m")
+        ReadoutRow(p, "DEEP", t?.deepMin?.let { fmtGap(it) } ?: "—", "")
+        ReadoutRow(p, "LIGHT", t?.lightMin?.let { fmtGap(it) } ?: "—", "")
+        ReadoutRow(p, "REM", t?.remMin?.let { fmtGap(it) } ?: "—", "")
+        ReadoutRow(p, "AWAKE", t?.awakeMin?.let { fmtGap(it) } ?: "—", "")
+    }
+}
