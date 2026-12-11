@@ -1576,18 +1576,18 @@ private fun PillIcon(kind: PillIconKind, color: Color, side: Dp) {
 
 @Composable
 fun VariantSleep(
-    variant: TodayVariant,
+    v: TodayVariant,
     days: List<DailyMetrics>,
     go: (Tab) -> Unit,
     onInfo: (String) -> Unit,
 ) {
     val t = days.firstOrNull()
-    val p = paletteFor(variant, null)
+    val p = paletteFor(v, null)
     val weekday = remember { SimpleDateFormat("EEEE", Locale.getDefault()).format(Date()) }
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize().background(p.bg)) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            when (variant.dir) {
+            when (v.dir) {
                 VDir.HERO -> SleepHero(v, p, days, t, weekday, onInfo)
                 VDir.TILES -> SleepTiles(v, p, days, t, weekday, onInfo)
                 VDir.WEEK -> SleepWeek(v, p, days, t, weekday, onInfo)
