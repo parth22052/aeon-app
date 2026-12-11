@@ -296,7 +296,7 @@ launch 18
 # ---- Design variants of Today. Same screen, same seeded day, same three rings; only the treatment
 # changes, which is the whole point: he is choosing a look, and every frame here is rendered by the
 # real app rather than drawn. The variant is read once per process, so each one needs a relaunch.
-for v in 1 2 3 4 5 6 7 8 9; do
+for v in 1 2 3 4 5 6 7 8 9 10 11 12; do
   adb shell settings put global aeon_today_variant $v
   launch 14
   on_app "variant-$v"
