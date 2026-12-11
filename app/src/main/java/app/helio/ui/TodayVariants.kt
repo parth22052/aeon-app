@@ -140,6 +140,15 @@ private val Mono = FontFamily.Monospace
 fun paletteFor(v: TodayVariant, readiness: Int?): VPal {
     val low = (readiness ?: 60) < 60
     return when (v) {
+        // The shipped screen never asks for a palette; the branch exists so this when is exhaustive
+        // and a new direction cannot be added without deciding its colours.
+        TodayVariant.SHIPPED -> VPal(
+            bg = Color(0xFF070A10), card = Color(0xFF131A25), text = Color(0xFFF2F5F9),
+            soft = Color(0xFFC2CBD9), dim = Color(0xFF8A93A3), accent = Color(0xFF4DF0B0), accent2 = Color(0xFF5AA7FF),
+            track = Color(0xFF262B38), rim = Color(0x1FFFFFFF),
+            heroTop = Color(0xFF10362F), heroBottom = Color(0xFF1B2A46),
+            negative = Negative, light = false,
+        )
         // 1 HERO. A dark field behind the gauge, a light sheet under it. The hero is a drawn
         // gradient rather than a photograph: there is no photograph of his body to put there, and a
         // stock image would be inventing content, which is the one thing this app does not do.
