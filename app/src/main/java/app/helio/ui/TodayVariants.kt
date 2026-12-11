@@ -1,5 +1,6 @@
 package app.helio.ui
 
+import android.graphics.Bitmap
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -31,11 +32,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -439,35 +446,7 @@ private fun HeroDirection(
     Box(Modifier.fillMaxSize().background(p.bg)) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             Box(Modifier.fillMaxWidth().height(470.dp)) {
-                Canvas(Modifier.fillMaxSize()) {
-                    drawRect(Brush.linearGradient(listOf(p.heroTop, p.heroBottom)))
-                    drawCircle(
-                        Brush.radialGradient(
-                            listOf(p.accent.copy(alpha = 0.34f), Color.Transparent),
-                            center = Offset(size.width * 0.16f, size.height * 0.12f),
-                            radius = size.width * 0.95f,
-                        ),
-                        radius = size.width * 0.95f,
-                        center = Offset(size.width * 0.16f, size.height * 0.12f),
-                    )
-                    drawCircle(
-                        Brush.radialGradient(
-                            listOf(p.accent2.copy(alpha = 0.30f), Color.Transparent),
-                            center = Offset(size.width * 0.92f, size.height * 0.40f),
-                            radius = size.width * 0.85f,
-                        ),
-                        radius = size.width * 0.85f,
-                        center = Offset(size.width * 0.92f, size.height * 0.40f),
-                    )
-                    // The scrim: the field has to hand over to the sheet, not stop at a seam.
-                    drawRect(
-                        Brush.verticalGradient(
-                            0.45f to Color.Transparent,
-                            0.80f to p.bg.copy(alpha = 0.72f),
-                            1f to p.bg,
-                        )
-                    )
-                }
+                HeroField(p, Modifier.fillMaxSize(), scrimTo = p.bg)
                 Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 22.dp)) {
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -513,14 +492,13 @@ private fun HeroDirection(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     HeroPill(
-                        p, t?.sleepMinutes?.let { (it / 480f).coerceAtMost(1f) },
-                        fmtSleep(t?.sleepMinutes), "Sleep", Modifier.weight(1f),
+                        p, PillIconKind.MOON, fmtSleep(t?.sleepMinutes), "Sleep", Modifier.weight(1f),
                     ) { go(Tab.Sleep) }
                     HeroPill(
-                        p, sc?.score?.div(100f), orDash(sc?.score?.toString()), "Readiness", Modifier.weight(1f),
+                        p, PillIconKind.HEART, orDash(sc?.score?.toString()), "Readiness", Modifier.weight(1f),
                     ) { go(Tab.Health) }
                     HeroPill(
-                        p, t?.strain?.let { (it / 21.0).toFloat() },
+                        p, PillIconKind.FOOT,
                         t?.strain?.let { "%.1f".format(it) } ?: "—", "Strain", Modifier.weight(1f),
                     ) { go(Tab.Health) }
                 }
@@ -583,9 +561,9 @@ private fun Gauge(score: Int?, p: VPal, d: Dp) {
     }
 }
 
-/** One glass pill on the seam: a mark, a number, a caption. */
+/** One glass pill on the seam: a drawn mark, a number, a caption. */
 @Composable
-private fun HeroPill(p: VPal, frac: Float?, value: String, caption: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun HeroPill(p: VPal, icon: PillIconKind, value: String, caption: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
         modifier
             .clip(RoundedCornerShape(18.dp))
@@ -595,7 +573,7 @@ private fun HeroPill(p: VPal, frac: Float?, value: String, caption: String, modi
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MiniRing(frac, p.accent, p.track, 18.dp, 2.dp)
+        PillIcon(icon, p.accent, 17.dp)
         Spacer(Modifier.width(7.dp))
         Column {
             Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = p.text, maxLines = 1, softWrap = false)
@@ -1056,18 +1034,7 @@ private fun RingsDirection(
     Box(Modifier.fillMaxSize().background(p.bg)) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             Box(Modifier.fillMaxWidth().height(510.dp)) {
-                Canvas(Modifier.fillMaxSize()) {
-                    drawRect(Brush.verticalGradient(listOf(p.heroTop, p.heroBottom)))
-                    drawCircle(
-                        Brush.radialGradient(
-                            listOf(p.accent.copy(alpha = 0.20f), Color.Transparent),
-                            center = Offset(size.width * 0.5f, size.height * 0.30f),
-                            radius = size.width * 0.85f,
-                        ),
-                        radius = size.width * 0.85f,
-                        center = Offset(size.width * 0.5f, size.height * 0.30f),
-                    )
-                }
+                HeroField(p, Modifier.fillMaxSize(), scrimTo = p.card)
                 Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1505,4 +1472,97 @@ fun TodayVariant.intent(): String = when (this.dir) {
     VDir.RINGS -> "The three equal rings kept exactly as they are, large on a dark field with their values inside them, and the breakdown on a sheet above it."
     VDir.EDITORIAL -> "Type led and single column: serif numerals, hairline rules, no cards. A page you read rather than a dashboard you scan."
     VDir.INSTRUMENT -> "Dark and technical: tick marked rings, a ruled scale with a needle, mono figures and a readout table on one grid."
+}
+
+/**
+ * The hero field. Not a gradient: four colour centres over a base, a fine grain so the surface does
+ * not band at 1x, and a slow falloff into the sheet colour so the seam is a transition rather than a
+ * line. Drawn rather than photographed, because there is no photograph of his body to put here and a
+ * stock image would be inventing content in the one app whose claim is that it invents nothing.
+ */
+@Composable
+private fun HeroField(p: VPal, modifier: Modifier, scrimTo: Color?) {
+    val grain = remember {
+        val w = 128
+        val h = 128
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val rnd = java.util.Random(11L)
+        val px = IntArray(w * h)
+        for (i in px.indices) {
+            val a = rnd.nextInt(20)
+            px[i] = (a shl 24) or 0x00FFFFFF
+        }
+        bmp.setPixels(px, 0, w, 0, 0, w, h)
+        bmp.asImageBitmap()
+    }
+    val grainBrush = remember(grain) { ShaderBrush(ImageShader(grain, TileMode.Repeated, TileMode.Repeated)) }
+    Canvas(modifier) {
+        drawRect(Brush.linearGradient(listOf(p.heroTop, p.heroBottom)))
+        // A local bloom, so the four centres stay one expression each rather than four copies of a
+        // radial gradient with the numbers changed.
+        fun bloom(c: Color, a: Float, cx: Float, cy: Float, r: Float) {
+            val centre = Offset(size.width * cx, size.height * cy)
+            val radius = size.width * r
+            drawCircle(
+                Brush.radialGradient(listOf(c.copy(alpha = a), Color.Transparent), center = centre, radius = radius),
+                radius = radius, center = centre,
+            )
+        }
+        // Four centres, not two: a cool one top left, a second cool one right, a warm one low left,
+        // and a specular near the top edge. Two centres read as a gradient with a second hue; the
+        // fourth is what makes the surface look lit rather than filled.
+        bloom(p.accent, if (p.light) 0.55f else 0.34f, 0.14f, 0.10f, 0.95f)
+        bloom(p.accent2, if (p.light) 0.45f else 0.30f, 0.92f, 0.34f, 0.85f)
+        bloom(p.negative, if (p.light) 0.20f else 0.15f, 0.10f, 0.78f, 0.75f)
+        bloom(if (p.light) Color.White else p.text, if (p.light) 0.55f else 0.10f, 0.55f, -0.05f, 0.55f)
+        drawRect(grainBrush)
+        if (scrimTo != null) {
+            drawRect(
+                Brush.verticalGradient(
+                    0.42f to Color.Transparent,
+                    0.78f to scrimTo.copy(alpha = 0.72f),
+                    1f to scrimTo,
+                )
+            )
+        }
+    }
+}
+
+private enum class PillIconKind { MOON, HEART, FOOT }
+
+/**
+ * Three marks, drawn as paths. No icon dependency, and no borrowed icon set: a moon for sleep, a
+ * heart for readiness, a footprint for strain.
+ */
+@Composable
+private fun PillIcon(kind: PillIconKind, color: Color, side: Dp) {
+    Canvas(Modifier.size(side)) {
+        val w = this.size.width
+        val h = this.size.height
+        when (kind) {
+            PillIconKind.MOON -> {
+                val r = w * 0.46f
+                val outer = Path().apply { addOval(Rect(center = Offset(w * 0.5f, h * 0.5f), radius = r)) }
+                val bite = Path().apply { addOval(Rect(center = Offset(w * 0.70f, h * 0.34f), radius = r * 0.90f)) }
+                val moon = Path()
+                moon.op(outer, bite, PathOperation.Difference)
+                drawPath(moon, color)
+            }
+            PillIconKind.HEART -> {
+                val heart = Path().apply {
+                    moveTo(w * 0.50f, h * 0.88f)
+                    cubicTo(w * 0.04f, h * 0.54f, w * 0.14f, h * 0.08f, w * 0.50f, h * 0.32f)
+                    cubicTo(w * 0.86f, h * 0.08f, w * 0.96f, h * 0.54f, w * 0.50f, h * 0.88f)
+                    close()
+                }
+                drawPath(heart, color)
+            }
+            PillIconKind.FOOT -> {
+                drawOval(color, topLeft = Offset(w * 0.24f, h * 0.34f), size = Size(w * 0.44f, h * 0.58f))
+                drawCircle(color, w * 0.085f, Offset(w * 0.34f, h * 0.20f))
+                drawCircle(color, w * 0.075f, Offset(w * 0.50f, h * 0.13f))
+                drawCircle(color, w * 0.065f, Offset(w * 0.65f, h * 0.17f))
+            }
+        }
+    }
 }
