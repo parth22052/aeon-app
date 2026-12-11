@@ -61,6 +61,22 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             AeonTheme {
+                // The status bar belongs to the screen under it. Every variant that draws a light page
+                // was showing white clock and battery icons on near-white paper, which reads as a
+                // rendering fault rather than a design choice. The shipped app is dark, so it keeps
+                // the light icons.
+                val variantForChrome = rememberTodayVariant()
+                val lightChrome = variantForChrome != TodayVariant.SHIPPED && variantForChrome.light
+                androidx.compose.runtime.SideEffect {
+                    enableEdgeToEdge(
+                        statusBarStyle = if (lightChrome) {
+                            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                        },
+                        navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+                    )
+                }
                 val effects = rememberEffects()
                 val scrollProgress = remember { ScrollProgress() }
                 // Which paint the surfaces use. FALLBACK ships: the structural fill ramp stays, the

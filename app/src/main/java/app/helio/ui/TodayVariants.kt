@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -445,21 +446,22 @@ private fun HeroDirection(
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize().background(p.bg)) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            Box(Modifier.fillMaxWidth().height(470.dp)) {
+            Box(Modifier.fillMaxWidth().height(415.dp)) {
                 HeroField(p, Modifier.fillMaxSize(), scrimTo = p.bg)
                 Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 22.dp)) {
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.fillMaxWidth()) {
+                            FrameTag(v, p, weekday, TextAlign.Start)
+                            Spacer(Modifier.height(10.dp))
                             Text(
                                 "Good morning, Parth",
-                                fontSize = 23.sp, fontWeight = FontWeight.SemiBold,
+                                fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
                                 color = p.text, letterSpacing = (-0.4).sp, maxLines = 1,
                             )
                             Spacer(Modifier.height(3.dp))
                             Text(weekday, style = T.caption, color = p.soft.copy(alpha = 0.75f), maxLines = 1)
                         }
-                        FrameTag(v, p, weekday)
                     }
                     Spacer(Modifier.weight(1f))
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -503,12 +505,12 @@ private fun HeroDirection(
                     ) { go(Tab.Health) }
                 }
                 Spacer(Modifier.height(6.dp))
+                SleepStages(p, t)
+                Spacer(Modifier.height(20.dp))
                 Text(
                     storyFor(t, sc, avg, needMin),
                     style = T.body, color = p.soft, lineHeight = 22.sp,
                 )
-                Spacer(Modifier.height(22.dp))
-                SleepStages(p, t)
                 Spacer(Modifier.height(18.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     HeroStat(p, "HRV", t?.hrvMs?.let { "${it.roundToInt()}" } ?: "—", "ms", Modifier.weight(1f)) { onInfo("hrv") }
@@ -679,7 +681,7 @@ private fun TilesDirection(
     val scroll = rememberScrollState()
     // Oldest first, so a sparkline reads left to right like a week.
     val week = remember(days) { days.take(7).reversed() }
-    val scoreDelta = sc?.let { s -> avg?.let { a -> Delta((if (s.score >= a) "+" else "−") + abs(s.score - a), s.score >= a) } }
+    val scoreDelta = sc?.let { s -> avg?.let { a -> if (s.score == a) Delta("level", true) else Delta((if (s.score > a) "+" else "−") + abs(s.score - a), s.score > a) } }
     Box(Modifier.fillMaxSize().background(p.bg)) {
         Column(
             Modifier.fillMaxSize().verticalScroll(scroll).statusBarsPadding()
@@ -748,7 +750,7 @@ private fun TilesDirection(
                 MetricTile(
                     p, "Steps", t?.steps?.let { fmtSteps(it) } ?: "—", "",
                     week.map { it.steps?.toDouble() }, p.accent2,
-                    deltaOf(t?.steps?.toDouble(), week.dropLast(1).map { it.steps?.toDouble() }, "%.0f"),
+                    deltaOf(t?.steps?.let { it / 1000.0 }, week.dropLast(1).map { d -> d.steps?.let { it / 1000.0 } }, "%.1f"),
                     Modifier.weight(1f),
                 ) { go(Tab.Health) }
             }
@@ -899,7 +901,10 @@ private fun WeekDirection(
                     Text("avg", style = T.caption, color = p.dim, modifier = Modifier.padding(bottom = 7.dp, start = 5.dp))
                 }
                 Spacer(Modifier.weight(1f))
-                Text("peak ${orDash(chrono.filterNotNull().maxOrNull()?.toString())}", style = T.caption, color = p.dim, maxLines = 1)
+                Text(
+                    "${chrono.filterNotNull().minOrNull() ?: 0} to ${chrono.filterNotNull().maxOrNull() ?: 0}",
+                    style = T.caption, color = p.dim, maxLines = 1,
+                )
             }
             Spacer(Modifier.height(14.dp))
 
@@ -1115,7 +1120,7 @@ private fun RingsDirection(
 /** One ring, large, with its value and its label inside the circle. */
 @Composable
 private fun BigRing(p: VPal, frac: Float?, value: String, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.size(104.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxWidth().aspectRatio(1f).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val sw = 10.dp.toPx()
             val inset = sw / 2f
@@ -1131,10 +1136,10 @@ private fun BigRing(p: VPal, frac: Float?, value: String, label: String, modifie
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                value, fontSize = 21.sp, lineHeight = 25.sp, fontWeight = FontWeight.Light,
-                color = p.text, letterSpacing = (-0.8).sp, maxLines = 1, softWrap = false,
+                value, fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Light,
+                color = p.text, letterSpacing = (-0.6).sp, maxLines = 1, softWrap = false,
             )
-            Text(label, fontSize = 9.sp, color = p.dim, maxLines = 1)
+            Text(label, fontSize = 8.sp, color = p.dim, maxLines = 1)
         }
     }
 }
