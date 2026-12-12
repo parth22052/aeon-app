@@ -8,6 +8,12 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,7 +50,7 @@ import kotlinx.coroutines.delay
  * current heart rate; the card says it has nothing rather than leaving the last number on screen.
  */
 @Composable
-fun LiveHrCard(onOpenStrap: () -> Unit = {}, onBatteryInfo: (() -> Unit)? = null) {
+fun LiveHrCard(onOpenStrap: () -> Unit = {}, onBatteryInfo: (() -> Unit)? = null, summary: Boolean = false) {
     val ctx = LocalContext.current
     val state by BleHr.state.collectAsStateWithLifecycle()
     val latestBattery by BleHr.batteryReadings.collectAsStateWithLifecycle()
@@ -72,9 +78,43 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}, onBatteryInfo: (() -> Unit)? = null
     }
     val last = remember { BleHr.lastDevice(ctx) }
 
-    // The heart rate is the one thing on Health that is happening now, so it owns the screen: the
-    // number is drawn at display scale, and the state, the battery and the button sit under it.
-    AeonCard(tint = C.Teal, hero = true) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    AeonCard(tint = C.Teal, hero = !summary) {
+        if (summary) {
+            val cached = latestBattery ?: savedBattery
+            val pulse = when (val link = state) {
+                is BleHrState.Live -> when {
+                    !BleHr.fresh(link, now) -> "Waiting for a new pulse"
+                    link.contact == Contact.NoContact -> "Check strap contact"
+                    else -> "${link.bpm} bpm · Live"
+                }
+                is BleHrState.Connecting -> "Connecting"
+                is BleHrState.Scanning -> "Searching for strap"
+                is BleHrState.Found -> "Choose a strap"
+                is BleHrState.NoPermission -> "Bluetooth permission needed"
+                is BleHrState.BluetoothOff -> "Bluetooth is off"
+                is BleHrState.Unsupported -> "Bluetooth LE unavailable"
+                is BleHrState.Refused, is BleHrState.Lost -> "Connection interrupted"
+                BleHrState.Idle -> "Live heart rate disconnected"
+            }
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Strap controls") {
+                expanded = !expanded
+            }, verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(app.helio.R.drawable.helio_strap), null, Modifier.size(64.dp))
+                Spacer(Modifier.width(Space.m))
+                Column(Modifier.weight(1f)) {
+                    Text(last?.name ?: "Helio Strap", style = T.headline, color = C.Text)
+                    Text(pulse, style = T.body, color = if (live) C.Teal else C.TextSoft)
+                    Text(cached?.let { "Battery ${it.percent}% · ${batteryWhen(it.atMs)}" } ?: "Battery —",
+                        style = T.caption, color = C.Dim)
+                }
+                Text(if (expanded) "−" else "+", style = T.title, color = C.Teal)
+            }
+            if (!expanded) return@AeonCard
+            Spacer(Modifier.height(Space.l))
+            Hairline()
+            Spacer(Modifier.height(Space.m))
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Label("Live heart rate")
             Spacer(Modifier.weight(1f))

@@ -9,6 +9,14 @@ class ProfileStore(ctx: Context) {
     private val p = ctx.applicationContext.getSharedPreferences("aeon_profile", Context.MODE_PRIVATE)
 
     fun birthYear(): Int = p.getInt("birthYear", 2002)
+    fun practiced(day: LocalDate, metric: String) = p.getBoolean("practice.$day.$metric", false)
+
+    fun setPracticed(day: LocalDate, metric: String, done: Boolean) {
+        val key = "practice.$day.$metric"
+        val edit = p.edit()
+        if (done) edit.putBoolean(key, true) else edit.remove(key)
+        edit.apply()
+    }
     fun load(): Profile = Profile(
         age = LocalDate.now().year - birthYear(), male = p.getBoolean("male", true),
         maxHr = p.getInt("maxHr", 0).takeIf { it > 0 }, sleepNeedMin = p.getInt("sleepNeed", 480))

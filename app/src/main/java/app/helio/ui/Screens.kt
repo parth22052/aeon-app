@@ -20,10 +20,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -203,7 +199,7 @@ private fun Page(
             // that must always be readable.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Text(
-                    title, style = T.display, color = C.Text, maxLines = 1,
+                    title, style = T.display.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Serif), color = C.Text, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.weight(1f))
@@ -306,9 +302,9 @@ fun TodayScreen(
                 Text("Showing sample numbers. Tap to connect Health Connect so Zepp data shows up here.", style = T.body, color = C.TextSoft)
             }
         }
-        DailyVitals(days, today, onInfo)
+        DailyVitals(days, today, missing, onConnection, onInfo)
+        LiveHrCard(onOpenStrap = onStrap, onBatteryInfo = { onInfo("battery") }, summary = true)
         MovementCard(days, today, onInfo)
-        LiveHrCard(onOpenStrap = onStrap, onBatteryInfo = { onInfo("battery") })
         Disclosure("Recovery and trends", "Sleep, readiness, strain and body age") {
             val insight = remember(days, profile) { Insights.insightLine(days, profile) }
             if (t != null && insight != null) {
@@ -711,92 +707,39 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
     val selected = picked ?: week.firstOrNull { it.sleepMinutes != null }?.day ?: today.toString()
     val d = records[selected]
     Page("Sleep", "Past 7 nights") {
-        AeonCard(tint = C.Blue, hero = true) {
-            Label(fmtDay(selected))
-            Spacer(Modifier.height(Space.xs))
-            Text(fmtSleep(d?.sleepMinutes), style = T.metric, color = C.Text)
-            Text(if (d?.sleepMinutes == null) "No sleep duration shared for this night" else "Time asleep",
-                style = T.body, color = C.TextSoft)
-            SourceNote("Sleep" to d?.sleepSrc)
-            Spacer(Modifier.height(Space.l))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                dates.forEach { date ->
-                    val active = date.toString() == selected
-                    Column(
-                        Modifier.width(52.dp).clip(RoundedCornerShape(Radius.control))
-                            .background(if (active) C.Blue else C.Track)
-                            .selectable(active, role = Role.Tab) { picked = date.toString() }
-                            .padding(vertical = Space.s),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        val ink = if (active) C.OnAccent else C.TextSoft
-                        Text(date.format(DateTimeFormatter.ofPattern("EEE")), style = T.caption, color = ink)
-                        Text(date.dayOfMonth.toString(), style = T.value, color = ink)
-                    }
-                }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.card)).background(NightPaper)) {
+            JournalCover(app.helio.R.drawable.journal_night, NightPaper) {
+                Text("Time asleep", style = T.headline, color = PaperInk)
+                Spacer(Modifier.height(Space.xs))
+                ReviewNumber(fmtSleep(d?.sleepMinutes))
+                val source = Origins.marker(d?.sleepSrc)
+                Text(source ?: if (d?.sleepMinutes == null) "No shared session" else "Health Connect",
+                    style = T.caption, color = PaperSecondary)
             }
-        }
-        AeonCard(tint = C.Blue) {
-            Label("Sleep stages")
-            Spacer(Modifier.height(Space.s))
-            val deep = d?.deepMin
-            val light = d?.lightMin
-            val rem = d?.remMin
-            val awake = d?.awakeMin
-            if (deep == null && light == null && rem == null && awake == null) {
-                Text(
-                    "Health Connect has no stage breakdown for this night.",
-                    style = T.body, color = C.Dim,
-                )
-            } else {
-                Text(d?.let { fmtDay(it.day) } ?: "", style = T.caption, color = C.Dim)
-                Spacer(Modifier.height(Space.s))
-                StageBar(deep ?: 0, light ?: 0, rem ?: 0, awake ?: 0)
-                SourceNote("Stages" to d?.sleepSrc)
+            val chronological = dates.reversed()
+            val durations = chronological.map { records[it.toString()]?.sleepMinutes?.toDouble() }
+            Column(Modifier.fillMaxWidth().padding(Space.l)) {
+                Text(fmtDay(selected), style = T.bodyStrong, color = PaperInk)
                 Spacer(Modifier.height(Space.m))
-                Row2("Deep", fmtSleep(deep), sub = pctOf(deep, deep, light, rem))
-                Hairline()
-                Row2("REM", fmtSleep(rem), sub = pctOf(rem, deep, light, rem))
-                Hairline()
-                Row2("Light", fmtSleep(light), sub = pctOf(light, deep, light, rem))
-                if (awake != null) {
-                    Hairline()
-                    Row2("Awake", fmtSleep(awake))
-                }
-            }
-        }
-        AeonCard(tint = C.Teal) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("Morning oxygen")
-                Spacer(Modifier.width(6.dp))
-                if (selected == today.toString()) InfoDot("spo2", onInfo)
-            }
-            Spacer(Modifier.height(Space.xs))
-            val night = spo2.filter { it.day == selected && it.minute < 12 * 60 }
-                .sortedBy { it.minute }
-            if (night.isEmpty()) {
-                Text(
-                    "No readings saved between midnight and noon on ${fmtDay(selected)}.",
-                    style = T.body, color = C.Dim,
-                )
-            } else {
-                val lo = night.minOf { it.pct }
-                val hi = night.maxOf { it.pct }
-                Text("${"%.0f".format(lo)} to ${"%.0f".format(hi)} %", style = T.title, color = C.Text)
-                Text("${night.size} ${if (night.size == 1) "reading" else "readings"} between midnight and noon", style = T.caption, color = C.Dim)
-                SourceNote("Oxygen" to night.firstOrNull()?.origin)
+                WeekChart(chronological, durations, chronological.indexOf(LocalDate.parse(selected)),
+                    { picked = chronological[it].toString() }, NightInk, NightPaper, { fmtSleep(it.toInt()) }, bars = true)
                 Spacer(Modifier.height(Space.m))
-                TrendLine(night.map { it.minute / 720f to it.pct }, C.Teal)
-                Spacer(Modifier.height(Space.s))
-                Text("Oxygen is shown, not scored. Not a medical device.", style = T.caption, color = C.Dim)
+                val bed = d?.bedMinute
+                val wake = d?.wakeMinute
+                val formatTime = android.text.format.DateFormat.getTimeFormat(androidx.compose.ui.platform.LocalContext.current)
+                fun clock(minute: Int): String {
+                    val time = LocalDate.parse(selected).atStartOfDay().plusMinutes(Math.floorMod(minute, 1440).toLong())
+                    return formatTime.format(Date.from(time.atZone(ZoneId.systemDefault()).toInstant()))
+                }
+                Text(if (bed != null && wake != null) "Bed ${clock(bed)}  ·  Wake ${clock(wake)}"
+                    else "${durations.count { it != null }} of 7 nights recorded", style = T.caption, color = PaperSecondary)
             }
         }
         // Hero on the card that carries the screen's headline number, which is the debt, not the list.
         AeonCard(tint = C.Amber, hero = true) {
             Label("Sleep debt")
             Spacer(Modifier.height(Space.s))
-            Text(debt?.let { fmtSleep(it) } ?: "—", style = T.metric, color = C.Amber)
+            Text(debt?.let { fmtSleep(it) } ?: "—", style = T.title, color = C.Text)
             Spacer(Modifier.height(Space.xxs))
             Text(
                 "Based on ${week.count { it.sleepMinutes != null }} of 7 nights. Your sleep goal is ${fmtSleep(need)}.",
@@ -812,6 +755,63 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
                 Row2("Bed time drift", "±${consistency.bedDriftMin} min", if (consistency.good) C.Text else C.Amber)
                 Hairline()
                 Row2("Wake time drift", "±${consistency.wakeDriftMin} min", if (consistency.good) C.Text else C.Amber)
+            }
+        }
+        Disclosure("Night details", "Sleep stages and morning oxygen · " + fmtDay(selected)) {
+            AeonCard(tint = C.Blue) {
+                Label("Sleep stages")
+                Spacer(Modifier.height(Space.s))
+                val deep = d?.deepMin
+                val light = d?.lightMin
+                val rem = d?.remMin
+                val awake = d?.awakeMin
+                if (deep == null && light == null && rem == null && awake == null) {
+                    Text(
+                        "Health Connect has no stage breakdown for this night.",
+                        style = T.body, color = C.Dim,
+                    )
+                } else {
+                    Text(d?.let { fmtDay(it.day) } ?: "", style = T.caption, color = C.Dim)
+                    Spacer(Modifier.height(Space.s))
+                    StageBar(deep ?: 0, light ?: 0, rem ?: 0, awake ?: 0)
+                    SourceNote("Stages" to d?.sleepSrc)
+                    Spacer(Modifier.height(Space.m))
+                    Row2("Deep", fmtSleep(deep), sub = pctOf(deep, deep, light, rem))
+                    Hairline()
+                    Row2("REM", fmtSleep(rem), sub = pctOf(rem, deep, light, rem))
+                    Hairline()
+                    Row2("Light", fmtSleep(light), sub = pctOf(light, deep, light, rem))
+                    if (awake != null) {
+                        Hairline()
+                        Row2("Awake", fmtSleep(awake))
+                    }
+                }
+            }
+            AeonCard(tint = C.Teal) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Label("Morning oxygen")
+                    Spacer(Modifier.width(6.dp))
+                    if (selected == today.toString()) InfoDot("spo2", onInfo)
+                }
+                Spacer(Modifier.height(Space.xs))
+                val night = spo2.filter { it.day == selected && it.minute < 12 * 60 }
+                    .sortedBy { it.minute }
+                if (night.isEmpty()) {
+                    Text(
+                        "No readings saved between midnight and noon on ${fmtDay(selected)}.",
+                        style = T.body, color = C.Dim,
+                    )
+                } else {
+                    val lo = night.minOf { it.pct }
+                    val hi = night.maxOf { it.pct }
+                    Text("${"%.0f".format(lo)} to ${"%.0f".format(hi)} %", style = T.title, color = C.Text)
+                    Text("${night.size} ${if (night.size == 1) "reading" else "readings"} between midnight and noon", style = T.caption, color = C.Dim)
+                    SourceNote("Oxygen" to night.firstOrNull()?.origin)
+                    Spacer(Modifier.height(Space.m))
+                    TrendLine(night.map { it.minute / 720f to it.pct }, C.Teal)
+                    Spacer(Modifier.height(Space.s))
+                    Text("Oxygen is shown, not scored. Not a medical device.", style = T.caption, color = C.Dim)
+                }
             }
         }
         Footer(sample)
