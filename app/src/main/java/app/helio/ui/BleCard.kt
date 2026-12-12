@@ -1,13 +1,8 @@
 package app.helio.ui
 
-import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
@@ -63,20 +58,9 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}, onBatteryInfo: (() -> Unit)? = null
         }
     }
 
-    val needed = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-    }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.values.all { it }) BleHrService.scan(ctx) else BleHr.set(BleHrState.NoPermission)
-    }
-    val startScan = {
-        val ok = needed.all { ctx.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-        if (ok) BleHrService.scan(ctx) else ask.launch(needed)
-        Unit
-    }
-    val last = remember { BleHr.lastDevice(ctx) }
+    val request = rememberStrapRequest()
+    val startScan = { request(null) }
+    val last = remember(state is BleHrState.Found, state is BleHrState.Idle) { BleHr.lastDevice(ctx) }
 
     var expanded by rememberSaveable { mutableStateOf(false) }
     AeonCard(tint = C.Teal, hero = !summary) {
@@ -163,7 +147,7 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}, onBatteryInfo: (() -> Unit)? = null
                     Spacer(Modifier.height(Space.xs))
                     s.devices.forEachIndexed { i, d ->
                         if (i > 0) Hairline()
-                        DeviceRow(d) { BleHr.rememberDevice(ctx, d); BleHrService.connect(ctx, d) }
+                        DeviceRow(d) { BleHr.rememberDevice(ctx, d); request(d) }
                     }
                     Spacer(Modifier.height(Space.m))
                     GlassButton("Look again", { startScan() }, primary = false)
@@ -177,14 +161,14 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}, onBatteryInfo: (() -> Unit)? = null
             is BleHrState.Refused -> {
                 Text(s.message, style = T.body, color = C.Amber)
                 Spacer(Modifier.height(Space.m))
-                GlassButton("Try again", { last?.let { BleHrService.connect(ctx, it) } ?: startScan() })
+                GlassButton("Try again", { request(last) })
                 Spacer(Modifier.height(Space.s))
                 GlassButton("Device on You", { onOpenStrap() }, primary = false)
             }
             is BleHrState.Lost -> {
                 Text(s.message, style = T.body, color = C.Amber)
                 Spacer(Modifier.height(Space.m))
-                GlassButton("Reconnect", { last?.let { BleHrService.connect(ctx, it) } ?: startScan() })
+                GlassButton("Reconnect", { request(last) })
             }
             BleHrState.BluetoothOff -> {
                 Text("Bluetooth is off, so the strap cannot send heart rate.", style = T.body, color = C.TextSoft)
@@ -196,7 +180,7 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}, onBatteryInfo: (() -> Unit)? = null
             BleHrState.NoPermission -> {
                 Text("Aeon needs Bluetooth permission to read the strap directly.", style = T.body, color = C.TextSoft)
                 Spacer(Modifier.height(Space.m))
-                GlassButton("Allow Bluetooth", { ask.launch(needed) })
+                GlassButton("Allow Bluetooth", { request(last) })
             }
             BleHrState.Unsupported -> {
                 Text("This phone has no Bluetooth LE, so the strap's live heart rate cannot be read here. Everything else still comes from Health Connect.", style = T.body, color = C.TextSoft)
@@ -207,7 +191,7 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}, onBatteryInfo: (() -> Unit)? = null
                 Text("Connect to see your pulse as it arrives.", style = T.body, color = C.TextSoft)
                 Spacer(Modifier.height(Space.m))
                 if (last != null) {
-                    GlassButton("Reconnect ${last.name}", { BleHrService.connect(ctx, last) })
+                    GlassButton("Reconnect ${last.name}", { request(last) })
                     Spacer(Modifier.height(Space.s))
                     GlassButton("Device on You", { onOpenStrap() }, primary = false)
                 } else {

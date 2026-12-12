@@ -305,40 +305,28 @@ fun TodayScreen(
         DailyVitals(days, today, missing, onConnection, onInfo)
         LiveHrCard(onOpenStrap = onStrap, onBatteryInfo = { onInfo("battery") }, summary = true)
         val sc = (r as? Readiness.Scored)?.takeIf { t != null }
-        val hasScores = t?.sleepMinutes != null || sc != null || t?.strain != null
-        if (hasScores) {
-            AeonCard(tint = C.Teal, hero = true) {
-                Label("Daily scores")
-                Spacer(Modifier.height(Space.l))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
-                    if (t?.sleepMinutes != null) Ring(
-                        (t.sleepMinutes / profile.sleepNeedMin.coerceAtLeast(1).toFloat()).coerceAtMost(1f),
-                        C.Teal, fmtSleep(t.sleepMinutes).replace(" ", ""), "Sleep",
-                        Modifier.weight(1f, fill = false).width(108.dp), onClick = { go(Tab.Sleep) },
-                        infoKey = "sleep", onInfo = onInfo,
-                    )
-
-                    if (sc != null) Ring(
-                        sc.score / 100f, C.Teal,
-                        "${sc.score}%", "Readiness",
-                        Modifier.weight(1f, fill = false).width(108.dp), onClick = { go(Tab.Health) },
-                        infoKey = "readiness", onInfo = onInfo,
-                    )
-                    if (t?.strain != null) Ring(
-                        (t.strain / 21.0).toFloat(), C.Teal,
-                        "%.1f".format(t.strain), "Strain",
-                        Modifier.weight(1f, fill = false).width(108.dp), onClick = { go(Tab.Health) },
-                        infoKey = "strain", onInfo = onInfo,
-                    )
-                }
-            }
-        } else {
-            Disclosure("Daily scores", "Waiting for shared data") {
-                AeonCard {
-                    Row2("Sleep", NP, infoKey = "sleep", onInfo = onInfo)
-                    Row2("Readiness", NP, infoKey = "readiness", onInfo = onInfo)
-                    Row2("Strain", NP, infoKey = "strain", onInfo = onInfo)
-                }
+        // Keep all three destinations available before today's records arrive.
+        AeonCard(tint = C.Teal, hero = true) {
+            Label("Daily scores")
+            Spacer(Modifier.height(Space.l))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+                Ring(
+                    t?.sleepMinutes?.let { (it / profile.sleepNeedMin.coerceAtLeast(1).toFloat()).coerceAtMost(1f) },
+                    C.Teal, fmtSleep(t?.sleepMinutes).replace(" ", ""), "Sleep",
+                    Modifier.weight(1f, fill = false).width(108.dp), onClick = { go(Tab.Sleep) },
+                    infoKey = "sleep", onInfo = onInfo,
+                )
+                Ring(
+                    sc?.score?.div(100f), C.Teal, sc?.let { "${it.score}%" } ?: NP, "Readiness",
+                    Modifier.weight(1f, fill = false).width(108.dp), onClick = { go(Tab.Health) },
+                    infoKey = "readiness", onInfo = onInfo,
+                )
+                Ring(
+                    t?.strain?.let { (it / 21.0).toFloat() }, C.Teal,
+                    t?.strain?.let { "%.1f".format(it) } ?: NP, "Strain",
+                    Modifier.weight(1f, fill = false).width(108.dp), onClick = { go(Tab.Health) },
+                    infoKey = "strain", onInfo = onInfo,
+                )
             }
         }
         MovementCard(days, today, onInfo)
@@ -768,7 +756,11 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
                 Row2("Wake time drift", "±${consistency.wakeDriftMin} min", if (consistency.good) C.Text else C.Amber)
             }
         }
-        Disclosure("Night details", "Sleep stages and morning oxygen · " + fmtDay(selected)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.control)).background(C.Card).padding(Space.l)) {
+            Text("Night details", style = T.headline, color = C.Text)
+            Text("Sleep stages and morning oxygen · " + fmtDay(selected), style = T.caption, color = C.Dim)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
             AeonCard(tint = C.Blue) {
                 Label("Sleep stages")
                 Spacer(Modifier.height(Space.s))
