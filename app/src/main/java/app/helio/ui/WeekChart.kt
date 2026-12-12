@@ -44,72 +44,77 @@ internal fun WeekChart(
     accent: Color,
     surface: Color,
     format: (Double) -> String,
-    bars: Boolean = false,
+    unit: AxisUnit,
     origins: List<String?> = emptyList(),
+    ink: Color = PaperInk,
+    secondary: Color = PaperSecondary,
 ) {
     val cursor by animateFloatAsState(selected.toFloat(), tween(if (LocalMotion.current) 150 else 0), label = "Selected day")
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val currentSelect by rememberUpdatedState(select)
-    val readings = values.filterNotNull()
-    val low = if (bars) 0.0 else readings.minOrNull() ?: 0.0
-    val high = readings.maxOrNull() ?: low
+    val axis = remember(values, unit) { chartAxis(values.filterNotNull(), unit) }
+    val bars = unit == AxisUnit.Steps || unit == AxisUnit.Sleep
     val count = dates.size
-    Box(Modifier.fillMaxWidth().height(if (readings.isEmpty()) 54.dp else 118.dp)
-        .pointerInput(count) {
-            detectHorizontalDragGestures { change, _ ->
-                currentSelect((change.position.x / (size.width.toFloat() / count)).toInt().coerceIn(0, count - 1))
-                change.consume()
-            }
-        }) {
-        if (readings.isNotEmpty()) Canvas(Modifier.fillMaxSize().padding(bottom = 32.dp)) {
-            val slot = size.width / count
-            val inset = 8.dp.toPx()
-            val floor = size.height - inset
-            val height = floor - inset
-            val guide = PaperInk.copy(alpha = 0.13f)
-            listOf(inset, inset + height / 2, floor).forEach { y ->
-                drawLine(guide, Offset(slot / 2, y), Offset(size.width - slot / 2, y), 1.dp.toPx())
-            }
-            fun x(i: Float) = slot * (i + 0.5f)
-            drawLine(accent.copy(alpha = 0.32f), Offset(x(cursor), inset), Offset(x(cursor), floor), 1.dp.toPx())
-            var previous: Offset? = null
-            values.forEachIndexed { index, value ->
-                val point = value?.let {
-                    val fraction = if (high == low) 0.5f else ((it - low) / (high - low)).toFloat()
-                    Offset(x(index.toFloat()), floor - height * fraction)
+    val footer = with(androidx.compose.ui.platform.LocalDensity.current) {
+        maxOf(32.dp, T.label.lineHeight.toDp() + Space.l)
+    }
+    ChartFrame(axis, secondary, footer = footer) { edge ->
+        Box(Modifier.fillMaxSize()
+            .pointerInput(count, rtl) {
+                detectHorizontalDragGestures { change, _ ->
+                    val slot = (change.position.x / (size.width.toFloat() / count)).toInt().coerceIn(0, count - 1)
+                    currentSelect(if (rtl) count - 1 - slot else slot)
+                    change.consume()
                 }
-                if (point != null && bars) {
-                    val barHeight = (floor - point.y).coerceAtLeast(1.dp.toPx())
-                    val width = slot * 0.56f
-                    drawRoundRect(if (selected == index) accent else accent.copy(alpha = 0.34f),
-                        Offset(point.x - width / 2, floor - barHeight), Size(width, barHeight), CornerRadius(4.dp.toPx()))
-                } else if (point != null) {
-                    val last = previous
-                    if (last != null && (origins.isEmpty() || origins[index - 1] == origins[index])) {
-                        val fill = Path().apply {
-                            moveTo(last.x, floor); lineTo(last.x, last.y); lineTo(point.x, point.y)
-                            lineTo(point.x, floor); close()
-                        }
-                        drawPath(fill, Brush.verticalGradient(listOf(accent.copy(alpha = 0.20f), Color.Transparent), inset, floor))
-                        drawLine(accent, last, point, 2.dp.toPx(), StrokeCap.Round)
+            }) {
+            if (axis != null) Canvas(Modifier.fillMaxSize().padding(bottom = footer)) {
+                val slot = size.width / count
+                val inset = edge.toPx()
+                val floor = size.height - inset
+                val height = floor - inset
+                fun x(i: Float) = slot * (if (rtl) count - i - 0.5f else i + 0.5f)
+                drawLine(accent.copy(alpha = 0.32f), Offset(x(cursor), inset), Offset(x(cursor), floor), 1.dp.toPx())
+                var previous: Offset? = null
+                values.forEachIndexed { index, value ->
+                    val point = value?.let {
+                        Offset(x(index.toFloat()), floor - height * axis.fraction(it))
                     }
-                    drawCircle(accent, if (selected == index) 5.dp.toPx() else 2.6.dp.toPx(), point)
-                    if (selected == index) drawCircle(surface, 2.dp.toPx(), point)
+                    if (point == null && bars) {
+                        drawCircle(secondary.copy(alpha = 0.55f), 1.5.dp.toPx(), Offset(x(index.toFloat()), floor))
+                    } else if (point != null && bars) {
+                        val barHeight = (floor - point.y).coerceAtLeast(1.dp.toPx())
+                        val width = slot * 0.56f
+                        drawRoundRect(if (selected == index) accent else accent.copy(alpha = 0.34f),
+                            Offset(point.x - width / 2, floor - barHeight), Size(width, barHeight), CornerRadius(4.dp.toPx()))
+                    } else if (point != null) {
+                        val last = previous
+                        if (last != null && (origins.isEmpty() || origins[index - 1] == origins[index])) {
+                            val fill = Path().apply {
+                                moveTo(last.x, floor); lineTo(last.x, last.y); lineTo(point.x, point.y)
+                                lineTo(point.x, floor); close()
+                            }
+                            drawPath(fill, Brush.verticalGradient(listOf(accent.copy(alpha = 0.20f), Color.Transparent), inset, floor))
+                            drawLine(accent, last, point, 2.dp.toPx(), StrokeCap.Round)
+                        }
+                        drawCircle(accent, if (selected == index) 5.dp.toPx() else 2.6.dp.toPx(), point)
+                        if (selected == index) drawCircle(surface, 2.dp.toPx(), point)
+                    }
+                    previous = point
                 }
-                previous = point
             }
-        }
-        Row(Modifier.fillMaxSize().selectableGroup()) {
-            dates.forEachIndexed { index, date ->
-                val name = date.format(DateTimeFormatter.ofPattern("EEEE d MMMM"))
-                val value = values[index]?.let(format) ?: "No reading"
-                Box(Modifier.weight(1f).fillMaxHeight()
-                    .selectable(selected == index, role = Role.Tab) { select(index) }
-                    .semantics { contentDescription = "$name, $value" }, contentAlignment = Alignment.BottomCenter) {
-                    Text(date.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(
-                            if (selected == index) PaperInk else Color.Transparent
-                        ).padding(horizontal = Space.s, vertical = Space.xs),
-                        color = if (selected == index) surface else PaperSecondary, style = T.label)
+            Row(Modifier.fillMaxSize().selectableGroup()) {
+                dates.forEachIndexed { index, date ->
+                    val name = date.format(DateTimeFormatter.ofPattern("EEEE d MMMM"))
+                    val value = values[index]?.let(format) ?: "No reading"
+                    Box(Modifier.weight(1f).fillMaxHeight()
+                        .selectable(selected == index, role = Role.Tab) { select(index) }
+                        .semantics { contentDescription = "$name, $value" }, contentAlignment = Alignment.BottomCenter) {
+                        Text(date.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(
+                                if (selected == index) ink else Color.Transparent
+                            ).padding(horizontal = Space.xs, vertical = Space.xs).widthIn(min = 16.dp),
+                            color = if (selected == index) surface else secondary, style = T.label, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
                 }
             }
         }

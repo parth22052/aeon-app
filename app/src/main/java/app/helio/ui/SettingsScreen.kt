@@ -69,21 +69,11 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
         // a tracked uppercase eyebrow above the title, which no other screen does now.
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Settings", style = T.display, color = C.Text, maxLines = 1)
+                Text("Settings", style = T.display.copy(fontFamily = FontFamily.Serif), color = C.Text, maxLines = 1)
                 Spacer(Modifier.height(Space.xs))
                 Text("Profile and app", style = T.caption, color = C.Dim)
             }
             GlassButton("Back", onBack, primary = false)
-        }
-
-        // Version and build live here, not on the front of the app: they are for a bug report, not
-        // for someone opening Aeon to see their day.
-        AeonCard(tint = C.Teal) {
-            Label("About")
-            Spacer(Modifier.height(Space.s))
-            Row2("Version", app.helio.BuildConfig.VERSION_NAME.substringBefore('+'))
-            Hairline()
-            Row2("Build", "#${app.helio.BuildConfig.VERSION_CODE} ${app.helio.BuildConfig.COMMIT}")
         }
 
         var by by remember { mutableStateOf(birthYear.toString()) }
@@ -93,6 +83,12 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
         var err by remember { mutableStateOf<String?>(null) }
         var saved by remember { mutableStateOf(false) }
 
+        JournalPanel(app.helio.R.drawable.journal_you, PeachPaper, "Your sleep goal",
+            "%.1f hours".format(sleepH), "Per night") {
+            Text("Choose the sleep target Aeon uses for your daily score and weekly sleep debt.",
+                style = T.body, color = PaperInk)
+        }
+        Spacer(Modifier.height(Space.m))
         AeonCard(tint = C.Teal) {
             Label("Profile")
             Spacer(Modifier.height(Space.xs))
@@ -146,6 +142,17 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
                     saved = true
                 }
             }, Modifier.fillMaxWidth())
+        }
+
+        Spacer(Modifier.height(Space.m))
+        // Version and build live here, not on the front of the app: they are for a bug report, not
+        // for someone opening Aeon to see their day.
+        AeonCard(tint = C.Teal) {
+            Label("About")
+            Spacer(Modifier.height(Space.s))
+            Row2("Version", app.helio.BuildConfig.VERSION_NAME.substringBefore('+'))
+            Hairline()
+            Row2("Build", "#${app.helio.BuildConfig.VERSION_CODE} ${app.helio.BuildConfig.COMMIT}")
         }
 
         Spacer(Modifier.height(Space.m))

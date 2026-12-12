@@ -39,7 +39,7 @@ private val practices = mapOf(
 )
 
 @Composable
-internal fun VitalPractice(key: String, today: LocalDate, sleepShortfall: Int?) {
+internal fun VitalPractice(key: String, today: LocalDate, sleepShortfall: Int?, onInfo: (() -> Unit)? = null) {
     val practice = practices.getValue(key)
     val context = LocalContext.current
     val store = remember(context) { ProfileStore(context) }
@@ -48,14 +48,26 @@ internal fun VitalPractice(key: String, today: LocalDate, sleepShortfall: Int?) 
     val past = remember(key, today) { (1L..6L).count { store.practiced(today.minusDays(it), key) } }
     val habit = key in setOf("rhr", "hrv", "breathing")
     AeonCard {
-        Label(if (habit) "Today’s practice" else "About this reading")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label(if (habit) "Today’s practice" else "About this reading")
+            if (onInfo != null) {
+                Spacer(Modifier.weight(1f))
+                Text("Metric info", style = T.label, color = C.Teal,
+                    modifier = Modifier.clickable(role = Role.Button, onClick = onInfo).padding(vertical = Space.s))
+            }
+        }
         Spacer(Modifier.height(Space.s))
         Text(practice.title, style = T.headline, color = C.Text)
         Spacer(Modifier.height(Space.xs))
         val detail = if (key == "hrv" && sleepShortfall != null && sleepShortfall >= 30) {
             "Your recorded sleep was $sleepShortfall minutes under your target last night. Try keeping a regular bedtime and watch your HRV across the next few nights."
         } else practice.detail
-        Text(detail, style = T.body, color = C.TextSoft)
+        val encouragement = when {
+            past == 6 -> "A full week. Think about what made this habit easy to repeat."
+            past > 0 -> "That makes ${past + 1} days this week. What helped you make time today?"
+            else -> "Your first check-in this week. You can see it on the You tab."
+        }
+        Text(if (done && habit) encouragement else detail, style = T.body, color = C.TextSoft)
         Spacer(Modifier.height(Space.s))
         if (habit) {
             val count = past + if (done) 1 else 0

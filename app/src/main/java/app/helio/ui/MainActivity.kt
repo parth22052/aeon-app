@@ -134,7 +134,7 @@ class MainActivity : ComponentActivity() {
                     var settings by rememberSaveable { mutableStateOf(false) }
                     // The device lives on You now, so a request from another screen bumps this and You
                     // scrolls its device section into view instead of pushing a screen that is gone.
-                    var deviceFocus by remember { mutableStateOf(0) }
+                    var deviceFocus by rememberSaveable { mutableStateOf(0) }
                     // Which metric's info page is open, if any. One page at a time, over everything.
                     var infoKey by rememberSaveable { mutableStateOf<String?>(null) }
                     var granted by remember { mutableStateOf(false) }
@@ -274,8 +274,8 @@ class MainActivity : ComponentActivity() {
                                                     onConnection = { tab = Tab.You; hcOpen = true },
                                                     onStrap = { tab = Tab.You; deviceFocus++ }, onInfo = { infoKey = it })
                                                 Tab.Sleep -> SleepScreen(days, false, spo2Samples, onInfo = { infoKey = it })
-                                                Tab.Age -> AgeScreen(days, false)
-                                                Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing, skinTempOk, onInfo = { infoKey = it }, onStrap = { tab = Tab.You; deviceFocus++ })
+                                                Tab.Age -> AgeScreen(days, false, openSettings = { settings = true })
+                                                Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing, skinTempOk, onInfo = { infoKey = it }, onStrap = { tab = Tab.You; deviceFocus++ }, onAccess = { tab = Tab.You; hcOpen = true })
                                                 Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false, deviceFocus = deviceFocus, hcOpen = hcOpen, setHcOpen = { hcOpen = it })
                                             }
                                         }
@@ -296,7 +296,7 @@ class MainActivity : ComponentActivity() {
                                     scaleIn(tween(Motion.exitMs, easing = Ease.out), initialScale = 0.96f),
                                 exit = fadeOut(tween(Motion.exitMs, easing = Ease.out)) +
                                     scaleOut(tween(Motion.exitMs, easing = Ease.out), targetScale = 0.96f)) {
-                                FloatingTabBar(tab, { tab = it }, backdrop = glassBackdrop, blur = glassBlur)
+                                FloatingTabBar(tab, { tab = it }, blur = glassBlur)
                             }
                             // A pushed panel driven by a tap, so it is scripted, not thrown: the drawer
                             // curve over 320ms, the one transition allowed past 300ms because it carries

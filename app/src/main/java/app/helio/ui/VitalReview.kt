@@ -25,7 +25,7 @@ import app.helio.domain.PersonalReference
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-private enum class Vital(
+internal enum class Vital(
     val label: String, val title: String, val unit: String, val key: String, val permission: String,
     val read: (DailyMetrics) -> Double?, val origin: (DailyMetrics) -> String?,
 ) {
@@ -64,16 +64,7 @@ internal fun DailyVitals(days: List<DailyMetrics>, today: LocalDate, missing: Se
     }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val standout = remember(days, today) {
-        val day = week.last() ?: return@remember null
-        Vital.entries.firstOrNull { vital ->
-            val current = vital.read(day) ?: return@firstOrNull false
-            val reference = PersonalReference.before(today, days, vital.origin(day), vital.read, vital.origin)
-                ?: return@firstOrNull false
-            reference.count >= 7 && when (vital) {
-                Vital.Variability, Vital.Oxygen -> current < reference.low
-                Vital.Pulse, Vital.Respiration -> current > reference.high
-            }
-        }
+        week.last()?.let { signals(it, days).firstOrNull { signal -> signal.outside }?.vital }
     }
     val active = Vital.entries.find { it.name == chosen } ?: standout
         ?: Vital.entries.firstOrNull { week.last()?.let(it.read) != null }
@@ -118,7 +109,12 @@ internal fun DailyVitals(days: List<DailyMetrics>, today: LocalDate, missing: Se
                                 .padding(vertical = Space.m))
                     }
                     WeekChart(dates, values, index, { index = it }, Forest, MintPaper,
-                        { "${vital.format(it)} ${vital.unit}" }, origins = origins)
+                        { "${vital.format(it)} ${vital.unit}" },
+                        unit = when (vital) {
+                            Vital.Respiration -> AxisUnit.Breaths
+                            Vital.Oxygen -> AxisUnit.Percent
+                            else -> AxisUnit.Number
+                        }, origins = origins)
                     Spacer(Modifier.height(Space.s))
                     Text(comparison ?: "${values.count { it != null }} of 7 days recorded",
                         style = T.caption, color = PaperSecondary)
