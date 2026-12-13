@@ -39,6 +39,8 @@ data class DailyMetrics(
     val activeKcalSrc: String? = null,
     val totalKcalSrc: String? = null,
     val skinTempSrc: String? = null,
+    @field:TypeConverters(SleepTimelineConverter::class)
+    val sleepTimeline: SleepTimeline? = null,
 )
 
 /** One Health Connect exercise session. typeId is the Health Connect exercise type, unresolved. */
@@ -76,6 +78,9 @@ data class SyncStatus(
 )
 
 @Dao interface MetricsDao {
+    @Query("SELECT sleepTimeline FROM daily_metrics WHERE day = :day")
+    @TypeConverters(SleepTimelineConverter::class)
+    suspend fun timeline(day: String): SleepTimeline?
     @Query("SELECT * FROM daily_metrics ORDER BY day DESC LIMIT :n") fun recent(n: Int): Flow<List<DailyMetrics>>
     @Query("SELECT * FROM daily_metrics ORDER BY day DESC LIMIT :n") suspend fun recentOnce(n: Int): List<DailyMetrics>
     @Upsert suspend fun upsert(rows: List<DailyMetrics>)
@@ -85,7 +90,7 @@ data class SyncStatus(
     @Query("SELECT * FROM hr_samples ORDER BY day DESC, minute ASC LIMIT 1200") fun recentHr(): Flow<List<HrSample>>
     @Query("DELETE FROM hr_samples") suspend fun clearHr()
     @Upsert suspend fun upsertHr(rows: List<HrSample>)
-    @Query("SELECT * FROM spo2_samples ORDER BY day DESC, minute ASC LIMIT 1200") fun recentSpo2(): Flow<List<Spo2Sample>>
+    @Query("SELECT * FROM spo2_samples ORDER BY day DESC, minute ASC LIMIT 10080") fun recentSpo2(): Flow<List<Spo2Sample>>
     @Query("DELETE FROM spo2_samples") suspend fun clearSpo2()
     @Upsert suspend fun upsertSpo2(rows: List<Spo2Sample>)
     @Query("SELECT * FROM ble_hr_minutes WHERE epochMinute >= :from") suspend fun bleSince(from: Long): List<BleHrMinute>
@@ -96,13 +101,23 @@ data class SyncStatus(
     @Upsert suspend fun setStatus(s: SyncStatus)
 }
 
-@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class, BleHrMinute::class], version = 10, exportSchema = false)
+@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class, BleHrMinute::class], version = 11, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): MetricsDao
     companion object {
+        // The previous cache counted the whole session, including reported awake time.
+        // Preserve the existing days and BLE history until the next sync fills the timeline.
+        internal val sleepMigration = object : androidx.room.migration.Migration(10, 11) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE daily_metrics ADD COLUMN sleepTimeline TEXT")
+                db.execSQL("UPDATE daily_metrics SET sleepMinutes = MAX(0, sleepMinutes - awakeMin) " +
+                    "WHERE sleepMinutes IS NOT NULL AND awakeMin > 0")
+            }
+        }
         @Volatile private var inst: AppDb? = null
         fun get(c: Context): AppDb = inst ?: synchronized(this) {
-            inst ?: Room.databaseBuilder(c.applicationContext, AppDb::class.java, "helio.db").fallbackToDestructiveMigration().build().also { inst = it }
+            inst ?: Room.databaseBuilder(c.applicationContext, AppDb::class.java, "helio.db")
+                .addMigrations(sleepMigration).fallbackToDestructiveMigration().build().also { inst = it }
         }
     }
 }

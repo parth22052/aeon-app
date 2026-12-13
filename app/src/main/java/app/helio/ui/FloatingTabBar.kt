@@ -54,6 +54,7 @@ fun FloatingTabBar(
     onSelect: (Tab) -> Unit,
     modifier: Modifier = Modifier,
     blur: GraphicsLayer? = null,
+    pagePosition: () -> Float? = { null },
 ) {
     val motion = LocalMotion.current
     val transparent = LocalEffects.current.transparency
@@ -70,9 +71,10 @@ fun FloatingTabBar(
             choose(tab)
         }
     }
-    val target = drag ?: selected.ordinal.toFloat()
+    val tracking = drag ?: pagePosition()
+    val target = tracking?.coerceIn(0f, Tab.entries.lastIndex.toFloat()) ?: selected.ordinal.toFloat()
     val lead = animateFloatAsState(target,
-        if (!motion || drag != null) tween(0) else spring(0.83f, 570f), label = "Lens")
+        if (!motion || tracking != null) tween(0) else spring(0.83f, 570f), label = "Lens")
     val trail = animateFloatAsState(target,
         if (!motion) tween(0) else spring(0.91f, 245f), label = "Trailing edge")
     val zoom = animateFloatAsState(if (drag != null) 1f else 0f,

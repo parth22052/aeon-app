@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,7 +47,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalView
@@ -404,9 +402,15 @@ private fun MovementCard(days: List<DailyMetrics>, date: LocalDate, onInfo: (Str
                 modifier = Modifier.clickable(enabled = selected != date) { offset = 0; index = 6 }.padding(Space.m))
         }
         Spacer(Modifier.height(Space.s))
-        Text(t?.steps?.let { fmtSteps(it) } ?: "—", style = T.metric, color = C.Text)
+        val stepCount = t?.steps?.let { fmtSteps(it) } ?: "—"
+        Text(stepCount, style = T.metric, color = C.Text, modifier = Modifier.readingChange(stepCount))
         val whenLabel = if (selected == date) "Today" else fmtDay(selected.toString())
-        Text(if (t?.steps == null) "$whenLabel · No steps shared" else "$whenLabel · Steps",
+        val stepLabel = when {
+            t?.steps == null -> "No steps shared"
+            t.stepsSrc == "com.huami.watch.hmwatchmanager" -> "Steps · Zepp via Health Connect"
+            else -> "Steps"
+        }
+        Text("$whenLabel · $stepLabel",
             style = T.bodyStrong, color = C.TextSoft)
         SourceNote("Steps" to t?.stepsSrc)
         Spacer(Modifier.height(Space.s))
@@ -728,8 +732,46 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
                     val time = LocalDate.parse(selected).atStartOfDay().plusMinutes(Math.floorMod(minute, 1440).toLong())
                     return formatTime.format(Date.from(time.atZone(ZoneId.systemDefault()).toInstant()))
                 }
-                Text(if (bed != null && wake != null) "Bed ${clock(bed)}  ·  Wake ${clock(wake)}"
-                    else "${durations.count { it != null }} of 7 nights recorded", style = T.caption, color = PaperSecondary)
+                if (bed != null && wake != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                        listOf("Bed" to clock(bed), "Wake" to clock(wake),
+                            "Awake" to (d.awakeMin?.let(::stageDuration) ?: "—")).forEach { (label, value) ->
+                            Column(Modifier.weight(1f)) {
+                                Text(label, style = T.caption, color = PaperSecondary)
+                                Text(value, style = T.bodyStrong, color = PaperInk)
+                            }
+                        }
+                    }
+                } else {
+                    Text("${durations.count { it != null }} of 7 nights recorded", style = T.caption, color = PaperSecondary)
+                }
+            }
+        }
+        SleepStagesCard(d, fmtDay(selected))
+        AeonCard(tint = C.Teal) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("Morning oxygen")
+                Spacer(Modifier.width(6.dp))
+                if (selected == today.toString()) InfoDot("spo2", onInfo)
+            }
+            Spacer(Modifier.height(Space.xs))
+            val night = spo2.filter { it.day == selected && it.minute < 12 * 60 }
+                .sortedBy { it.minute }
+            if (night.isEmpty()) {
+                Text(
+                    "No readings saved between midnight and noon on ${fmtDay(selected)}.",
+                    style = T.body, color = C.Dim,
+                )
+            } else {
+                val lo = night.minOf { Vital.Oxygen.displayed(it.pct) }
+                val hi = night.maxOf { Vital.Oxygen.displayed(it.pct) }
+                Text(if (lo == hi) "${Vital.Oxygen.format(lo)}%" else "${Vital.Oxygen.format(lo)}–${Vital.Oxygen.format(hi)}%", style = T.title, color = C.Text)
+                Text("${night.size} ${if (night.size == 1) "reading" else "readings"} between midnight and noon", style = T.caption, color = C.Dim)
+                SourceNote("Oxygen" to night.firstOrNull()?.origin)
+                Spacer(Modifier.height(Space.m))
+                TrendLine(night.map { it.minute / 720f to Vital.Oxygen.displayed(it.pct) }, C.Teal, unit = AxisUnit.Percent)
+                Spacer(Modifier.height(Space.s))
+                Text("Oxygen is shown, not scored. Not a medical device.", style = T.caption, color = C.Dim)
             }
         }
         if (week.any { it.sleepMinutes != null }) {
@@ -754,67 +796,6 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
                 Row2("Bed time drift", "±${consistency.bedDriftMin} min", if (consistency.good) C.Text else C.Amber)
                 Hairline()
                 Row2("Wake time drift", "±${consistency.wakeDriftMin} min", if (consistency.good) C.Text else C.Amber)
-            }
-        }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.control)).background(C.Card).padding(Space.l)) {
-            Text("Night details", style = T.headline, color = C.Text)
-            Text("Sleep stages and morning oxygen · " + fmtDay(selected), style = T.caption, color = C.Dim)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
-            AeonCard(tint = C.Blue) {
-                Label("Sleep stages")
-                Spacer(Modifier.height(Space.s))
-                val deep = d?.deepMin
-                val light = d?.lightMin
-                val rem = d?.remMin
-                val awake = d?.awakeMin
-                if (deep == null && light == null && rem == null && awake == null) {
-                    Text(
-                        "Health Connect has no stage breakdown for this night.",
-                        style = T.body, color = C.Dim,
-                    )
-                } else {
-                    Text(d?.let { fmtDay(it.day) } ?: "", style = T.caption, color = C.Dim)
-                    Spacer(Modifier.height(Space.s))
-                    StageBar(deep ?: 0, light ?: 0, rem ?: 0, awake ?: 0)
-                    SourceNote("Stages" to d?.sleepSrc)
-                    Spacer(Modifier.height(Space.m))
-                    Row2("Deep", fmtSleep(deep), sub = pctOf(deep, deep, light, rem))
-                    Hairline()
-                    Row2("REM", fmtSleep(rem), sub = pctOf(rem, deep, light, rem))
-                    Hairline()
-                    Row2("Light", fmtSleep(light), sub = pctOf(light, deep, light, rem))
-                    if (awake != null) {
-                        Hairline()
-                        Row2("Awake", fmtSleep(awake))
-                    }
-                }
-            }
-            AeonCard(tint = C.Teal) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label("Morning oxygen")
-                    Spacer(Modifier.width(6.dp))
-                    if (selected == today.toString()) InfoDot("spo2", onInfo)
-                }
-                Spacer(Modifier.height(Space.xs))
-                val night = spo2.filter { it.day == selected && it.minute < 12 * 60 }
-                    .sortedBy { it.minute }
-                if (night.isEmpty()) {
-                    Text(
-                        "No readings saved between midnight and noon on ${fmtDay(selected)}.",
-                        style = T.body, color = C.Dim,
-                    )
-                } else {
-                    val lo = night.minOf { it.pct }
-                    val hi = night.maxOf { it.pct }
-                    Text("${"%.0f".format(lo)} to ${"%.0f".format(hi)} %", style = T.title, color = C.Text)
-                    Text("${night.size} ${if (night.size == 1) "reading" else "readings"} between midnight and noon", style = T.caption, color = C.Dim)
-                    SourceNote("Oxygen" to night.firstOrNull()?.origin)
-                    Spacer(Modifier.height(Space.m))
-                    TrendLine(night.map { it.minute / 720f to it.pct }, C.Teal, unit = AxisUnit.Percent)
-                    Spacer(Modifier.height(Space.s))
-                    Text("Oxygen is shown, not scored. Not a medical device.", style = T.caption, color = C.Dim)
-                }
             }
         }
         Footer(sample)
@@ -1047,47 +1028,6 @@ private fun workoutDay(startMs: Long): String {
         today.minusDays(1) -> "Yesterday"
         else -> day.format(DateTimeFormatter.ofPattern("EEE d MMM"))
     }
-}
-
-/** Stacked bar of last night's stages. Segments with no minutes are left out rather than shown as zero width. */
-@Composable
-private fun StageBar(deep: Int, light: Int, rem: Int, awake: Int) {
-    val parts = listOf(
-        Triple(deep, C.Blue, "deep"),
-        Triple(rem, StageRem, "rem"),
-        Triple(light, C.Teal, "light"),
-        Triple(awake, C.Dim, "awake"),
-    ).filter { it.first > 0 }
-    val total = parts.sumOf { it.first }
-    if (total == 0) return
-    // The one stagger in the app that explains the data rather than decorating it: the segments
-    // arrive in the order they are read, each 30ms after the one before.
-    val motion = LocalMotion.current
-    val grow = remember { Animatable(1f) }
-    LaunchedEffect(Unit) {
-        if (!motion) { grow.snapTo(1f) } else { grow.snapTo(0f); grow.animateTo(1f, tween(320, easing = Ease.out)) }
-    }
-    Row(Modifier.fillMaxWidth().height(10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        parts.forEachIndexed { i, (min, color, _) ->
-            val start = i * 0.08f
-            val f = ((grow.value - start) / (1f - start)).coerceIn(0f, 1f)
-            Box(
-                Modifier.weight((min.toFloat() * f).coerceAtLeast(0.0001f)).fillMaxHeight()
-                    .graphicsLayer { alpha = if (f > 0f) 1f else 0f }
-                    .clip(RoundedCornerShape(5.dp)).background(color)
-            )
-        }
-    }
-}
-
-private val StageRem = Color(0xFF8A6BFF)
-
-/** Share of the night in one stage, or null when there is nothing to divide by. */
-private fun pctOf(part: Int?, vararg others: Int?): String? {
-    if (others.any { it == null }) return null
-    val total = others.sumOf { (it ?: 0).toLong() }
-    if (part == null || total <= 0L) return null
-    return "${part * 100 / total}% of sleep"
 }
 
 /**

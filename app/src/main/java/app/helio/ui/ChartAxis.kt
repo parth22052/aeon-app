@@ -36,7 +36,8 @@ internal fun chartAxis(values: List<Double>, unit: AxisUnit): ChartAxis? {
             high >= 10 -> 5.0
             else -> 1.0
         }
-        AxisUnit.Percent, AxisUnit.Breaths -> if (high - values.min() < 2.0) 0.1 else 1.0
+        AxisUnit.Percent -> 1.0
+        AxisUnit.Breaths -> if (high - values.min() < 2.0) 0.1 else 1.0
         AxisUnit.Number -> 1.0
     }
     val low = if (bars) 0.0 else floor(values.min() / quantum + 1e-8) * quantum

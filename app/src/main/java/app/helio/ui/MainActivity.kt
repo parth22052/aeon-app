@@ -12,10 +12,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,15 +20,15 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -43,7 +40,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
@@ -53,6 +49,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.helio.AppLog
 import app.helio.data.*
+import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(s: Bundle?) {
@@ -121,15 +119,24 @@ class MainActivity : ComponentActivity() {
                             app.helio.ble.BleHrService.batteryOnce(ctx)
                         }
                     }
-                    val tabState = rememberSaveableStateHolder()
                     var hcOpen by rememberSaveable { mutableStateOf(false) }
-                    var tab by rememberSaveable { mutableStateOf(Tab.Today) }
+                    // One selection for swipes, bar taps, screen shortcuts and Back.
+                    val pager = rememberPagerState { Tab.entries.size }
+                    val tab = Tab.entries[pager.currentPage]
+                    val scope = rememberCoroutineScope()
+                    val motion = LocalMotion.current
+                    val navigate: (Tab) -> Unit = { target ->
+                        scope.launch {
+                            if (motion) pager.animateScrollToPage(target.ordinal,
+                                animationSpec = tween(280, easing = Ease.out))
+                            else pager.scrollToPage(target.ordinal)
+                        }
+                    }
                     // Tabs already opened once. The card reveal is for a screen's first appearance,
                     // not for navigation between screens the user has already seen; without this the
                     // whole stagger re-ran on every tab switch, which is the animation a user meets
                     // most often and the one they should meet least.
                     var visited by remember { mutableStateOf(setOf<Tab>()) }
-                    val animateReveal = remember(tab) { tab !in visited }
                     LaunchedEffect(tab) { if (tab !in visited) visited = visited + tab }
                     var settings by rememberSaveable { mutableStateOf(false) }
                     // The device lives on You now, so a request from another screen bumps this and You
@@ -197,7 +204,7 @@ class MainActivity : ComponentActivity() {
                     BackHandler(enabled = settings || tab != Tab.Today) {
                         when {
                             settings -> settings = false
-                            else -> tab = Tab.Today
+                            else -> navigate(Tab.Today)
                         }
                     }
 
@@ -243,43 +250,39 @@ class MainActivity : ComponentActivity() {
                                     // screens show their own empty states; SampleData exists for the demo and
                                     // screenshot path only, where it is invoked explicitly.
                                     val days = real
-                                    val motion = LocalMotion.current
-                                    CompositionLocalProvider(LocalReveal provides RevealState(animateReveal)) {
-                                    // The most-seen transition in the app, so it takes the short end of the
-                                    // ranges: 220ms in, 160ms out. Exit stays faster than enter because a
-                                    // screen that leaves slowly reads as a hang. Entrances use Ease.out,
-                                    // never an ease-in-out, which would start slowly on the frame the
-                                    // user is already watching. The slide is Motion.move's pair
-                                    // (damping 1.0, response 0.34) expressed as an IntOffset spring.
-                                    // A spring with a slight overshoot rather than a linear slide:
-                                    // the screen settles instead of stopping dead.
-                                    val slide: FiniteAnimationSpec<IntOffset> =
-                                        if (motion) spring(dampingRatio = 0.9f, stiffness = 420f) else tween(0)
-                                    AnimatedContent(tab, transitionSpec = {
-                                        // Direction follows travel: a tab to the right of the current
-                                        // one enters from the right and leaves to the left, and a tab to
-                                        // the left does the reverse. Deliberate, not a fallthrough.
-                                        // dir is derived from the tab order and must never be hardcoded
-                                        // to 1.
-                                        val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                                        if (!motion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                                        else (slideInHorizontally(slide) { dir * it / 6 } +
-                                            fadeIn(tween(Motion.enterMs, easing = Ease.out))) togetherWith
-                                            (slideOutHorizontally(slide) { -dir * it / 6 } +
-                                                fadeOut(tween(Motion.exitMs, easing = Ease.out)))
-                                    }, label = "tab") { t ->
-                                        tabState.SaveableStateProvider(t.name) {
-                                            when (t) {
-                                                Tab.Today -> TodayScreen(days, false, status, missing, { tab = it },
-                                                    onConnection = { tab = Tab.You; hcOpen = true },
-                                                    onStrap = { tab = Tab.You; deviceFocus++ }, onInfo = { infoKey = it })
-                                                Tab.Sleep -> SleepScreen(days, false, spo2Samples, onInfo = { infoKey = it })
-                                                Tab.Age -> AgeScreen(days, false, openSettings = { settings = true })
-                                                Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing, skinTempOk, onInfo = { infoKey = it }, onStrap = { tab = Tab.You; deviceFocus++ }, onAccess = { tab = Tab.You; hcOpen = true })
-                                                Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false, deviceFocus = deviceFocus, hcOpen = hcOpen, setHcOpen = { hcOpen = it })
+                                    // Nested charts consume their own horizontal drags before the pager.
+                                    // Stable keys preserve each page's scroll and selected date.
+                                    HorizontalPager(
+                                        state = pager,
+                                        modifier = Modifier.fillMaxSize(),
+                                        key = { Tab.entries[it].name },
+                                        userScrollEnabled = !settings && infoKey == null,
+                                    ) { page ->
+                                        val t = Tab.entries[page]
+                                        val reveal = remember(t) { RevealState(t !in visited) }
+                                        CompositionLocalProvider(LocalReveal provides reveal) {
+                                            // Read scroll progress in the layer pass. Expensive health screens
+                                            // do not have to recompose for every pixel of a swipe.
+                                            Box(Modifier.fillMaxSize().graphicsLayer {
+                                                if (motion) {
+                                                    val distance = pager.getOffsetDistanceInPages(page).absoluteValue.coerceIn(0f, 1f)
+                                                    val scale = 1f - distance * 0.035f
+                                                    scaleX = scale
+                                                    scaleY = scale
+                                                    alpha = 1f - distance * 0.24f
+                                                }
+                                            }) {
+                                                when (t) {
+                                                    Tab.Today -> TodayScreen(days, false, status, missing, navigate,
+                                                        onConnection = { navigate(Tab.You); hcOpen = true },
+                                                        onStrap = { navigate(Tab.You); deviceFocus++ }, onInfo = { infoKey = it })
+                                                    Tab.Sleep -> SleepScreen(days, false, spo2Samples, onInfo = { infoKey = it })
+                                                    Tab.Age -> AgeScreen(days, false, openSettings = { settings = true })
+                                                    Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing, skinTempOk, onInfo = { infoKey = it }, onStrap = { navigate(Tab.You); deviceFocus++ }, onAccess = { navigate(Tab.You); hcOpen = true })
+                                                    Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false, deviceFocus = deviceFocus, hcOpen = hcOpen, setHcOpen = { hcOpen = it })
+                                                }
                                             }
                                         }
-                                    }
                                     }
                                 }
                                 // No scrim any more. It existed to stop text colliding with an opaque
@@ -296,7 +299,9 @@ class MainActivity : ComponentActivity() {
                                     scaleIn(tween(Motion.exitMs, easing = Ease.out), initialScale = 0.96f),
                                 exit = fadeOut(tween(Motion.exitMs, easing = Ease.out)) +
                                     scaleOut(tween(Motion.exitMs, easing = Ease.out), targetScale = 0.96f)) {
-                                FloatingTabBar(tab, { tab = it }, blur = glassBlur)
+                                FloatingTabBar(tab, navigate, blur = glassBlur, pagePosition = {
+                                    if (pager.isScrollInProgress) pager.currentPage + pager.currentPageOffsetFraction else null
+                                })
                             }
                             // A pushed panel driven by a tap, so it is scripted, not thrown: the drawer
                             // curve over 320ms, the one transition allowed past 300ms because it carries

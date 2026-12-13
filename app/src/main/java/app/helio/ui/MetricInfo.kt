@@ -122,11 +122,10 @@ object Info {
         ),
         "steps" to MetricInfo(
             title = "Steps",
-            what = "Steps the device that wrote them to Health Connect recorded.",
-            means = "No clinical threshold exists. Your 7-day average is the only comparison worth " +
-                "making. Days with no record stay blank in the week, and a week can be fed by more " +
-                "than one app: this page names the one that wrote today's count when it is not the " +
-                "strap. A day with nothing recorded reads a dash, never zero.",
+            what = "The daily step count shared through Health Connect.",
+            means = "Aeon uses one app per day, preferring the strap. If Zepp shows a different total, " +
+                "sync the strap in Zepp, then sync Aeon. Steps that Zepp has not shared will not appear here. " +
+                "Days without a reading stay blank.",
             perms = listOf("steps"),
             whenEmpty = "No step count was written for today.",
         ),

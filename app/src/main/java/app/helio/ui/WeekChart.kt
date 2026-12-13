@@ -51,7 +51,13 @@ internal fun WeekChart(
 ) {
     val cursor by animateFloatAsState(selected.toFloat(), tween(if (LocalMotion.current) 150 else 0), label = "Selected day")
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    val currentSelect by rememberUpdatedState(select)
+    val view = androidx.compose.ui.platform.LocalView.current
+    val currentSelect by rememberUpdatedState<(Int) -> Unit> { slot ->
+        if (slot != selected) {
+            view.hapticStep()
+            select(slot)
+        }
+    }
     val axis = remember(values, unit) { chartAxis(values.filterNotNull(), unit) }
     val bars = unit == AxisUnit.Steps || unit == AxisUnit.Sleep
     val count = dates.size
@@ -107,7 +113,7 @@ internal fun WeekChart(
                     val name = date.format(DateTimeFormatter.ofPattern("EEEE d MMMM"))
                     val value = values[index]?.let(format) ?: "No reading"
                     Box(Modifier.weight(1f).fillMaxHeight()
-                        .selectable(selected == index, role = Role.Tab) { select(index) }
+                        .selectable(selected == index, role = Role.Tab) { currentSelect(index) }
                         .semantics { contentDescription = "$name, $value" }, contentAlignment = Alignment.BottomCenter) {
                         Text(date.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(

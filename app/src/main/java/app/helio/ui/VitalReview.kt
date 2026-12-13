@@ -2,6 +2,7 @@ package app.helio.ui
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -22,6 +25,8 @@ import androidx.compose.ui.unit.sp
 import app.helio.data.DailyMetrics
 import app.helio.data.Origins
 import app.helio.domain.PersonalReference
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -34,7 +39,11 @@ internal enum class Vital(
     Oxygen("SpO₂", "Blood oxygen", "%", "spo2", "oxygen_saturation", { it.spo2Pct }, { it.spo2Src }),
     Respiration("Breathing", "Breathing rate", "/min", "breathing", "respiratory_rate", { it.respRate }, { it.respSrc });
 
-    fun format(value: Double) = if (this == Respiration) "%.1f".format(value) else "%.0f".format(value)
+    // Use the same precision for chart geometry, spoken values and the selected reading.
+    // The stored samples and personal baselines retain their original precision.
+    private val decimals get() = if (this == Respiration) 1 else 0
+    fun displayed(value: Double) = BigDecimal.valueOf(value).setScale(decimals, RoundingMode.HALF_UP).toDouble()
+    fun format(value: Double) = "%.${decimals}f".format(displayed(value))
 }
 
 private val MintPaper = Color(0xFFF2F1DC)
@@ -42,9 +51,28 @@ private val Forest = Color(0xFF256A59)
 internal val NightPaper = Color(0xFFE4E2F5)
 internal val NightInk = Color(0xFF575181)
 
+/** Settle the new reading into place without interpolating through unmeasured values. */
+@Composable
+internal fun Modifier.readingChange(value: String): Modifier {
+    if (!LocalMotion.current) return this
+    val progress = remember { Animatable(1f) }
+    var previous by remember { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        if (previous != value) {
+            previous = value
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(185, easing = Ease.out))
+        }
+    }
+    return graphicsLayer {
+        alpha = 0.65f + 0.35f * progress.value
+        translationY = 5.dp.toPx() * (1f - progress.value)
+    }
+}
+
 @Composable
 internal fun ReviewNumber(value: String, unit: String = "") {
-    Row(verticalAlignment = Alignment.Bottom) {
+    Row(Modifier.readingChange(value), verticalAlignment = Alignment.Bottom) {
         Text(value, style = T.metric.copy(fontSize = 49.sp, lineHeight = 55.sp, letterSpacing = (-2).sp),
             color = PaperInk)
         if (unit.isNotEmpty()) {
@@ -108,7 +136,7 @@ internal fun DailyVitals(days: List<DailyMetrics>, today: LocalDate, missing: Se
                             modifier = Modifier.clickable(role = Role.Button) { if (needsAccess) onConnection() else onInfo(vital.key) }
                                 .padding(vertical = Space.m))
                     }
-                    WeekChart(dates, values, index, { index = it }, Forest, MintPaper,
+                    WeekChart(dates, values.map { it?.let(vital::displayed) }, index, { index = it }, Forest, MintPaper,
                         { "${vital.format(it)} ${vital.unit}" },
                         unit = when (vital) {
                             Vital.Respiration -> AxisUnit.Breaths
@@ -123,6 +151,7 @@ internal fun DailyVitals(days: List<DailyMetrics>, today: LocalDate, missing: Se
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(PaperInk.copy(alpha = 0.12f)))
+        val view = LocalView.current
         val large = LocalDensity.current.fontScale > 1.3f
         Column(Modifier.selectableGroup().padding(Space.s)) {
             Vital.entries.chunked(if (large) 2 else 4).forEach { row ->
@@ -131,7 +160,10 @@ internal fun DailyVitals(days: List<DailyMetrics>, today: LocalDate, missing: Se
                         val selected = active == vital
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(Radius.control))
                             .background(if (selected) PaperInk else Color.Transparent)
-                            .selectable(selected, role = Role.Tab) { chosen = vital.name }
+                            .selectable(selected, role = Role.Tab) {
+                                if (!selected) view.hapticSelect()
+                                chosen = vital.name
+                            }
                             .padding(vertical = Space.s), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(vital.label, style = T.caption, color = if (selected) MintPaper else PaperSecondary)
                             Text(day?.let(vital.read)?.let(vital::format) ?: "—", style = T.value,

@@ -184,8 +184,7 @@ class HealthConnectReader(
         // Sleep is attributed to the day the session ends.
         val sleepDay = byDayThenOrigin(all(hc, SleepSessionRecord::class, range)) { it.endTime.atZone(zone).toLocalDate() }
             .mapValues { oneSource(it.value) }
-        val stepsDay = byDayThenOrigin(all(hc, StepsRecord::class, range)) { it.startTime.atZone(zone).toLocalDate() }
-            .mapValues { oneSource(it.value) }
+        val stepsDay = dailySteps(hc, all(hc, StepsRecord::class, range), start, end, zone)
         // Distance and energy are summed from the records rather than aggregated, because each record
         // carries the app that wrote it: an aggregate over every origin would add the phone's number
         // to the strap's. Summed within one origin, they are that origin's total.
@@ -215,8 +214,23 @@ class HealthConnectReader(
         return (0 until days).map { i ->
             val d = start.plusDays(i.toLong())
             val sleep = sleepDay[d]
-            val sessions = sleep?.second.orEmpty()
-            val main = sessions.maxByOrNull { Duration.between(it.startTime, it.endTime).toMinutes() }
+            // Match the headline, bed/wake times, scores and stage breakdown to the same night.
+            val main = sleep?.second?.maxByOrNull { Duration.between(it.startTime, it.endTime) }
+            val night = main?.let { session ->
+                val timeline = SleepTimeline.from(session)
+                if (timeline.intervals.isEmpty() || d.isBefore(end.minusDays(6))) timeline
+                else {
+                    // A night can span two calendar days. Only use samples from the sleep provider.
+                    val dates = listOf(session.startTime.atZone(zone).toLocalDate(), d).distinct()
+                    val pulse = dates.mapNotNull { hrDay[it] }.filter { it.first == sleep.first }
+                        .flatMap { it.second }.filter { it.time >= session.startTime && it.time < session.endTime }
+                        .map { it.time.toEpochMilli() to it.beatsPerMinute.toDouble() }
+                    val breathing = dates.mapNotNull { respDay[it] }.filter { it.first == sleep.first }
+                        .flatMap { it.second }.filter { it.time >= session.startTime && it.time < session.endTime }
+                        .map { it.time.toEpochMilli() to it.rate }
+                    timeline.withVitals(pulse, breathing)
+                }
+            }
             // Strain from one app's samples only: a minute is that app's reading, not the mean of two.
             // A minute the live strap measured replaces the Health Connect minute outright.
             val hcMinuteHr = hrDay[d]?.second
@@ -247,8 +261,9 @@ class HealthConnectReader(
                 day = d.toString(),
                 restingHr = rhrDay[d]?.second?.map { it.beatsPerMinute }?.average()?.toInt(),
                 hrvMs = hrvDay[d]?.second?.map { it.heartRateVariabilityMillis }?.average(),
-                sleepMinutes = sleep?.let { p -> p.second.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }.toInt() },
-                steps = stepsDay[d]?.second?.sumOf { it.count }?.toInt(),
+                sleepMinutes = night?.asleepMinutes,
+                sleepTimeline = night,
+                steps = stepsDay[d]?.second,
                 spo2Pct = spo2Day[d]?.second?.map { it.percentage.value }?.average(),
                 skinTempDeltaC = skinDay[d]?.second?.flatMap { it.deltas }?.map { it.delta.inCelsius }
                     ?.takeIf { it.isNotEmpty() }?.average(),
@@ -260,10 +275,10 @@ class HealthConnectReader(
                 distanceOrigin = distanceDay[d]?.first,
                 activeKcal = activeKcalToday,
                 totalKcal = if (totalUsable) rawTotalKcal else null,
-                deepMin = stageMin(main, SleepSessionRecord.STAGE_TYPE_DEEP),
-                lightMin = stageMin(main, SleepSessionRecord.STAGE_TYPE_LIGHT),
-                remMin = stageMin(main, SleepSessionRecord.STAGE_TYPE_REM),
-                awakeMin = stageMin(main, SleepSessionRecord.STAGE_TYPE_AWAKE),
+                deepMin = night?.minutes(SleepPhase.Deep),
+                lightMin = night?.minutes(SleepPhase.Light),
+                remMin = night?.minutes(SleepPhase.Rem),
+                awakeMin = night?.minutes(SleepPhase.Awake),
                 restingHrSrc = rhrDay[d]?.first,
                 hrvSrc = hrvDay[d]?.first,
                 sleepSrc = sleep?.first,
@@ -322,19 +337,6 @@ class HealthConnectReader(
             }
         }
         return out.sortedWith(compareBy({ it.day }, { it.minute }))
-    }
-
-    /**
-     * Minutes in one sleep stage for a session, or null when the session carries no stages at all.
-     * Null and zero mean different things here: no stage detail is not a night with no deep sleep,
-     * and the screen must be able to say which.
-     */
-    private fun stageMin(s: SleepSessionRecord?, type: Int): Int? {
-        val stages = s?.stages ?: return null
-        if (stages.isEmpty()) return null
-        val mins = stages.filter { it.stage == type }
-            .sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }
-        return mins.toInt()
     }
 
     /**
