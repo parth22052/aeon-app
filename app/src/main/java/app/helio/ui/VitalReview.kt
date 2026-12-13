@@ -27,8 +27,6 @@ import app.helio.data.Origins
 import app.helio.domain.PersonalReference
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
 internal enum class Vital(
     val label: String, val title: String, val unit: String, val key: String, val permission: String,
@@ -83,21 +81,22 @@ internal fun ReviewNumber(value: String, unit: String = "") {
 }
 
 @Composable
-internal fun DailyVitals(days: List<DailyMetrics>, today: LocalDate, missing: Set<String>,
+internal fun DailyVitals(days: List<DailyMetrics>, journal: JournalNavigation, missing: Set<String>,
     onConnection: () -> Unit, onInfo: (String) -> Unit) {
-    val dates = remember(today) { calendarWeek(today) }
+    val today = journal.dates.today
+    val dates = journal.dates.week
+    val index = journal.dates.index
     val week = remember(days, dates) {
         val byDay = days.associateBy { it.day }
         dates.map { byDay[it.toString()] }
     }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
-    val standout = remember(days, today) {
-        week.last()?.let { signals(it, days).firstOrNull { signal -> signal.outside }?.vital }
+    val standout = remember(days, dates, index) {
+        week[index]?.let { signals(it, days).firstOrNull { signal -> signal.outside }?.vital }
     }
     val active = Vital.entries.find { it.name == chosen } ?: standout
-        ?: Vital.entries.firstOrNull { week.last()?.let(it.read) != null }
+        ?: Vital.entries.firstOrNull { week[index]?.let(it.read) != null }
         ?: Vital.entries.firstOrNull { vital -> week.any { it?.let(vital.read) != null } } ?: Vital.Pulse
-    var index by rememberSaveable(today.toString()) { mutableIntStateOf(dates.lastIndex) }
     val date = dates[index]
     val day = week[index]
     val motion = LocalMotion.current
@@ -129,14 +128,14 @@ internal fun DailyVitals(days: List<DailyMetrics>, today: LocalDate, missing: Se
                 }
                 Column(Modifier.fillMaxWidth().padding(horizontal = Space.l)) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(date.format(DateTimeFormatter.ofPattern("EEE, d MMM")), style = T.bodyStrong,
+                        Text(journal.dates.weekLabel, style = T.bodyStrong,
                             color = PaperInk, modifier = Modifier.weight(1f))
                         val needsAccess = value == null && vital.permission in missing
-                        if (date == today) Text(if (needsAccess) "Review access" else "Metric info", style = T.label, color = Forest,
+                        Text(if (needsAccess) "Review access" else "Metric info", style = T.label, color = Forest,
                             modifier = Modifier.clickable(role = Role.Button) { if (needsAccess) onConnection() else onInfo(vital.key) }
                                 .padding(vertical = Space.m))
                     }
-                    WeekChart(dates, values.map { it?.let(vital::displayed) }, index, { index = it }, Forest, MintPaper,
+                    WeekChart(dates, values.map { it?.let(vital::displayed) }, index, { journal.select(dates[it]) }, Forest, MintPaper,
                         { "${vital.format(it)} ${vital.unit}" },
                         unit = when (vital) {
                             Vital.Respiration -> AxisUnit.Breaths

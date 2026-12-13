@@ -104,8 +104,6 @@ class MainActivity : ComponentActivity() {
                     val profile by vm.profile.collectAsStateWithLifecycle()
                     val status by vm.status.collectAsStateWithLifecycle()
                     val sessions by vm.sessions.collectAsStateWithLifecycle()
-                    val hrSamples by vm.hrSamples.collectAsStateWithLifecycle()
-                    val spo2Samples by vm.spo2Samples.collectAsStateWithLifecycle()
                     val syncNow = { vm.syncNow() }
                     // Sync on app open and when returning to the app (this also catches permission revoked in settings).
                     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.syncNow() }
@@ -208,7 +206,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    CompositionLocalProvider(LocalProfile provides profile) {
+                    val journal = rememberJournal(realOrNull.orEmpty(), status, syncNow)
+                    CompositionLocalProvider(LocalProfile provides profile, LocalJournal provides journal) {
                         val glassBackdrop = rememberGraphicsLayer()
                         // A second recording of the same content with a blur attached. It is captured
                         // here, in the pass where the content is actually being drawn, because a
@@ -276,9 +275,21 @@ class MainActivity : ComponentActivity() {
                                                     Tab.Today -> TodayScreen(days, false, status, missing, navigate,
                                                         onConnection = { navigate(Tab.You); hcOpen = true },
                                                         onStrap = { navigate(Tab.You); deviceFocus++ }, onInfo = { infoKey = it })
-                                                    Tab.Sleep -> SleepScreen(days, false, spo2Samples, onInfo = { infoKey = it })
+                                                    Tab.Sleep -> {
+                                                        val day = journal.dates.selected.toString()
+                                                        val samples by remember(day) { vm.oxygenOn(day) }
+                                                            .collectAsStateWithLifecycle(initialValue = emptyList())
+                                                        SleepScreen(days, false, samples, onInfo = { infoKey = it })
+                                                    }
                                                     Tab.Age -> AgeScreen(days, false, openSettings = { settings = true })
-                                                    Tab.Health -> HealthScreen(days, false, sessions.orEmpty(), hrSamples, missing, skinTempOk, onInfo = { infoKey = it }, onStrap = { navigate(Tab.You); deviceFocus++ }, onAccess = { navigate(Tab.You); hcOpen = true })
+                                                    Tab.Health -> {
+                                                        val day = journal.dates.selected.toString()
+                                                        val samples by remember(day) { vm.heartOn(day) }
+                                                            .collectAsStateWithLifecycle(initialValue = emptyList())
+                                                        HealthScreen(days, false, sessions.orEmpty(), samples, missing, skinTempOk,
+                                                            onInfo = { infoKey = it }, onStrap = { navigate(Tab.You); deviceFocus++ },
+                                                            onAccess = { navigate(Tab.You); hcOpen = true })
+                                                    }
                                                     Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false, deviceFocus = deviceFocus, hcOpen = hcOpen, setHcOpen = { hcOpen = it })
                                                 }
                                             }
@@ -315,7 +326,10 @@ class MainActivity : ComponentActivity() {
                             }
                             // Metric info sits above everything, including the bar, so a page opened
                             // from a row can be read without the bar cutting its last line off.
-                            if (infoKey != null) InfoPage(infoKey!!, realOrNull.orEmpty(), missing) { infoKey = null }
+                            if (infoKey != null) {
+                                val infoDay = if (tab == Tab.Age || tab == Tab.You) journal.dates.today else journal.dates.selected
+                                InfoPage(infoKey!!, realOrNull.orEmpty(), missing, infoDay) { infoKey = null }
+                            }
                         }
                     }
                 }

@@ -87,12 +87,26 @@ data class SyncStatus(
     @Query("SELECT * FROM exercise_sessions ORDER BY startMs DESC LIMIT :n") fun recentSessions(n: Int): Flow<List<ExerciseSession>>
     @Upsert suspend fun upsertSessions(rows: List<ExerciseSession>)
     @Query("DELETE FROM exercise_sessions") suspend fun clearSessions()
-    @Query("SELECT * FROM hr_samples ORDER BY day DESC, minute ASC LIMIT 1200") fun recentHr(): Flow<List<HrSample>>
-    @Query("DELETE FROM hr_samples") suspend fun clearHr()
+    @Query("SELECT * FROM hr_samples WHERE day = :day ORDER BY minute")
+    fun heartOn(day: String): Flow<List<HrSample>>
+    @Query("DELETE FROM hr_samples WHERE day IN (:days) OR day < :cutoff")
+    suspend fun clearHr(days: List<String>, cutoff: String)
     @Upsert suspend fun upsertHr(rows: List<HrSample>)
-    @Query("SELECT * FROM spo2_samples ORDER BY day DESC, minute ASC LIMIT 10080") fun recentSpo2(): Flow<List<Spo2Sample>>
-    @Query("DELETE FROM spo2_samples") suspend fun clearSpo2()
+    @Query("SELECT * FROM spo2_samples WHERE day = :day ORDER BY minute")
+    fun oxygenOn(day: String): Flow<List<Spo2Sample>>
+    @Query("DELETE FROM spo2_samples WHERE day IN (:days) OR day < :cutoff")
+    suspend fun clearSpo2(days: List<String>, cutoff: String)
     @Upsert suspend fun upsertSpo2(rows: List<Spo2Sample>)
+
+    // Replace only dates that came back. A missed read must not erase previously saved days.
+    @Transaction
+    suspend fun saveCharts(heart: List<HrSample>, oxygen: List<Spo2Sample>, cutoff: String) {
+        clearHr(heart.map { it.day }.distinct(), cutoff)
+        upsertHr(heart)
+        clearSpo2(oxygen.map { it.day }.distinct(), cutoff)
+        upsertSpo2(oxygen)
+    }
+
     @Query("SELECT * FROM ble_hr_minutes WHERE epochMinute >= :from") suspend fun bleSince(from: Long): List<BleHrMinute>
     @Upsert suspend fun upsertBle(rows: List<BleHrMinute>)
     @Query("DELETE FROM ble_hr_minutes WHERE epochMinute < :before") suspend fun pruneBle(before: Long)

@@ -158,6 +158,13 @@ class HealthConnectReader(
     var skinTempUnsupported: Boolean = false
         private set
 
+    // The worker owns one reader per sync. Reuse the same provider and interval data for
+    // the journal instead of making two additional paginated Health Connect requests.
+    internal var chartHeart: List<HrSample> = emptyList()
+        private set
+    internal var chartOxygen: List<Spo2Sample> = emptyList()
+        private set
+
     suspend fun readDays(days: Int, zone: ZoneId = ZoneId.systemDefault(), profile: app.helio.domain.Profile = app.helio.domain.Profile()): List<DailyMetrics> {
         val hc = HealthConnectClient.getOrCreate(ctx)
         val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
@@ -211,7 +218,9 @@ class HealthConnectReader(
         val dayResting = recentRhr.takeIf { it.isNotEmpty() }?.let { app.helio.domain.Stats.median(it) }
         val maxHr = profile.maxHrOrEstimate()
 
-        return (0 until days).map { i ->
+        val heart = mutableListOf<HrSample>()
+        val oxygen = mutableListOf<Spo2Sample>()
+        val rows = (0 until days).map { i ->
             val d = start.plusDays(i.toLong())
             val sleep = sleepDay[d]
             // Match the headline, bed/wake times, scores and stage breakdown to the same night.
@@ -239,6 +248,17 @@ class HealthConnectReader(
                 .orEmpty()
             val bleToday = bleByDay[d].orEmpty()
             val minuteHr = HrMinutes.merge(hcMinuteHr, bleToday)
+            for ((minute, bpm) in minuteHr) {
+                val local = Instant.ofEpochSecond(minute * 60).atZone(zone)
+                val origin = if (minute in bleToday) Origins.BLE else hrDay[d]?.first
+                heart += HrSample(d.toString(), local.hour * 60 + local.minute, bpm, origin)
+            }
+            spo2Day[d]?.let { (origin, samples) ->
+                for (sample in samples) {
+                    val local = sample.time.atZone(zone)
+                    oxygen += Spo2Sample(d.toString(), local.hour * 60 + local.minute, sample.percentage.value, origin)
+                }
+            }
             val ownRhr = rhrDay[d]?.second?.map { r -> r.beatsPerMinute }?.average()
             val strainToday = if (dayResting == null || ownRhr == null) null
             else minuteHr.takeIf { it.isNotEmpty() }
@@ -291,52 +311,9 @@ class HealthConnectReader(
                 skinTempSrc = skinDay[d]?.first,
             )
         }
-    }
-
-    /**
-     * Heart rate per minute for the last few days, averaged within each minute and taken from one
-     * app per day. This is what the day chart draws. A day with no samples produces no rows at all,
-     * so the chart can say it has nothing rather than draw a flat line at zero.
-     */
-    suspend fun readHrSamples(days: Int, zone: ZoneId = ZoneId.systemDefault()): List<HrSample> {
-        val hc = HealthConnectClient.getOrCreate(ctx)
-        val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
-        val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
-        val out = LinkedHashMap<Pair<String, Int>, HrSample>()
-        for ((day, byOrigin) in samplesByDayThenOrigin(all(hc, HeartRateRecord::class, range), zone)) {
-            val pick = oneSource(byOrigin) ?: continue
-            pick.second.groupBy { s -> s.time.atZone(zone).let { z -> z.hour * 60 + z.minute } }
-                .forEach { (minute, v) -> out[day.toString() to minute] = HrSample(day.toString(), minute, v.map { it.beatsPerMinute }.average(), pick.first) }
-        }
-        // A minute the live strap measured replaces the Health Connect minute for that minute, and
-        // is marked as the strap's: it carries no marker on screen because it is the same strap.
-        for ((epochMinute, bpm) in bleMinutes) {
-            val z = Instant.ofEpochSecond(epochMinute * 60).atZone(zone)
-            val day = z.toLocalDate().toString()
-            val minute = z.hour * 60 + z.minute
-            out[day to minute] = HrSample(day, minute, bpm, Origins.BLE)
-        }
-        return out.values.sortedWith(compareBy({ it.day }, { it.minute }))
-    }
-
-    /**
-     * Oxygen saturation readings over the last few days, at the minute they were recorded, from one
-     * app per day. A night with no readings produces no rows, so the trend can say it has nothing
-     * instead of drawing a flat line at a number nobody measured.
-     */
-    suspend fun readSpo2Samples(days: Int, zone: ZoneId = ZoneId.systemDefault()): List<Spo2Sample> {
-        val hc = HealthConnectClient.getOrCreate(ctx)
-        val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
-        val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
-        val out = mutableListOf<Spo2Sample>()
-        for ((day, byOrigin) in byDayThenOrigin(all(hc, OxygenSaturationRecord::class, range)) { it.time.atZone(zone).toLocalDate() }) {
-            val pick = oneSource(byOrigin) ?: continue
-            for (r in pick.second) {
-                val z = r.time.atZone(zone)
-                out += Spo2Sample(day.toString(), z.hour * 60 + z.minute, r.percentage.value, pick.first)
-            }
-        }
-        return out.sortedWith(compareBy({ it.day }, { it.minute }))
+        chartHeart = heart
+        chartOxygen = oxygen
+        return rows
     }
 
     /**

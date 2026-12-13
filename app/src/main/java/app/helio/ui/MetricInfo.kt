@@ -28,6 +28,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -263,8 +264,8 @@ private data class TodayState(
     val strap: Boolean = true,
 )
 
-private fun todayState(key: String, days: List<DailyMetrics>, profile: Profile): TodayState {
-    val day = days.firstOrNull { it.day == java.time.LocalDate.now().toString() }
+private fun readingState(key: String, days: List<DailyMetrics>, profile: Profile, date: java.time.LocalDate): TodayState {
+    val day = days.firstOrNull { it.day == date.toString() }
     return when (key) {
     "steps" -> TodayState(true, day?.steps != null, day?.stepsSrc)
     "distance" -> TodayState(true, day?.distanceM != null, day?.distanceOrigin)
@@ -310,6 +311,7 @@ fun InfoPage(
     key: String,
     days: List<DailyMetrics> = emptyList(),
     missing: Set<String> = emptySet(),
+    date: java.time.LocalDate = java.time.LocalDate.now(),
     onClose: () -> Unit,
 ) {
     val p = Info.get(key)
@@ -342,17 +344,18 @@ fun InfoPage(
                 // The card used to carry this as a line under the value, which made the note about a
                 // number as loud as the number. Here it is the answer to the only question a dash or
                 // a foreign number raises, and it costs one tap.
-                val day = days.firstOrNull { it.day == java.time.LocalDate.now().toString() }
-                val state = todayState(key, days, LocalProfile.current)
+                val day = days.firstOrNull { it.day == date.toString() }
+                val history = remember(days, date) { days.filter { it.day <= date.toString() } }
+                val state = readingState(key, history, LocalProfile.current, date)
                 val refused = p.perms.any { perm -> missing.any { it.replace("_", "") == perm.replace("_", "") } }
                 val note = when {
                     refused && !state.present -> "Review access for this metric in Health Connect, then sync."
                     key == "readiness" && !state.present && day?.hrvMs != null && day.restingHr != null ->
                         "Aeon needs about seven prior nights of resting heart rate and HRV to establish your baseline."
                     !state.known -> null
-                    !state.present -> p.whenEmpty
-                    Origins.marker(state.src) != null -> "Today's value came ${Origins.marker(state.src)}."
-                    state.strap -> "Today's value came from the strap."
+                    !state.present -> if (date == java.time.LocalDate.now()) p.whenEmpty else "No reading for this date."
+                    Origins.marker(state.src) != null -> "This value came ${Origins.marker(state.src)}."
+                    state.strap -> "This value came from the strap."
                     else -> null
                 }
                 if (note != null) {

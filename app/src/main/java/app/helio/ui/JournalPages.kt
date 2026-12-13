@@ -141,11 +141,11 @@ internal fun signals(day: DailyMetrics, days: List<DailyMetrics>): List<Signal> 
     }
 
 @Composable
-internal fun HealthJournal(days: List<DailyMetrics>, onInfo: (String) -> Unit, onAccess: () -> Unit) {
+internal fun HealthJournal(days: List<DailyMetrics>, date: LocalDate, onInfo: (String) -> Unit, onAccess: () -> Unit) {
     val today = LocalDate.now()
-    val current = days.firstOrNull { it.day == today.toString() }
+    val current = days.firstOrNull { it.day == date.toString() }
     val rows = remember(current, days) { current?.let { signals(it, days) }.orEmpty() }
-    var choice by rememberSaveable(today.toString()) { mutableStateOf<String?>(null) }
+    var choice by rememberSaveable(date.toString()) { mutableStateOf<String?>(null) }
     val sleepGap = current?.sleepMinutes?.let { LocalProfile.current.sleepNeedMin - it }
     val focus = rows.find { it.vital.key == choice } ?: rows.find { it.outside }
         ?: rows.find { it.vital == Vital.Variability && (sleepGap ?: 0) >= 30 }
@@ -153,20 +153,20 @@ internal fun HealthJournal(days: List<DailyMetrics>, onInfo: (String) -> Unit, o
     val changes = rows.count { it.outside }
     val shortNight = (sleepGap ?: 0) >= 30 && rows.any { it.vital == Vital.Variability }
     val heading = when {
-        rows.isEmpty() -> "Waiting for data"
+        rows.isEmpty() -> if (date == today) "Waiting for data" else "No readings"
         changes > 0 -> if (changes == 1) "One change" else "$changes changes"
         rows.any { it.reference == null || it.reference.count < 7 } -> "Getting to know you"
         shortNight -> "Short night"
         else -> "Your rhythm"
     }
-    JournalPanel(R.drawable.journal_health, SeaPaper, "Today’s readings", heading,
+    JournalPanel(R.drawable.journal_health, SeaPaper, if (date == today) "Today’s readings" else date.format(DateTimeFormatter.ofPattern("EEE d MMM")), heading,
         when {
             changes > 0 -> "Outside your recent range"
             shortNight -> "$sleepGap min under your sleep goal"
             else -> "${rows.size} of 4 vitals shared"
         }) {
         if (rows.isNotEmpty()) {
-            Text("Tap a reading for guidance", style = T.label, color = PaperSecondary)
+            Text(if (date == today) "Tap a reading for guidance" else "Readings and previous medians", style = T.label, color = PaperSecondary)
             Spacer(Modifier.height(Space.s))
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 rows.forEach { signal ->
@@ -202,7 +202,7 @@ internal fun HealthJournal(days: List<DailyMetrics>, onInfo: (String) -> Unit, o
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onAccess).padding(vertical = Space.l))
         }
     }
-    if (focus != null) {
+    if (focus != null && date == today) {
         VitalPractice(focus.practice, today, sleepGap,
             onInfo = { onInfo(focus.vital.key) })
     }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -167,6 +168,7 @@ private fun Page(
     // Passed in by a screen that has to land somewhere other than the top, which is how the live
     // heart rate card on Health reaches the device section on You.
     scroll: ScrollState = rememberScrollState(),
+    journal: JournalNavigation? = null,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     val progress = LocalScrollFraction.current
@@ -195,12 +197,18 @@ private fun Page(
             // The title is measured first and the chip is capped at half the row, so a long chip
             // can no longer squeeze a title down to "He...". The title is the one thing in this row
             // that must always be readable.
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.fillMaxWidth().then(if (journal != null) Modifier.heightIn(min = 48.dp) else Modifier),
+                verticalAlignment = if (journal != null) Alignment.CenterVertically else Alignment.Bottom) {
                 Text(
                     title, style = T.display.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Serif), color = C.Text, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.weight(1f))
+                if (journal != null && !journal.dates.isToday) {
+                    androidx.compose.material3.TextButton(onClick = { journal.select(journal.dates.today) }) {
+                        Text("Today", style = T.bodyStrong, color = C.Teal)
+                    }
+                }
                 if (right != null) StatusPill(right, rightTone)
             }
             if (eyebrow != null) {
@@ -208,19 +216,21 @@ private fun Page(
                 Text(eyebrow, style = T.caption, color = C.Dim, maxLines = 1)
             }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-            // A fresh counter per screen, so cards on this page number from zero, while the decision
-            // to animate at all comes from whoever put the screen on display: a tab seen before is
-            // complete on arrival.
-            CompositionLocalProvider(LocalReveal provides RevealState(LocalReveal.current.animate)) {
-                Column(Modifier.padding(horizontal = Space.l), verticalArrangement = Arrangement.spacedBy(Space.cardGap), content = body)
+        JournalFrame(journal) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                // A fresh counter per screen, so cards on this page number from zero, while the decision
+                // to animate at all comes from whoever put the screen on display: a tab seen before is
+                // complete on arrival.
+                CompositionLocalProvider(LocalReveal provides RevealState(LocalReveal.current.animate)) {
+                    Column(Modifier.padding(horizontal = Space.l), verticalArrangement = Arrangement.spacedBy(Space.cardGap), content = body)
+                }
+                // Clear the floating capsule at the bottom of the scroll, whatever the system navigation
+                // insets are: 112dp covers the capsule (64) plus its lift (12) plus a gap, and the nav
+                // inset is added on top so a tall three-button nav bar cannot swallow the last card. The
+                // bar floats over the content now, so this gap is the only thing keeping the last card
+                // out from under it.
+                Spacer(Modifier.height(112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
             }
-            // Clear the floating capsule at the bottom of the scroll, whatever the system navigation
-            // insets are: 112dp covers the capsule (64) plus its lift (12) plus a gap, and the nav
-            // inset is added on top so a tall three-button nav bar cannot swallow the last card. The
-            // bar floats over the content now, so this gap is the only thing keeping the last card
-            // out from under it.
-            Spacer(Modifier.height(112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
         }
     }
 }
@@ -235,7 +245,7 @@ private fun fmtSteps(n: Int): String = "%,d".format(n)
 
 private fun stateText(n: Night?): Pair<String, Color> = when {
     n == null -> "No data yet" to C.Dim
-    !n.hasData -> "No resting HR last night" to C.Dim
+    !n.hasData -> "No resting HR for this night" to C.Dim
     n.state == IllnessState.Learning -> "Learning your baseline" to C.Dim
     n.state == IllnessState.Normal -> "Normal" to C.Teal
     n.state == IllnessState.Recovering -> "Recovering" to C.Blue
@@ -264,19 +274,16 @@ fun TodayScreen(
         VariantToday(variant, days, status, missing, go, onInfo)
         return
     }
-    val today = LocalDate.now()
-    val t = days.firstOrNull { it.day == today.toString() }
-    // Everything below is a pure function of the day list and the profile, and it was recomputed on
-    // every recomposition: readiness, body age and the illness evaluation each walk the whole
-    // history. Remembered per input, the screen redraws without recalculating three models while it
-    // redraws, which is most of what "snappier" means on this page.
+    val journal = LocalJournal.current ?: rememberJournal(days, status)
+    val date = journal.dates.selected
+    val history = remember(days, date) { days.filter { it.day <= date.toString() } }
+    val t = history.firstOrNull { it.day == date.toString() }
     val profile = LocalProfile.current
-    val r = remember(days, profile) { ReadinessModel.compute(days, profile) }
-    val age = remember(days, profile) { BodyAge.estimate(days, profile) }
-    val night = remember(days) { nights(days).lastOrNull() }
+    val r = remember(history, profile) { ReadinessModel.compute(history, profile) }
+    val age = remember(history, profile) { BodyAge.estimate(history, profile) }
+    val night = remember(history) { nights(history).lastOrNull() }
     val (hText, hColor) = stateText(night)
-    val weekday = today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM"))
-    Page("Today", weekday, syncLabel(status?.state), syncTone(status?.state)) {
+    Page(if (journal.dates.isToday) "Today" else "Journal", journal = journal) {
         val problem = when (status?.state) {
             "HC_UNAVAILABLE" -> "Health Connect is unavailable on this phone."
             "NO_PERMISSION" -> "Allow Aeon to read the health data you choose to share."
@@ -300,7 +307,7 @@ fun TodayScreen(
                 Text("Showing sample numbers. Tap to connect Health Connect so Zepp data shows up here.", style = T.body, color = C.TextSoft)
             }
         }
-        DailyVitals(days, today, missing, onConnection, onInfo)
+        DailyVitals(days, journal, missing, onConnection, onInfo)
         LiveHrCard(onOpenStrap = onStrap, onBatteryInfo = { onInfo("battery") }, summary = true)
         val sc = (r as? Readiness.Scored)?.takeIf { t != null }
         // Keep all three destinations available before today's records arrive.
@@ -327,9 +334,9 @@ fun TodayScreen(
                 )
             }
         }
-        MovementCard(days, today, onInfo)
+        MovementCard(days, journal, onInfo)
         Disclosure("Recovery and trends", "Body age and health check") {
-            val insight = remember(days, profile) { Insights.insightLine(days, profile) }
+            val insight = remember(history, profile) { Insights.insightLine(history, profile) }
             if (t != null && insight != null) {
                 AeonCard {
                     Label("Insight")
@@ -368,7 +375,7 @@ fun TodayScreen(
             AeonCard(onClick = { go(Tab.Health) }, tint = hColor) {
                 Label("Health check")
                 Spacer(Modifier.height(Space.s))
-                Text(if (t == null) "Awaiting today’s readings" else hText, style = T.title, color = hColor)
+                Text(if (t == null) "No readings for this date" else hText, style = T.title, color = hColor)
                 Spacer(Modifier.height(Space.xxs))
                 Text("Signs of strain, not a diagnosis.", style = T.caption, color = C.Dim)
             }
@@ -384,11 +391,13 @@ fun TodayScreen(
  * say so. One card, one headline figure, the rest on a line.
  */
 @Composable
-private fun MovementCard(days: List<DailyMetrics>, date: LocalDate, onInfo: (String) -> Unit) {
-    var offset by rememberSaveable(date.toString()) { mutableStateOf(0) }
-    var index by rememberSaveable(date.toString()) { mutableStateOf(6) }
+private fun MovementCard(days: List<DailyMetrics>, journal: JournalNavigation, onInfo: (String) -> Unit) {
+    val dates = journal.dates
+    val date = dates.today
+    val offset = dates.weeksBack
+    val index = dates.index
     val history = remember(days, date, offset, index) { StepHistory(date, offset, index, days) }
-    val selected = history.selected
+    val selected = dates.selected
     val t = history.record
     val km = t?.distanceM?.let { it / 1000.0 }
     val older = history.hasEarlier
@@ -396,10 +405,10 @@ private fun MovementCard(days: List<DailyMetrics>, date: LocalDate, onInfo: (Str
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Label("Movement")
             Spacer(Modifier.width(6.dp))
-            if (selected == date) InfoDot("steps", onInfo)
+            InfoDot("steps", onInfo)
             Spacer(Modifier.weight(1f))
             Text("Today", style = T.bodyStrong, color = if (selected != date) C.Teal else C.Dim,
-                modifier = Modifier.clickable(enabled = selected != date) { offset = 0; index = 6 }.padding(Space.m))
+                modifier = Modifier.clickable(enabled = selected != date) { journal.select(date) }.padding(Space.m))
         }
         Spacer(Modifier.height(Space.s))
         val stepCount = t?.steps?.let { fmtSteps(it) } ?: "—"
@@ -414,13 +423,13 @@ private fun MovementCard(days: List<DailyMetrics>, date: LocalDate, onInfo: (Str
             style = T.bodyStrong, color = C.TextSoft)
         SourceNote("Steps" to t?.stepsSrc)
         Spacer(Modifier.height(Space.s))
-        WeekChart(history.dates, history.counts, index, { index = it }, C.Blue, C.Bg, { fmtSteps(it.toInt()) + " steps" },
+        WeekChart(history.dates, history.counts, index, { journal.select(history.dates[it]) }, C.Blue, C.Bg, { fmtSteps(it.toInt()) + " steps" },
             unit = AxisUnit.Steps, ink = C.Text, secondary = C.TextSoft)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("‹ Earlier", style = T.label, color = if (older) C.Blue else C.Dim,
-                modifier = Modifier.clickable(enabled = older) { offset++ }.padding(vertical = Space.l))
+                modifier = Modifier.clickable(enabled = older) { journal.select(selected.minusWeeks(1)) }.padding(vertical = Space.l))
             Text("Later ›", style = T.label, color = if (offset > 0) C.Blue else C.Dim,
-                modifier = Modifier.clickable(enabled = offset > 0) { offset-- }.padding(vertical = Space.l))
+                modifier = Modifier.clickable(enabled = offset > 0) { journal.select(selected.plusWeeks(1)) }.padding(vertical = Space.l))
         }
         Disclosure("Activity details", "Distance and energy · $whenLabel") {
             SourceNote("Distance" to t?.distanceOrigin, "Active energy" to t?.activeKcalSrc, "Total energy" to t?.totalKcalSrc)
@@ -428,14 +437,14 @@ private fun MovementCard(days: List<DailyMetrics>, date: LocalDate, onInfo: (Str
                 "Distance",
                 km?.let { "%.2f km".format(it) } ?: NP,
                 if (km == null) C.Dim else C.Text,
-                infoKey = if (selected == date) "distance" else null, onInfo = onInfo,
+                infoKey = "distance", onInfo = onInfo,
             )
             Hairline()
             Row2(
                 "Active energy",
                 t?.activeKcal?.let { "%.0f kcal".format(it) } ?: NP,
                 if (t?.activeKcal == null) C.Dim else C.Text,
-                infoKey = if (selected == date) "energy" else null, onInfo = onInfo,
+                infoKey = "energy", onInfo = onInfo,
             )
             Hairline()
             // Why a total can be missing, and where distance comes from, are both on their info sheets.
@@ -484,10 +493,10 @@ fun AgeScreen(days: List<DailyMetrics>, sample: Boolean, openSettings: () -> Uni
  * change nothing on the device and it keeps using 220 minus age.
  */
 @Composable
-private fun ZonesCard(hr: List<HrSample>, onInfo: (String) -> Unit) {
+private fun ZonesCard(hr: List<HrSample>, date: LocalDate, onInfo: (String) -> Unit) {
     val p = LocalProfile.current
     val maxHr = Zones.maxHr(p)
-    val mins = Zones.minutes(hr, LocalDate.now().toString(), maxHr)
+    val mins = Zones.minutes(hr, date.toString(), maxHr)
     AeonCard(tint = C.Teal) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Label("Heart rate zones")
@@ -503,7 +512,7 @@ private fun ZonesCard(hr: List<HrSample>, onInfo: (String) -> Unit) {
             // card says that once, and says what would put something in it.
             Spacer(Modifier.height(Space.s))
             Text(
-                "No time in a zone yet today. A band fills once your heart rate passes 50% of your maximum, " +
+                "No zone minutes for this date. A band fills once your heart rate passes 50% of your maximum, " +
                     "so a walk or a workout is what puts minutes here.",
                 style = T.caption, color = C.Dim,
             )
@@ -519,7 +528,7 @@ private fun ZonesCard(hr: List<HrSample>, onInfo: (String) -> Unit) {
         }
         Spacer(Modifier.height(Space.s))
         Text(
-            "Minutes today in each band, counted from one-minute heart rate. The bands are a share of your " +
+            "Minutes in each band, counted from one-minute heart rate. The bands are a share of your " +
                 "maximum heart rate, so they move if you change it, and none of this is measured by the strap.",
             style = T.caption, color = C.Dim,
         )
@@ -540,11 +549,17 @@ fun HealthScreen(
     onStrap: () -> Unit = {},
     onAccess: () -> Unit = {},
 ) {
-    val n = remember(days) { nights(days).lastOrNull() }
+    val journal = LocalJournal.current ?: rememberJournal(days)
+    val date = journal.dates.selected
+    val history = remember(days, date) { days.filter { it.day <= date.toString() } }
+    val t = history.firstOrNull { it.day == date.toString() }
+    val n = remember(history, t) { if (t != null) nights(history).lastOrNull() else null }
     val (title, color) = stateText(n)
-    val t = days.firstOrNull()
-    Page("Health", "Personal trends · " + fmtDay(LocalDate.now().toString())) {
-        HealthJournal(days, onInfo, onAccess)
+    val workouts = remember(sessions, date) {
+        sessions.filter { Instant.ofEpochMilli(it.startMs).atZone(ZoneId.systemDefault()).toLocalDate() == date }
+    }
+    Page("Health", journal = journal) {
+        HealthJournal(history, date, onInfo, onAccess)
         LiveHrCard(onOpenStrap = onStrap)
         if (n != null && n.flags.isNotEmpty()) {
             AeonCard(tint = color) {
@@ -560,7 +575,7 @@ fun HealthScreen(
                 // within your range" is reassurance the app has not earned.
                 val body = when {
                     n == null -> "Waiting on resting HR and sleep from Health Connect before this can say anything."
-                    !n.hasData -> "No resting HR last night, so there is nothing to compare it against."
+                    !n.hasData -> "No resting HR for this night, so there is nothing to compare it against."
                     flags.isNotEmpty() -> null
                     n.state == IllnessState.Learning -> "Needs 14 nights of resting HR before it can warn."
                     else -> "No overnight flags in the recorded signals."
@@ -601,11 +616,11 @@ fun HealthScreen(
                 )
                 Hairline()
                 Row2("Breathing", t?.respRate?.let { "%.1f/min".format(it) } ?: absent(missing, "respiratoryrate"), sub = Origins.marker(t?.respSrc), infoKey = "breathing", onInfo = onInfo)
-                Insights.rhrTrendBpm(days)?.let {
+                Insights.rhrTrendBpm(history)?.let {
                     Hairline()
                     Row2("RHR trend", "%+.1f bpm".format(it), sub = "7 days against the 3 weeks before")
                 }
-                Insights.balance(days, LocalProfile.current)?.let {
+                Insights.balance(history, LocalProfile.current)?.let {
                     Hairline()
                     Row2(
                         "Recovery vs strain",
@@ -619,7 +634,7 @@ fun HealthScreen(
             }
         }
         Disclosure("Activity history", "Heart rate, zones and workouts") {
-            ZonesCard(hr, onInfo)
+            ZonesCard(hr, date, onInfo)
             AeonCard(tint = C.Teal) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Label("Heart rate")
@@ -627,23 +642,23 @@ fun HealthScreen(
                     InfoDot("heart_rate", onInfo)
                 }
                 Spacer(Modifier.height(Space.xs))
-                val todayHr = hr.filter { it.day == LocalDate.now().toString() }.sortedBy { it.minute }
-                if (todayHr.isEmpty()) {
+                val dayHr = hr.filter { it.day == date.toString() }.sortedBy { it.minute }
+                if (dayHr.isEmpty()) {
                     Text(
-                        "No heart rate samples today. Zepp writes them to Health Connect while the strap is worn.",
+                        "No heart rate samples saved for this date. Zepp writes them to Health Connect while the strap is worn.",
                         style = T.body, color = C.Dim,
                     )
                 } else {
-                    val avg = todayHr.map { it.bpm }.average().roundToInt()
-                    val lo = todayHr.minOf { it.bpm }.roundToInt()
-                    val hi = todayHr.maxOf { it.bpm }.roundToInt()
+                    val avg = dayHr.map { it.bpm }.average().roundToInt()
+                    val lo = dayHr.minOf { it.bpm }.roundToInt()
+                    val hi = dayHr.maxOf { it.bpm }.roundToInt()
                     Text("$avg bpm average", style = T.title, color = C.Text)
-                    Text("$lo to $hi bpm across ${todayHr.size} minutes", style = T.caption, color = C.Dim)
+                    Text("$lo to $hi bpm across ${dayHr.size} minutes", style = T.caption, color = C.Dim)
                     Spacer(Modifier.height(Space.m))
-                    HrChart(todayHr)
+                    HrChart(dayHr)
                     Spacer(Modifier.height(Space.s))
                     Text("Each point is one minute of heart rate.", style = T.caption, color = C.Dim)
-                    SourceNote("Heart rate" to todayHr.firstOrNull()?.origin)
+                    SourceNote("Heart rate" to dayHr.firstOrNull()?.origin)
                 }
             }
             AeonCard(tint = C.Teal) {
@@ -653,10 +668,10 @@ fun HealthScreen(
                     InfoDot("workout", onInfo)
                 }
                 Spacer(Modifier.height(Space.xxs))
-                if (sessions.isEmpty()) {
-                    Text("No workout sessions shared yet.", style = T.body, color = C.Dim)
+                if (workouts.isEmpty()) {
+                    Text("No workouts shared for this date.", style = T.body, color = C.Dim)
                 } else {
-                    sessions.take(5).forEachIndexed { i, s ->
+                    workouts.take(5).forEachIndexed { i, s ->
                         if (i > 0) Hairline()
                         Row2(
                             workoutName(s.typeId),
@@ -664,9 +679,9 @@ fun HealthScreen(
                             sub = listOfNotNull(workoutDay(s.startMs), Origins.marker(s.origin)).joinToString(" · "),
                         )
                     }
-                    if (sessions.size > 5) {
+                    if (workouts.size > 5) {
                         Spacer(Modifier.height(Space.s))
-                        Text("Showing the last 5 of ${sessions.size}.", style = T.caption, color = C.Dim)
+                        Text("Showing the last 5 of ${workouts.size}.", style = T.caption, color = C.Dim)
                     }
                 }
                 Spacer(Modifier.height(Space.s))
@@ -697,17 +712,17 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
         VariantSleep(variant, days, {}) { onInfo(it) }
         return
     }
-    val today = LocalDate.now()
-    val dates = remember(today) { calendarWeek(today).reversed() }
+    val journal = LocalJournal.current ?: rememberJournal(days)
+    val date = journal.dates.selected
+    val selected = date.toString()
+    val chronological = journal.dates.week
     val records = remember(days) { days.associateBy { it.day } }
-    val week = dates.mapNotNull { records[it.toString()] }
+    val week = calendarWeek(date).asReversed().mapNotNull { records[it.toString()] }
     val need = LocalProfile.current.sleepNeedMin
     val debt = Scores.sleepDebtMinutes(week, need)
-    val consistency = Insights.sleepConsistency(days)
-    var picked by rememberSaveable(today.toString()) { mutableStateOf<String?>(null) }
-    val selected = picked ?: week.firstOrNull { it.sleepMinutes != null }?.day ?: today.toString()
+    val consistency = remember(days, selected) { Insights.sleepConsistency(days.filter { it.day <= selected }) }
     val d = records[selected]
-    Page("Sleep", "Past 7 nights") {
+    Page("Sleep", journal = journal) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.card)).background(NightPaper)) {
             JournalCover(app.helio.R.drawable.journal_night, NightPaper) {
                 Text("Time asleep", style = T.headline, color = PaperInk)
@@ -717,13 +732,12 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
                 Text(source ?: if (d?.sleepMinutes == null) "No shared session" else "Health Connect",
                     style = T.caption, color = PaperSecondary)
             }
-            val chronological = dates.reversed()
             val durations = chronological.map { records[it.toString()]?.sleepMinutes?.toDouble() }
             Column(Modifier.fillMaxWidth().padding(Space.l)) {
-                Text(fmtDay(selected), style = T.bodyStrong, color = PaperInk)
+                Text(journal.dates.weekLabel, style = T.bodyStrong, color = PaperInk)
                 Spacer(Modifier.height(Space.m))
-                WeekChart(chronological, durations, chronological.indexOf(LocalDate.parse(selected)),
-                    { picked = chronological[it].toString() }, NightInk, NightPaper, { fmtSleep(it.toInt()) }, unit = AxisUnit.Sleep)
+                WeekChart(chronological, durations, journal.dates.index,
+                    { journal.select(chronological[it]) }, NightInk, NightPaper, { fmtSleep(it.toInt()) }, unit = AxisUnit.Sleep)
                 Spacer(Modifier.height(Space.m))
                 val bed = d?.bedMinute
                 val wake = d?.wakeMinute
@@ -752,7 +766,7 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Label("Morning oxygen")
                 Spacer(Modifier.width(6.dp))
-                if (selected == today.toString()) InfoDot("spo2", onInfo)
+                InfoDot("spo2", onInfo)
             }
             Spacer(Modifier.height(Space.xs))
             val night = spo2.filter { it.day == selected && it.minute < 12 * 60 }
@@ -774,8 +788,8 @@ fun SleepScreen(days: List<DailyMetrics>, sample: Boolean, spo2: List<Spo2Sample
                 Text("Oxygen is shown, not scored. Not a medical device.", style = T.caption, color = C.Dim)
             }
         }
-        if (week.any { it.sleepMinutes != null }) {
-            VitalPractice("hrv", today, records[today.toString()]?.sleepMinutes?.let { need - it })
+        if (journal.dates.isToday && week.any { it.sleepMinutes != null }) {
+            VitalPractice("hrv", date, d?.sleepMinutes?.let { need - it })
         }
         AeonCard(tint = C.Amber, hero = true) {
             Label("Sleep debt")
