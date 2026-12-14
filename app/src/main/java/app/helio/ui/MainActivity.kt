@@ -259,7 +259,7 @@ class MainActivity : ComponentActivity() {
                                     ) { page ->
                                         val t = Tab.entries[page]
                                         val reveal = remember(t) { RevealState(t !in visited) }
-                                        CompositionLocalProvider(LocalReveal provides reveal) {
+                                        CompositionLocalProvider(LocalReveal provides reveal, LocalPageActive provides (t == tab && !settings)) {
                                             // Read scroll progress in the layer pass. Expensive health screens
                                             // do not have to recompose for every pixel of a swipe.
                                             Box(Modifier.fillMaxSize().graphicsLayer {
@@ -322,7 +322,7 @@ class MainActivity : ComponentActivity() {
                                     fadeIn(tween(Motion.enterMs, easing = Ease.out)),
                                 exit = slideOutHorizontally(tween(Motion.exitMs, easing = Ease.drawer)) { it } +
                                     fadeOut(tween(Motion.exitMs, easing = Ease.out))) {
-                                SettingsScreen(vm.birthYear(), profile, { b, m, h, s -> vm.saveProfile(b, m, h, s) }) { settings = false }
+                                SettingsScreen(vm.birthYear(), profile, { b, m, h, s -> vm.saveProfile(b, m, h, s) }, days = realOrNull.orEmpty()) { settings = false }
                             }
                             // Metric info sits above everything, including the bar, so a page opened
                             // from a row can be read without the bar cutting its last line off.

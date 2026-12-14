@@ -31,9 +31,16 @@ fills only the gaps. A minute or a day is never the average of two devices.
 Grab the newest APK from [Releases](../../releases), copy it to the phone, and open it. Android will
 ask you to allow installing from your file manager or browser the first time. Minimum Android 9.
 
-Builds are signed with the debug key committed in this repo, so a new APK installs straight over the
-last one. The APK is debug-signed, not Play-signed: this is an app for your own phone, not a store
-release.
+**Build 269 changes the signing certificate.** Earlier preview builds used a publicly
+exposed key. Treat it as compromised even though it has been removed from this branch.
+Before uninstalling an older preview, preserve anything you need from Aeon. Uninstalling
+clears local history and settings. Install the new APK from the official release page,
+grant Health Connect access again, and sync. Aeon can reimport only the records still
+available to it. Later previews signed with the new key can update build 269 in place.
+
+The SHA-256 certificate fingerprint for releases starting at build 269 is
+`6b1eef121fbf5b90d2f571f5900dd966001a9a9d40f24107e5366bca088f8d4b`.
+Check it with Android SDK Build Tools using `apksigner verify --print-certs Aeon.apk`.
 
 ## Build
 
@@ -49,8 +56,15 @@ phone.
 
 Unit tests only: `gradle :app:testDebugUnitTest`.
 
-The same steps run on GitHub Actions for every push (`.github/workflows/`), and a tagged build is
-what lands in Releases.
+## Release signing
+
+Debug builds use the local Android debug key. Run `gradle :app:assembleRelease`
+to produce `app/build/outputs/apk/release/app-release-unsigned.apk`. The release
+key stays outside the checkout and CI. On the signing machine, use Android SDK
+Build Tools to sign the unsigned APK to a separate output file, then verify the
+certificate above before distribution. Never publish the private key, its password,
+or an APK signed with a debug key. Keep a recoverable, encrypted offline backup
+of the signing key and store its password separately.
 
 ## Layout
 
@@ -66,5 +80,4 @@ app/src/main/java/app/helio/
 
 ## Status
 
-Early and moving. The screens, the strap art and the scores are all still being worked on, and the
-APK in Releases is rebuilt on every green build of `main`.
+Android previews are published manually on the GitHub Releases page.

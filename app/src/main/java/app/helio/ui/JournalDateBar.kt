@@ -1,6 +1,13 @@
 package app.helio.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -33,104 +40,144 @@ import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
 
+internal val LocalPageActive = compositionLocalOf { true }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun JournalFrame(nav: JournalNavigation?, content: @Composable ColumnScope.() -> Unit) {
+internal fun JournalFrame(nav: JournalNavigation?, title: String, content: @Composable ColumnScope.() -> Unit) {
     if (nav == null) {
         Column(Modifier.fillMaxSize(), content = content)
         return
     }
     val pull = rememberPullToRefreshState()
-    var calendar by rememberSaveable { mutableStateOf(false) }
-    val running = nav.cue == SyncCue.Running
+    val active = LocalPageActive.current
+    var calendar by remember(active) { mutableStateOf(false) }
+    if (calendar) BackHandler { calendar = false }
+    val motion = LocalMotion.current
     Column(Modifier.fillMaxSize().pullToRefresh(
-        isRefreshing = running, state = pull, onRefresh = nav.refresh,
+        isRefreshing = nav.cue == SyncCue.Running, enabled = !calendar, state = pull, onRefresh = nav.refresh,
     )) {
-        DateBar(nav, { pull.distanceFraction }) { calendar = true }
-        content()
-    }
-    if (calendar) {
-        ModalBottomSheet(
-            onDismissRequest = { calendar = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = C.Card, contentColor = C.Text,
-        ) {
-            CalendarGrid(nav.dates) {
-                nav.select(it)
-                calendar = false
+        DateBar(nav, title, { pull.distanceFraction }, calendar) { calendar = !calendar }
+        Box(Modifier.fillMaxSize()) {
+            Column(if (calendar) Modifier.clearAndSetSemantics {} else Modifier, content = content)
+            // The month unfolds from the trailing edge of the header. The journal keeps its
+            // scroll position underneath and the bottom navigation remains reachable.
+            val enter = if (motion) 265 else 0
+            val exit = if (motion) 170 else 0
+            androidx.compose.animation.AnimatedVisibility(calendar, enter = fadeIn(tween(enter)), exit = fadeOut(tween(exit))) {
+                Box(Modifier.fillMaxSize().background(C.Bg.copy(alpha = .72f))
+                    .clickable(remember { MutableInteractionSource() }, indication = null,
+                        onClickLabel = "Close calendar") { calendar = false })
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                calendar, modifier = Modifier.align(Alignment.TopEnd),
+                enter = expandIn(tween(enter, easing = Ease.out), expandFrom = Alignment.TopEnd) {
+                    IntSize(it.width / 2, 0)
+                } + fadeIn(tween(enter / 2)),
+                exit = shrinkOut(tween(exit), shrinkTowards = Alignment.TopEnd) {
+                    IntSize(it.width / 2, 0)
+                } + fadeOut(tween(exit)),
+            ) {
+                Box(Modifier.padding(horizontal = Space.l)
+                    .padding(bottom = 92.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+                    .widthIn(max = 440.dp).background(C.Bg, SmoothCornerShape(Radius.card))
+                    .glass(radius = Radius.card, tint = C.Teal)
+                    .semantics { paneTitle = "Calendar" }) {
+                    CalendarGrid(nav.dates) {
+                        nav.select(it)
+                        calendar = false
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun DateBar(nav: JournalNavigation, progress: () -> Float, open: () -> Unit) {
+private fun DateBar(nav: JournalNavigation, title: String, progress: () -> Float, expanded: Boolean, toggle: () -> Unit) {
     val dates = nav.dates
     val day = dates.selected
     val view = LocalView.current
     val motion = LocalMotion.current
-    fun label(date: LocalDate) = date.format(DateTimeFormatter.ofPattern(
-        if (date.year == dates.today.year) "EEE, d MMM" else "d MMM yyyy"))
     val pull = progress().coerceIn(0f, 1f)
     val pulling = pull > 0f && nav.cue == SyncCue.Date
     val busy = nav.cue == SyncCue.Running
-    Box(Modifier.fillMaxWidth().padding(horizontal = Space.gutter).padding(bottom = Space.m),
-        contentAlignment = Alignment.Center) {
-        Row(Modifier.widthIn(max = 360.dp).fillMaxWidth().glass(radius = 24.dp, tint = C.Teal),
-            verticalAlignment = Alignment.CenterVertically) {
-            DirectionButton(false, "Previous day", day > dates.earliest) {
-                view.hapticSelect()
-                nav.select(day.minusDays(1))
-            }
-            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
-                .clickable(role = Role.Button, onClickLabel = "Open calendar", onClick = open)
-                .semantics {
-                    contentDescription = day.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy"))
-                    liveRegion = LiveRegionMode.Polite
-                    if (nav.cue != SyncCue.Date) stateDescription = nav.cue.label
-                    if (!busy) customActions = listOf(CustomAccessibilityAction("Sync Health Connect") {
-                        nav.refresh()
-                        true
-                    })
-                }, contentAlignment = Alignment.Center) {
-                AnimatedContent(nav.cue, transitionSpec = {
-                    val ms = if (motion) 165 else 0
-                    (fadeIn(tween(ms)) + scaleIn(tween(ms), initialScale = 0.95f)) togetherWith fadeOut(tween(ms / 2))
-                }, label = "Sync feedback") { cue ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                        when {
-                            cue == SyncCue.Running && motion -> CircularProgressIndicator(
-                                modifier = Modifier.size(17.dp), color = C.Teal, strokeWidth = 2.dp)
-                            cue == SyncCue.Done -> CheckMark()
-                            cue == SyncCue.Date && pulling -> CircularProgressIndicator(
-                                progress = { pull }, modifier = Modifier.size(17.dp), color = C.Teal, strokeWidth = 2.dp)
-                            cue == SyncCue.Date -> CalendarIcon()
-                        }
-                        if (cue == SyncCue.Date) {
-                            AnimatedContent(day, transitionSpec = {
-                                val dir = if (targetState > initialState) 1 else -1
-                                val ms = if (motion) 175 else 0
-                                (slideInHorizontally(tween(ms, easing = Ease.out)) { dir * it / 5 } + fadeIn(tween(ms))) togetherWith
-                                    (slideOutHorizontally(tween(ms)) { -dir * it / 5 } + fadeOut(tween(ms / 2)))
-                            }, label = "Journal day") { date ->
-                                Text(label(date),
-                                    style = T.bodyStrong, color = C.Text)
+    val measure = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Space.l).padding(top = Space.m, bottom = Space.m)) {
+        val density = LocalDensity.current
+        val titleSize = with(density) { ((maxWidth - 180.dp).toPx() / 4f).toSp().value.coerceIn(16f, 34f).sp }
+        val style = T.display.copy(fontSize = titleSize, lineHeight = titleSize * 1.18f, fontFamily = FontFamily.Serif)
+        val titleWidth = with(density) { measure.measure(title, style).size.width.toDp() }
+        val width = (maxWidth - titleWidth - Space.s).coerceAtMost(236.dp)
+        val labelStyle = if (width < 221.dp) T.label else T.bodyStrong
+        fun fits(text: String) = measure.measure(text, labelStyle).size.width <= with(density) { (width - 124.dp).toPx() }
+        fun label(date: LocalDate): String {
+            val formats = if (date.year == dates.today.year) listOf("EEE, d MMM", "d MMM", "d/M")
+                else listOf("d MMM yy", "d/M/yy", "d/M")
+            return formats.map { date.format(DateTimeFormatter.ofPattern(it)) }.firstOrNull { fits(it) }.orEmpty()
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = style, color = C.Text, maxLines = 1)
+            Spacer(Modifier.weight(1f))
+            Row(Modifier.width(width).glass(radius = 24.dp, tint = C.Teal, sheen = if (expanded) .22f else .1f),
+                verticalAlignment = Alignment.CenterVertically) {
+                DirectionButton(false, "Previous day", !expanded && day > dates.earliest) {
+                    view.hapticSelect()
+                    nav.select(day.minusDays(1))
+                }
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = if (expanded) "Close calendar" else "Open calendar",
+                        onClick = { view.hapticSelect(); toggle() })
+                    .semantics {
+                        contentDescription = day.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy"))
+                        liveRegion = LiveRegionMode.Polite
+                        if (nav.cue != SyncCue.Date) stateDescription = nav.cue.label
+                        if (!busy) customActions = listOf(CustomAccessibilityAction("Sync Health Connect") {
+                            nav.refresh()
+                            true
+                        })
+                    }, contentAlignment = Alignment.Center) {
+                    AnimatedContent(nav.cue, transitionSpec = {
+                        val ms = if (motion) 165 else 0
+                        (fadeIn(tween(ms)) + scaleIn(tween(ms), initialScale = 0.95f)) togetherWith fadeOut(tween(ms / 2))
+                    }, label = "Sync feedback") { cue ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                            when {
+                                cue == SyncCue.Running && motion -> CircularProgressIndicator(
+                                    modifier = Modifier.size(17.dp), color = C.Teal, strokeWidth = 2.dp)
+                                cue == SyncCue.Done -> CheckMark()
+                                cue == SyncCue.Date && pulling -> CircularProgressIndicator(
+                                    progress = { pull }, modifier = Modifier.size(17.dp), color = C.Teal, strokeWidth = 2.dp)
+                                cue == SyncCue.Date -> CalendarIcon()
+                                cue == SyncCue.Running -> Text("↻", color = C.Teal, style = T.label)
+                                else -> Text("!", color = C.Amber, style = T.label)
                             }
-                        } else Text(cue.label, style = T.bodyStrong,
-                            color = if (cue == SyncCue.Done || cue == SyncCue.Running) C.Teal else C.Amber)
+                            if (cue == SyncCue.Date) {
+                                AnimatedContent(day, transitionSpec = {
+                                    val dir = if (targetState > initialState) 1 else -1
+                                    val ms = if (motion) 175 else 0
+                                    (slideInHorizontally(tween(ms, easing = Ease.out)) { dir * it / 5 } + fadeIn(tween(ms))) togetherWith
+                                        (slideOutHorizontally(tween(ms)) { -dir * it / 5 } + fadeOut(tween(ms / 2)))
+                                }, label = "Journal day") { date ->
+                                    val text = label(date)
+                                    if (text.isNotEmpty()) Text(text, style = labelStyle, color = C.Text, maxLines = 1)
+                                }
+                            } else if (fits(cue.label)) Text(cue.label, style = labelStyle,
+                                color = if (cue == SyncCue.Done || cue == SyncCue.Running) C.Teal else C.Amber)
+                        }
                     }
                 }
-            }
-            DirectionButton(true, "Next day", day < dates.today) {
-                view.hapticSelect()
-                nav.select(day.plusDays(1))
+                DirectionButton(true, "Next day", !expanded && day < dates.today) {
+                    view.hapticSelect()
+                    nav.select(day.plusDays(1))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun DirectionButton(next: Boolean, label: String, enabled: Boolean, click: () -> Unit) {
+internal fun DirectionButton(next: Boolean, label: String, enabled: Boolean, click: () -> Unit) {
     IconButton(onClick = click, enabled = enabled, modifier = Modifier.semantics { contentDescription = label }) {
         Canvas(Modifier.size(18.dp)) {
             val tint = if (enabled) C.TextSoft else C.Dim.copy(alpha = 0.4f)

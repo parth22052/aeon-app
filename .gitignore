@@ -2,3 +2,16 @@ build/
 .gradle/
 *.iml
 local.properties
+
+# Android signing material belongs outside the repository
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.key
+*.pk8
+*.dpapi
+keystore.properties
+signing.properties
+*.apk
+*.idsig

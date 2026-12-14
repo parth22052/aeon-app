@@ -46,7 +46,8 @@ import java.time.LocalDate
  * sheet; the app never uploads anything.
  */
 @Composable
-fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (Int, Boolean, Int?, Int) -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (Int, Boolean, Int?, Int) -> Unit,
+                   days: List<app.helio.data.DailyMetrics> = emptyList(), onBack: () -> Unit) {
     val ctx = LocalContext.current
     val view = LocalView.current
     var log by remember { mutableStateOf(AppLog.read()) }
@@ -144,6 +145,8 @@ fun SettingsScreen(birthYear: Int, profile: app.helio.domain.Profile, onSave: (I
             }, Modifier.fillMaxWidth())
         }
 
+        Spacer(Modifier.height(Space.m))
+        StepDiagnosticsCard(days)
         Spacer(Modifier.height(Space.m))
         // Version and build live here, not on the front of the app: they are for a bug report, not
         // for someone opening Aeon to see their day.

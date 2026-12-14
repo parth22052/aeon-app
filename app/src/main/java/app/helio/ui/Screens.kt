@@ -181,42 +181,22 @@ private fun Page(
             .distinctUntilChanged()
             .collect { under -> progress.value = if (under) 1f else 0f }
     }
-    // The header is pinned, not scrolled. It used to travel with the content, so the sync chip could
-    // sit halfway down the screen over a card with no title beside it, which is exactly what it
-    // looked like: a chip floating over the app. The title row now stays where it belongs and only
-    // the body scrolls under it.
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Column(Modifier.padding(horizontal = Space.gutter).padding(top = Space.l, bottom = Space.s)) {
-            // The title owns its line, and the context sits under it as one quiet line. The earlier
-            // header stacked a tracked uppercase eyebrow above the title, so two things competed for
-            // the first place the eye lands and neither won.
-            // Bottom, not centre. Centred on a 32sp line box, the pill floated at the title's cap
-            // height with clear air under it, which read as detached from the title and from the
-            // line below. Its bottom edge now sits on the title's own line box, so the header reads
-            // as one row at any font scale.
-            // The title is measured first and the chip is capped at half the row, so a long chip
-            // can no longer squeeze a title down to "He...". The title is the one thing in this row
-            // that must always be readable.
-            Row(Modifier.fillMaxWidth().then(if (journal != null) Modifier.heightIn(min = 48.dp) else Modifier),
-                verticalAlignment = if (journal != null) Alignment.CenterVertically else Alignment.Bottom) {
-                Text(
-                    title, style = T.display.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Serif), color = C.Text, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.weight(1f))
-                if (journal != null && !journal.dates.isToday) {
-                    androidx.compose.material3.TextButton(onClick = { journal.select(journal.dates.today) }) {
-                        Text("Today", style = T.bodyStrong, color = C.Teal)
-                    }
+        if (journal == null) {
+            Column(Modifier.padding(horizontal = Space.gutter).padding(top = Space.l, bottom = Space.s)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Text(title, style = T.display.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Serif),
+                        color = C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.weight(1f))
+                    if (right != null) StatusPill(right, rightTone)
                 }
-                if (right != null) StatusPill(right, rightTone)
-            }
-            if (eyebrow != null) {
-                Spacer(Modifier.height(Space.xs))
-                Text(eyebrow, style = T.caption, color = C.Dim, maxLines = 1)
+                if (eyebrow != null) {
+                    Spacer(Modifier.height(Space.xs))
+                    Text(eyebrow, style = T.caption, color = C.Dim, maxLines = 1)
+                }
             }
         }
-        JournalFrame(journal) {
+        JournalFrame(journal, title) {
             Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 // A fresh counter per screen, so cards on this page number from zero, while the decision
                 // to animate at all comes from whoever put the screen on display: a tab seen before is
@@ -416,7 +396,7 @@ private fun MovementCard(days: List<DailyMetrics>, journal: JournalNavigation, o
         val whenLabel = if (selected == date) "Today" else fmtDay(selected.toString())
         val stepLabel = when {
             t?.steps == null -> "No steps shared"
-            t.stepsSrc == "com.huami.watch.hmwatchmanager" -> "Steps · Zepp via Health Connect"
+            t.stepsSrc == app.helio.data.ZEPP_PACKAGE -> "Steps · Zepp via Health Connect"
             else -> "Steps"
         }
         Text("$whenLabel · $stepLabel",

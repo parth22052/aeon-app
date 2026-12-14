@@ -12,27 +12,17 @@ android {
         minSdk = 28; targetSdk = 35; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         versionName = "0.1+" + (System.getenv("GITHUB_SHA")?.take(7) ?: "local")
-        // aeon-debug.keystore is committed at the repo root, so every build carries the same key and
-        // a new APK installs over the last one. A keystore generated fresh per run gives each APK a
-        // different signature, and Android refuses that update with "You cannot install the app".
         buildConfigField("String", "COMMIT", "\"" + (System.getenv("GITHUB_SHA")?.take(7) ?: "local") + "\"")
     }
     // CI emulator only: -PciSeed adds write permissions so the test can seed Health Connect. Never in the APK you install.
     if (project.hasProperty("ciSeed")) sourceSets.getByName("debug").manifest.srcFile("src/ci/AndroidManifest.xml")
     buildFeatures { compose = true; buildConfig = true }
-    signingConfigs {
-        getByName("debug") {
-            storeFile = rootProject.file("aeon-debug.keystore"); storePassword = "aeonaeon"; keyAlias = "aeon"; keyPassword = "aeonaeon"
-            // v1 alongside v2/v3: a device installer that only looks for the JAR signature still finds one.
-            enableV1Signing = true; enableV2Signing = true; enableV3Signing = true
-        }
-    }
+    // Android generates a local debug key. Only the offline release step may sign a release APK.
     buildTypes {
-        // The APK Parth installs. Same code and the same committed key as the debug build, so it
-        // installs over the last one, but not debuggable: Android 16/17 and some OEM installers
-        // refuse a debuggable APK opened from storage with the generic "You cannot install the app
-        // on your device", which is exactly what build-a07b7db hit on his phone.
-        release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") }
+        release {
+            isMinifyEnabled = false
+            signingConfig = null
+        }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
