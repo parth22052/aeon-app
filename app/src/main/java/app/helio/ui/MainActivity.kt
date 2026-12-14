@@ -20,6 +20,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -120,7 +121,7 @@ class MainActivity : ComponentActivity() {
                     var hcOpen by rememberSaveable { mutableStateOf(false) }
                     // One selection for swipes, bar taps, screen shortcuts and Back.
                     val pager = rememberPagerState { Tab.entries.size }
-                    val tab = Tab.entries[pager.currentPage]
+                    val tab = Tab.entries.getOrElse(pager.currentPage) { Tab.Today }
                     val scope = rememberCoroutineScope()
                     val motion = LocalMotion.current
                     val navigate: (Tab) -> Unit = { target ->
@@ -136,7 +137,10 @@ class MainActivity : ComponentActivity() {
                     // most often and the one they should meet least.
                     var visited by remember { mutableStateOf(setOf<Tab>()) }
                     LaunchedEffect(tab) { if (tab !in visited) visited = visited + tab }
-                    var settings by rememberSaveable { mutableStateOf(false) }
+                    var you by rememberSaveable { mutableStateOf(false) }
+                    var panel by rememberSaveable { mutableStateOf<SettingsPanel?>(null) }
+                    val settings = panel != null
+                    val picture by vm.pictures.state.collectAsStateWithLifecycle()
                     // The device lives on You now, so a request from another screen bumps this and You
                     // scrolls its device section into view instead of pushing a screen that is gone.
                     var deviceFocus by rememberSaveable { mutableStateOf(0) }
@@ -199,15 +203,19 @@ class MainActivity : ComponentActivity() {
                         Unit
                     }
                     // Back: Settings -> You; any other tab -> Today; Today -> leave the app.
-                    BackHandler(enabled = settings || tab != Tab.Today) {
+                    BackHandler(enabled = settings || you || tab != Tab.Today) {
                         when {
-                            settings -> settings = false
+                            settings -> panel = null
+                            you -> { you = false; deviceFocus = 0; hcOpen = false }
                             else -> navigate(Tab.Today)
                         }
                     }
 
                     val journal = rememberJournal(realOrNull.orEmpty(), status, syncNow)
-                    CompositionLocalProvider(LocalProfile provides profile, LocalJournal provides journal) {
+                    CompositionLocalProvider(
+                        LocalProfile provides profile, LocalJournal provides journal,
+                        LocalPicture provides picture, LocalOpenProfile provides { you = true },
+                    ) {
                         val glassBackdrop = rememberGraphicsLayer()
                         // A second recording of the same content with a blur attached. It is captured
                         // here, in the pass where the content is actually being drawn, because a
@@ -255,11 +263,11 @@ class MainActivity : ComponentActivity() {
                                         state = pager,
                                         modifier = Modifier.fillMaxSize(),
                                         key = { Tab.entries[it].name },
-                                        userScrollEnabled = !settings && infoKey == null,
+                                        userScrollEnabled = !settings && !you && infoKey == null,
                                     ) { page ->
                                         val t = Tab.entries[page]
                                         val reveal = remember(t) { RevealState(t !in visited) }
-                                        CompositionLocalProvider(LocalReveal provides reveal, LocalPageActive provides (t == tab && !settings)) {
+                                        CompositionLocalProvider(LocalReveal provides reveal, LocalPageActive provides (t == tab && !settings && !you)) {
                                             // Read scroll progress in the layer pass. Expensive health screens
                                             // do not have to recompose for every pixel of a swipe.
                                             Box(Modifier.fillMaxSize().graphicsLayer {
@@ -273,24 +281,23 @@ class MainActivity : ComponentActivity() {
                                             }) {
                                                 when (t) {
                                                     Tab.Today -> TodayScreen(days, false, status, missing, navigate,
-                                                        onConnection = { navigate(Tab.You); hcOpen = true },
-                                                        onStrap = { navigate(Tab.You); deviceFocus++ }, onInfo = { infoKey = it })
+                                                        onConnection = { you = true; hcOpen = true },
+                                                        onStrap = { you = true; deviceFocus++ }, onInfo = { infoKey = it })
                                                     Tab.Sleep -> {
                                                         val day = journal.dates.selected.toString()
                                                         val samples by remember(day) { vm.oxygenOn(day) }
                                                             .collectAsStateWithLifecycle(initialValue = emptyList())
                                                         SleepScreen(days, false, samples, onInfo = { infoKey = it })
                                                     }
-                                                    Tab.Age -> AgeScreen(days, false, openSettings = { settings = true })
+                                                    Tab.Age -> AgeScreen(days, false, openSettings = { panel = SettingsPanel.Account })
                                                     Tab.Health -> {
                                                         val day = journal.dates.selected.toString()
                                                         val samples by remember(day) { vm.heartOn(day) }
                                                             .collectAsStateWithLifecycle(initialValue = emptyList())
                                                         HealthScreen(days, false, sessions.orEmpty(), samples, missing, skinTempOk,
-                                                            onInfo = { infoKey = it }, onStrap = { navigate(Tab.You); deviceFocus++ },
-                                                            onAccess = { navigate(Tab.You); hcOpen = true })
+                                                            onInfo = { infoKey = it }, onStrap = { you = true; deviceFocus++ },
+                                                            onAccess = { you = true; hcOpen = true })
                                                     }
-                                                    Tab.You -> YouScreen(status, granted, missing, grant, syncNow, { settings = true }, openHc, permMsg, false, deviceFocus = deviceFocus, hcOpen = hcOpen, setHcOpen = { hcOpen = it })
                                                 }
                                             }
                                         }
@@ -305,7 +312,7 @@ class MainActivity : ComponentActivity() {
                             // from the right: one gesture with two spatial answers. Settings is a push
                             // from the right, so the bar now answers in place, fading and easing back a
                             // little, and the screen has a single direction.
-                            AnimatedVisibility(!settings, Modifier.align(Alignment.BottomCenter),
+                            AnimatedVisibility(!settings && !you, Modifier.align(Alignment.BottomCenter),
                                 enter = fadeIn(tween(Motion.exitMs, easing = Ease.out)) +
                                     scaleIn(tween(Motion.exitMs, easing = Ease.out), initialScale = 0.96f),
                                 exit = fadeOut(tween(Motion.exitMs, easing = Ease.out)) +
@@ -317,17 +324,38 @@ class MainActivity : ComponentActivity() {
                             // A pushed panel driven by a tap, so it is scripted, not thrown: the drawer
                             // curve over 320ms, the one transition allowed past 300ms because it carries
                             // the whole screen.
+                            AnimatedVisibility(you,
+                                enter = slideInHorizontally(tween(if (motion) 290 else 0, easing = Ease.drawer)) { it / 3 } +
+                                    fadeIn(tween(if (motion) 170 else 0)),
+                                exit = slideOutHorizontally(tween(if (motion) 210 else 0, easing = Ease.out)) { it / 3 } +
+                                    fadeOut(tween(if (motion) 170 else 0))) {
+                                Surface(Modifier.fillMaxSize(), color = C.Bg) {
+                                    YouScreen(status, granted, missing, grant, syncNow,
+                                        onSettings = { panel = SettingsPanel.App },
+                                        onAccount = { panel = SettingsPanel.Account },
+                                        onClose = { you = false; deviceFocus = 0; hcOpen = false },
+                                        onOpenHc = openHc, message = permMsg, sample = false,
+                                        deviceFocus = deviceFocus, hcOpen = hcOpen, setHcOpen = { hcOpen = it })
+                                }
+                            }
+                            // Keep the outgoing panel's identity while its exit animation finishes.
+                            var lastPanel by remember { mutableStateOf(SettingsPanel.Account) }
+                            if (panel != null) SideEffect { lastPanel = panel ?: lastPanel }
                             AnimatedVisibility(settings,
                                 enter = slideInHorizontally(tween(320, easing = Ease.drawer)) { it } +
                                     fadeIn(tween(Motion.enterMs, easing = Ease.out)),
                                 exit = slideOutHorizontally(tween(Motion.exitMs, easing = Ease.drawer)) { it } +
                                     fadeOut(tween(Motion.exitMs, easing = Ease.out))) {
-                                SettingsScreen(vm.birthYear(), profile, { b, m, h, s -> vm.saveProfile(b, m, h, s) }, days = realOrNull.orEmpty()) { settings = false }
+                                Surface(Modifier.fillMaxSize(), color = C.Bg) {
+                                    SettingsScreen(vm.birthYear(), profile, { b, m, h, s -> vm.saveProfile(b, m, h, s) },
+                                        days = realOrNull.orEmpty(), panel = panel ?: lastPanel,
+                                        pictures = vm.pictures, onBack = { panel = null })
+                                }
                             }
                             // Metric info sits above everything, including the bar, so a page opened
                             // from a row can be read without the bar cutting its last line off.
                             if (infoKey != null) {
-                                val infoDay = if (tab == Tab.Age || tab == Tab.You) journal.dates.today else journal.dates.selected
+                                val infoDay = if (tab == Tab.Age) journal.dates.today else journal.dates.selected
                                 InfoPage(infoKey!!, realOrNull.orEmpty(), missing, infoDay) { infoKey = null }
                             }
                         }

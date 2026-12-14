@@ -189,10 +189,9 @@ object Info {
         ),
         "distance" to MetricInfo(
             title = "Distance",
-            what = "Distance in the sessions that reached Health Connect.",
-            means = "No daily target exists. A walk no app recorded will not appear here. Distance " +
-                "can come from your phone: the strap has no GPS, so a day of walking around indoors " +
-                "can carry a distance with no steps from the strap behind it.",
+            what = "The distance shared through Health Connect for the selected day.",
+            means = "Aeon uses the same source as steps when available. Distance is recorded separately, " +
+                "so the shared records may cover fewer hours. Compare both values in Settings under Movement diagnostics.",
             perms = listOf("distance"),
             whenEmpty = "No distance was recorded for today.",
         ),

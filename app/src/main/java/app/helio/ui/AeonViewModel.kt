@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.*
 class AeonViewModel(app: Application) : AndroidViewModel(app) {
     private val dao = AppDb.get(app).dao()
     val reader = HealthConnectReader(app)
+    internal val pictures = ProfilePictures(app, viewModelScope)
 
     /** null = still loading the first emission. */
     val days: StateFlow<List<DailyMetrics>?> = dao.recent(200).map<List<DailyMetrics>, List<DailyMetrics>?> { it }

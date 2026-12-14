@@ -36,9 +36,9 @@ class JournalTest {
 
     @Test fun draggingAcrossTabsRespectsDirectionAndBounds() {
         assertEquals(0f, tabPosition(-10f, 500f, false), 0f)
-        assertEquals(4f, tabPosition(535f, 500f, false), 0f)
-        assertEquals(2f, tabPosition(250f, 500f, true), 0f)
-        assertEquals(3f, tabPosition(150f, 500f, true), 0f)
+        assertEquals(3f, tabPosition(535f, 500f, false), 0f)
+        assertEquals(1.5f, tabPosition(250f, 500f, true), 0f)
+        assertEquals(2f, tabPosition(187.5f, 500f, true), 0f)
     }
 
     @Test fun guidanceRequiresSameSourceHistoryAndIgnoresMissingValues() {

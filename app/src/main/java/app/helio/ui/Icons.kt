@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -33,8 +32,6 @@ fun TabIcon(tab: Tab, color: Color, size: Dp = 24.dp, modifier: Modifier = Modif
             Tab.Health -> drawPath(Path().apply {
                 moveTo(2f * s, 12f * s); lineTo(7f * s, 12f * s); lineTo(9.5f * s, 6f * s); lineTo(14f * s, 18f * s)
                 lineTo(16.5f * s, 12f * s); lineTo(22f * s, 12f * s) }, color, style = st)
-            Tab.You -> { drawCircle(color, 4f * s, p(12f, 8f), style = st)
-                drawArc(color, 180f, 180f, false, p(5f, 14f), Size(14f * s, 12f * s), style = st) }
         }
     }
 }

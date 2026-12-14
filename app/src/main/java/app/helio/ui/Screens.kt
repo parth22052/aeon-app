@@ -163,8 +163,7 @@ private fun syncTone(state: String?): Color = when (state) {
 private fun Page(
     title: String,
     eyebrow: String? = null,
-    right: String? = null,
-    rightTone: Color = C.Dim,
+    onClose: (() -> Unit)? = null,
     // Passed in by a screen that has to land somewhere other than the top, which is how the live
     // heart rate card on Health reaches the device section on You.
     scroll: ScrollState = rememberScrollState(),
@@ -188,7 +187,11 @@ private fun Page(
                     Text(title, style = T.display.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Serif),
                         color = C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.weight(1f))
-                    if (right != null) StatusPill(right, rightTone)
+                    if (onClose != null) {
+                        androidx.compose.material3.TextButton(onClick = onClose) {
+                            Text("Done", style = T.bodyStrong, color = C.Teal)
+                        }
+                    } else ProfileButton()
                 }
                 if (eyebrow != null) {
                     Spacer(Modifier.height(Space.xs))
@@ -281,7 +284,7 @@ fun TodayScreen(
             }
         }
         if (sample) {
-            AeonCard(onClick = { go(Tab.You) }, tint = C.Teal) {
+            AeonCard(onClick = onConnection, tint = C.Teal) {
                 Label("No data yet")
                 Spacer(Modifier.height(Space.s))
                 Text("Showing sample numbers. Tap to connect Health Connect so Zepp data shows up here.", style = T.body, color = C.TextSoft)
@@ -417,6 +420,11 @@ private fun MovementCard(days: List<DailyMetrics>, journal: JournalNavigation, o
                 "Distance",
                 km?.let { "%.2f km".format(it) } ?: NP,
                 if (km == null) C.Dim else C.Text,
+                sub = when {
+                    t?.distanceOrigin == app.helio.data.ZEPP_PACKAGE -> "Zepp via Health Connect"
+                    t?.distanceOrigin != null && t.stepsSrc != null && t.distanceOrigin != t.stepsSrc -> "Different source from steps"
+                    else -> null
+                },
                 infoKey = "distance", onInfo = onInfo,
             )
             Hairline()
@@ -805,6 +813,8 @@ fun YouScreen(
     onGrant: () -> Unit,
     onSync: () -> Unit,
     onSettings: () -> Unit,
+    onAccount: () -> Unit = {},
+    onClose: () -> Unit = {},
     onOpenHc: () -> Unit,
     message: String?,
     sample: Boolean,
@@ -836,8 +846,9 @@ fun YouScreen(
             consumedFocus = deviceFocus
         }
     }
-    Page("You", "Practices and connections", syncLabel(status?.state), syncTone(status?.state), scroll = scroll) {
-        PracticeJournal()
+    Page("You", onClose = onClose, scroll = scroll) {
+        ProfileLinks(onAccount, onSettings)
+        Label("Connections")
         DeviceHero(status, Modifier.onGloballyPositioned { c ->
             controlsY = c.positionInParent().y
         })
@@ -855,17 +866,7 @@ fun YouScreen(
         Disclosure("Strap controls", "Bluetooth, connection details and Zepp") {
             DeviceControls(status)
         }
-        AeonCard(onClick = onSettings, tint = C.Teal) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Settings and error log", style = T.headline, color = C.Text)
-                    Spacer(Modifier.height(Space.xxs))
-                    Text("Profile, sleep need, local log", style = T.caption, color = C.Dim)
-                }
-                Spacer(Modifier.width(12.dp))
-                Text("Open", style = T.bodyStrong, color = C.Teal)
-            }
-        }
+        PracticeJournal()
         Footer(sample)
     }
     if (hcOpen) {

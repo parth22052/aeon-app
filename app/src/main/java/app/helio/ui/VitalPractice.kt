@@ -65,7 +65,7 @@ internal fun VitalPractice(key: String, today: LocalDate, sleepShortfall: Int?, 
         val encouragement = when {
             past == 6 -> "A full week. Think about what made this habit easy to repeat."
             past > 0 -> "That makes ${past + 1} days this week. What helped you make time today?"
-            else -> "Your first check-in this week. You can see it on the You tab."
+            else -> "Your first check-in this week. Tap your profile photo to see it."
         }
         Text(if (done && habit) encouragement else detail, style = T.body, color = C.TextSoft)
         Spacer(Modifier.height(Space.s))

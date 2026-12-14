@@ -3,7 +3,11 @@ package app.helio.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -53,48 +57,57 @@ internal fun JournalFrame(nav: JournalNavigation?, title: String, content: @Comp
     val active = LocalPageActive.current
     var calendar by remember(active) { mutableStateOf(false) }
     if (calendar) BackHandler { calendar = false }
-    val motion = LocalMotion.current
-    Column(Modifier.fillMaxSize().pullToRefresh(
+    BoxWithConstraints(Modifier.fillMaxSize().pullToRefresh(
         isRefreshing = nav.cue == SyncCue.Running, enabled = !calendar, state = pull, onRefresh = nav.refresh,
     )) {
-        DateBar(nav, title, { pull.distanceFraction }, calendar) { calendar = !calendar }
-        Box(Modifier.fillMaxSize()) {
-            Column(if (calendar) Modifier.clearAndSetSemantics {} else Modifier, content = content)
-            // The month unfolds from the trailing edge of the header. The journal keeps its
-            // scroll position underneath and the bottom navigation remains reachable.
-            val enter = if (motion) 265 else 0
-            val exit = if (motion) 170 else 0
-            androidx.compose.animation.AnimatedVisibility(calendar, enter = fadeIn(tween(enter)), exit = fadeOut(tween(exit))) {
-                Box(Modifier.fillMaxSize().background(C.Bg.copy(alpha = .72f))
-                    .clickable(remember { MutableInteractionSource() }, indication = null,
-                        onClickLabel = "Close calendar") { calendar = false })
-            }
-            androidx.compose.animation.AnimatedVisibility(
-                calendar, modifier = Modifier.align(Alignment.TopEnd),
-                enter = expandIn(tween(enter, easing = Ease.out), expandFrom = Alignment.TopEnd) {
-                    IntSize(it.width / 2, 0)
-                } + fadeIn(tween(enter / 2)),
-                exit = shrinkOut(tween(exit), shrinkTowards = Alignment.TopEnd) {
-                    IntSize(it.width / 2, 0)
-                } + fadeOut(tween(exit)),
-            ) {
-                Box(Modifier.padding(horizontal = Space.l)
-                    .padding(bottom = 92.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
-                    .widthIn(max = 440.dp).background(C.Bg, SmoothCornerShape(Radius.card))
-                    .glass(radius = Radius.card, tint = C.Teal)
-                    .semantics { paneTitle = "Calendar" }) {
-                    CalendarGrid(nav.dates) {
-                        nav.select(it)
-                        calendar = false
-                    }
-                }
-            }
+        val inner = maxWidth - Space.l * 2
+        val stacked = inner < 300.dp || LocalDensity.current.fontScale > 1.5f
+        val pillWidth = if (stacked) inner.coerceAtMost(262.dp) else (inner * .5f).coerceIn(168.dp, 222.dp)
+        val titleHeight = if (stacked) 56.dp else 0.dp
+        Column(if (calendar) Modifier.clearAndSetSemantics {} else Modifier) {
+            DateBar(nav, title, pillWidth, titleHeight, { pull.distanceFraction }, calendar) { calendar = true }
+            Column(Modifier.fillMaxSize(), content = content)
+        }
+        CalendarOverlay(nav, calendar, pillWidth, titleHeight) { calendar = false }
+    }
+}
+
+@Composable
+private fun BoxScope.CalendarOverlay(nav: JournalNavigation, open: Boolean, pillWidth: Dp, titleHeight: Dp, close: () -> Unit) {
+    val motion = LocalMotion.current
+    val reveal = animateFloatAsState(if (open) 1f else 0f,
+        tween(if (!motion) 0 else if (open) 340 else 230, easing = Ease.drawer), label = "Calendar reveal")
+    val visible by remember { derivedStateOf { reveal.value > 0f } }
+    if (!visible && !open) return
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = reveal.value }
+        .background(C.Bg.copy(alpha = .72f))
+        .clickable(remember { MutableInteractionSource() }, indication = null,
+            onClickLabel = "Close calendar", onClick = close))
+    // Measure the month once at full width. The glass mask grows from the pill without
+    // reflowing the calendar or displacing the journal underneath.
+    Box(Modifier.align(Alignment.TopCenter).padding(horizontal = Space.l)
+        .padding(top = Space.m + titleHeight, bottom = 92.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+        .widthIn(max = 440.dp)
+        .graphicsLayer { alpha = (reveal.value * 4f).coerceAtMost(1f) }
+        .dateGlass(calendar = true)
+        .layout { measurable, constraints ->
+            val month = measurable.measure(constraints)
+            val t = reveal.value
+            val w = lerp(pillWidth.roundToPx().coerceAtMost(month.width), month.width, t * (2f - t))
+            val h = lerp(48.dp.roundToPx().coerceAtMost(month.height), month.height, t)
+            layout(w, h) { month.place((w - month.width) / 2, 0) }
+        }
+        .graphicsLayer { alpha = ((reveal.value - .22f) / .78f).coerceIn(0f, 1f) }
+        .semantics { paneTitle = "Calendar" }) {
+        CalendarGrid(nav.dates, close) {
+            nav.select(it)
+            close()
         }
     }
 }
 
 @Composable
-private fun DateBar(nav: JournalNavigation, title: String, progress: () -> Float, expanded: Boolean, toggle: () -> Unit) {
+private fun DateBar(nav: JournalNavigation, title: String, width: Dp, titleHeight: Dp, progress: () -> Float, expanded: Boolean, toggle: () -> Unit) {
     val dates = nav.dates
     val day = dates.selected
     val view = LocalView.current
@@ -105,21 +118,35 @@ private fun DateBar(nav: JournalNavigation, title: String, progress: () -> Float
     val measure = rememberTextMeasurer()
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Space.l).padding(top = Space.m, bottom = Space.m)) {
         val density = LocalDensity.current
-        val titleSize = with(density) { ((maxWidth - 180.dp).toPx() / 4f).toSp().value.coerceIn(16f, 34f).sp }
-        val style = T.display.copy(fontSize = titleSize, lineHeight = titleSize * 1.18f, fontFamily = FontFamily.Serif)
-        val titleWidth = with(density) { measure.measure(title, style).size.width.toDp() }
-        val width = (maxWidth - titleWidth - Space.s).coerceAtMost(236.dp)
+        val side = if (titleHeight > 0.dp) maxWidth - 56.dp else (maxWidth - width) / 2 - 6.dp
+        val style = remember(measure, title, side, density) {
+            val base = T.display.copy(fontFamily = FontFamily.Serif)
+            val limit = with(density) { side.toPx() }
+            // Actual shaped text can be wider than proportional estimates at large font scales.
+            val cap = with(density) { 34.dp.toPx().toSp().value.toInt() }.coerceIn(10, 34)
+            var low = 10
+            var high = cap
+            while (low < high) {
+                val mid = (low + high + 1) / 2
+                if (measure.measure(title, base.copy(fontSize = mid.sp)).size.width <= limit - 1f) low = mid
+                else high = mid - 1
+            }
+            base.copy(fontSize = low.sp, lineHeight = low.sp * 1.18f)
+        }
         val labelStyle = if (width < 221.dp) T.label else T.bodyStrong
         fun fits(text: String) = measure.measure(text, labelStyle).size.width <= with(density) { (width - 124.dp).toPx() }
         fun label(date: LocalDate): String {
             val formats = if (date.year == dates.today.year) listOf("EEE, d MMM", "d MMM", "d/M")
                 else listOf("d MMM yy", "d/M/yy", "d/M")
-            return formats.map { date.format(DateTimeFormatter.ofPattern(it)) }.firstOrNull { fits(it) }.orEmpty()
+            return formats.map { date.format(DateTimeFormatter.ofPattern(it)) }.firstOrNull { fits(it) } ?: date.dayOfMonth.toString()
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = style, color = C.Text, maxLines = 1)
-            Spacer(Modifier.weight(1f))
-            Row(Modifier.width(width).glass(radius = 24.dp, tint = C.Teal, sheen = if (expanded) .22f else .1f),
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.align(Alignment.TopCenter).height(48.dp).fillMaxWidth()) {
+                Text(title, Modifier.align(Alignment.CenterStart).widthIn(max = side.coerceAtLeast(0.dp)),
+                    style = style, color = C.Text, maxLines = 1)
+                Box(Modifier.align(Alignment.CenterEnd)) { ProfileButton() }
+            }
+            Row(Modifier.padding(top = titleHeight).width(width).dateGlass(),
                 verticalAlignment = Alignment.CenterVertically) {
                 DirectionButton(false, "Previous day", !expanded && day > dates.earliest) {
                     view.hapticSelect()
@@ -222,7 +249,7 @@ internal fun monthCells(month: YearMonth, locale: Locale): List<LocalDate?> {
 }
 
 @Composable
-internal fun CalendarGrid(dates: JournalDates, pick: (LocalDate) -> Unit) {
+internal fun CalendarGrid(dates: JournalDates, close: () -> Unit, pick: (LocalDate) -> Unit) {
     val locale = Locale.getDefault()
     var page by rememberSaveable { mutableStateOf(YearMonth.from(dates.selected).toString()) }
     val month = YearMonth.parse(page)
@@ -291,11 +318,22 @@ internal fun CalendarGrid(dates: JournalDates, pick: (LocalDate) -> Unit) {
             }
         }
         HorizontalDivider(color = C.Hairline, modifier = Modifier.padding(vertical = Space.s))
-        Row(Modifier.fillMaxWidth().padding(horizontal = Space.m), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(6.dp).background(C.Teal, CircleShape))
-            Spacer(Modifier.width(Space.s))
-            Text("Recorded days", style = T.caption, color = C.TextSoft, modifier = Modifier.weight(1f))
+        val compact = LocalDensity.current.fontScale > 1.15f
+        if (compact) RecordedDaysKey()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (!compact) RecordedDaysKey()
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = close) { Text("Close", style = T.bodyStrong, color = C.TextSoft) }
             TextButton(onClick = { pick(dates.today) }) { Text("Today", style = T.bodyStrong, color = C.Teal) }
         }
+    }
+}
+
+@Composable
+private fun RecordedDaysKey() {
+    Row(Modifier.padding(start = Space.s), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(6.dp).background(C.Teal, CircleShape))
+        Spacer(Modifier.width(Space.s))
+        Text("Recorded days", style = T.caption, color = C.TextSoft)
     }
 }

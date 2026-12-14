@@ -39,12 +39,54 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-enum class Tab(val label: String) { Today("Today"), Sleep("Sleep"), Age("Age"), Health("Health"), You("You") }
+enum class Tab(val label: String) { Today("Today"), Sleep("Sleep"), Age("Age"), Health("Health") }
 
 internal fun tabPosition(x: Float, width: Float, rtl: Boolean): Float {
     val last = Tab.entries.lastIndex.toFloat()
     val pos = (x / width.coerceAtLeast(1f) * Tab.entries.size - 0.5f).coerceIn(0f, last)
     return if (rtl) last - pos else pos
+}
+
+private val NavigationCapsule = RoundedCornerShape(50)
+
+private fun DrawScope.drawNavigationTint() {
+    drawRect(Brush.verticalGradient(listOf(Color(0xB4202F3B), Color(0xD10C141F))))
+}
+
+private fun DrawScope.drawNavigationLens(lens: Path, rect: Rect, slot: Float) {
+    val cx = rect.center.x
+    val height = rect.height
+    drawPath(lens, Brush.verticalGradient(
+        listOf(Color(0xBD45877D), Color(0xCB15483F), Color(0xDF205C56)), rect.top, rect.bottom))
+    drawPath(lens, Brush.radialGradient(listOf(Color.White.copy(alpha = 0.34f), Color.Transparent),
+        Offset(cx - slot * 0.18f, rect.top), height * 0.58f))
+    drawPath(lens, Brush.verticalGradient(listOf(Color(0xDBDCFFF6), Color(0x204DF0B0), Color(0x8766EDD6)),
+        rect.top, rect.bottom), style = Stroke(1.dp.toPx()))
+}
+
+private fun DrawScope.drawNavigationRim(radius: Float) {
+    drawRoundRect(Brush.verticalGradient(listOf(Color(0x75FFFFFF), Color(0x19FFFFFF), Color(0x46CCFFF5))),
+        cornerRadius = CornerRadius(radius), style = Stroke(2.dp.toPx()))
+}
+
+/** The date sits on a stationary header. Use the bar's optics without sampling the layer
+ * that contains the header itself. The expanded panel retains the bar's 34 dp end radius. */
+@Composable
+internal fun Modifier.dateGlass(calendar: Boolean = false): Modifier {
+    val shape = if (calendar) RoundedCornerShape(34.dp) else NavigationCapsule
+    val transparency = LocalEffects.current.transparency
+    return shadow(if (calendar) 16.dp else 8.dp, shape, clip = false).clip(shape).drawBehind {
+        if (calendar || !transparency) drawRect(C.Bg)
+        drawNavigationTint()
+        if (!calendar) {
+            val inset = 4.dp.toPx()
+            val side = 42.dp.toPx().coerceAtMost(size.width * .28f)
+            val rect = Rect(side, inset, size.width - side, size.height - inset)
+            val lens = Path().apply { addRoundRect(RoundRect(rect, CornerRadius(rect.height / 2))) }
+            drawNavigationLens(lens, rect, rect.width)
+        }
+        drawNavigationRim(if (calendar) minOf(34.dp.toPx(), center.y) else center.y)
+    }
 }
 
 /** Two springs track one destination. Their separation stretches the lens along its travel. */
@@ -61,7 +103,7 @@ fun FloatingTabBar(
     val view = LocalView.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
     val at = remember { mutableStateOf(Offset.Zero) }
-    val capsule = RoundedCornerShape(50)
+    val capsule = NavigationCapsule
     var drag by remember { mutableStateOf<Float?>(null) }
     val currentSelection by rememberUpdatedState(selected)
     val choose by rememberUpdatedState(onSelect)
@@ -89,7 +131,7 @@ fun FloatingTabBar(
                 val layer = blur?.takeIf { transparent && Build.VERSION.SDK_INT >= 31 }
                 drawRect(C.Bg)
                 if (layer != null) translate(-at.value.x, -at.value.y) { drawLayer(layer) }
-                drawRect(Brush.verticalGradient(listOf(Color(0xB4202F3B), Color(0xD10C141F))))
+                drawNavigationTint()
                 val inset = 6.dp.toPx()
                 val slot = (size.width - 2 * inset) / Tab.entries.size
                 val travel = (lead.value - trail.value).coerceIn(-1.2f, 1.2f)
@@ -106,14 +148,8 @@ fun FloatingTabBar(
                         translate(-at.value.x, -at.value.y) { drawLayer(layer) }
                     }
                 }
-                drawPath(lens, Brush.verticalGradient(
-                    listOf(Color(0xBD45877D), Color(0xCB15483F), Color(0xDF205C56)), rect.top, rect.bottom))
-                drawPath(lens, Brush.radialGradient(listOf(Color.White.copy(alpha = 0.34f), Color.Transparent),
-                    Offset(cx - slot * 0.18f, rect.top), height * 0.58f))
-                drawPath(lens, Brush.verticalGradient(listOf(Color(0xDBDCFFF6), Color(0x204DF0B0), Color(0x8766EDD6)),
-                    rect.top, rect.bottom), style = Stroke(1.dp.toPx()))
-                drawRoundRect(Brush.verticalGradient(listOf(Color(0x75FFFFFF), Color(0x19FFFFFF), Color(0x46CCFFF5))),
-                    cornerRadius = CornerRadius(center.y), style = Stroke(2.dp.toPx()))
+                drawNavigationLens(lens, rect, slot)
+                drawNavigationRim(center.y)
             }.padding(horizontal = 6.dp)
     ) {
         Row(Modifier.fillMaxSize().selectableGroup().pointerInput(rtl) {

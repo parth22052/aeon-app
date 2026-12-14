@@ -163,7 +163,7 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}, onBatteryInfo: (() -> Unit)? = null
                 Spacer(Modifier.height(Space.m))
                 GlassButton("Try again", { request(last) })
                 Spacer(Modifier.height(Space.s))
-                GlassButton("Device on You", { onOpenStrap() }, primary = false)
+                GlassButton("Strap settings", { onOpenStrap() }, primary = false)
             }
             is BleHrState.Lost -> {
                 Text(s.message, style = T.body, color = C.Amber)
@@ -193,7 +193,7 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}, onBatteryInfo: (() -> Unit)? = null
                 if (last != null) {
                     GlassButton("Reconnect ${last.name}", { request(last) })
                     Spacer(Modifier.height(Space.s))
-                    GlassButton("Device on You", { onOpenStrap() }, primary = false)
+                    GlassButton("Strap settings", { onOpenStrap() }, primary = false)
                 } else {
                     GlassButton("Find my strap", { onOpenStrap() })
                 }

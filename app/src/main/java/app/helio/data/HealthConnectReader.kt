@@ -109,6 +109,9 @@ class HealthConnectReader(
             val r = runCatching {
                 hc.readRecords(ReadRecordsRequest(recordType = cls, timeRangeFilter = range, pageToken = tok))
             }.getOrElse { e ->
+                // Do not save a partial page of movement data over a previously complete day.
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (tok != null && (cls == StepsRecord::class || cls == DistanceRecord::class)) throw e
                 if (out.isEmpty()) AppLog.i("hc", "Read of ${cls.java.simpleName} skipped: ${e.javaClass.simpleName}")
                 return out
             }
@@ -191,12 +194,14 @@ class HealthConnectReader(
         // Sleep is attributed to the day the session ends.
         val sleepDay = byDayThenOrigin(all(hc, SleepSessionRecord::class, range)) { it.endTime.atZone(zone).toLocalDate() }
             .mapValues { oneSource(it.value) }
-        val stepsDay = dailySteps(hc, all(hc, StepsRecord::class, range), start, end, zone)
-        // Distance and energy are summed from the records rather than aggregated, because each record
-        // carries the app that wrote it: an aggregate over every origin would add the phone's number
-        // to the strap's. Summed within one origin, they are that origin's total.
-        val distanceDay = byDayThenOrigin(all(hc, DistanceRecord::class, range)) { it.startTime.atZone(zone).toLocalDate() }
-            .mapValues { oneSource(it.value) }
+        val stepsDay = dailyMovement(
+            all(hc, StepsRecord::class, range).map { it.asMovementInterval() }, start, end, zone,
+        ) { app -> movementTotals(hc, MovementMetric.Steps, app, start, end) }
+        val distanceDay = dailyMovement(
+            all(hc, DistanceRecord::class, range).map { it.asMovementInterval() }, start, end, zone,
+            preferred = stepsDay.mapValues { it.value.first },
+        ) { app -> movementTotals(hc, MovementMetric.Distance, app, start, end) }
+        // Energy is summed within one origin to avoid combining phone and strap readings.
         val activeDay = byDayThenOrigin(all(hc, ActiveCaloriesBurnedRecord::class, range)) { it.startTime.atZone(zone).toLocalDate() }
             .mapValues { oneSource(it.value) }
         val totalDay = byDayThenOrigin(all(hc, TotalCaloriesBurnedRecord::class, range)) { it.startTime.atZone(zone).toLocalDate() }
@@ -283,7 +288,7 @@ class HealthConnectReader(
                 hrvMs = hrvDay[d]?.second?.map { it.heartRateVariabilityMillis }?.average(),
                 sleepMinutes = night?.asleepMinutes,
                 sleepTimeline = night,
-                steps = stepsDay[d]?.second,
+                steps = stepsDay[d]?.second?.toInt(),
                 spo2Pct = spo2Day[d]?.second?.map { it.percentage.value }?.average(),
                 skinTempDeltaC = skinDay[d]?.second?.flatMap { it.deltas }?.map { it.delta.inCelsius }
                     ?.takeIf { it.isNotEmpty() }?.average(),
@@ -291,7 +296,7 @@ class HealthConnectReader(
                 strain = strainToday,
                 bedMinute = main?.let { s -> s.startTime.atZone(zone).let { z -> z.hour * 60 + z.minute }.let { m -> if (m < 720) m + 1440 else m } },
                 wakeMinute = main?.let { s -> s.endTime.atZone(zone).let { z -> z.hour * 60 + z.minute } },
-                distanceM = distanceDay[d]?.second?.sumOf { it.distance.inMeters },
+                distanceM = distanceDay[d]?.second?.div(1000.0),
                 distanceOrigin = distanceDay[d]?.first,
                 activeKcal = activeKcalToday,
                 totalKcal = if (totalUsable) rawTotalKcal else null,
