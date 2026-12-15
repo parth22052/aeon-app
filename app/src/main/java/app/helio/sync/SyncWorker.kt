@@ -41,17 +41,13 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                 runCatching { reader.readSessions(span) }
                     .onSuccess { if (it.isNotEmpty()) { dao.clearSessions(); dao.upsertSessions(it) } }
                     .onFailure { AppLog.e("sync", "Exercise session read failed", it) }
-                // Per-minute heart rate for the day chart. Separate from the daily rows for the same
-                // reason as sessions: a failure here must not cost the days that already landed.
-                runCatching { reader.readHrSamples(3) }
-                    .onSuccess { if (it.isNotEmpty()) { dao.clearHr(); dao.upsertHr(it) } }
-                    .onFailure { AppLog.e("sync", "Heart rate sample read failed", it) }
-                runCatching { reader.readSpo2Samples(3) }
-                    .onSuccess { if (it.isNotEmpty()) { dao.clearSpo2(); dao.upsertSpo2(it) } }
-                    .onFailure { AppLog.e("sync", "Oxygen sample read failed", it) }
+                val cutoff = java.time.LocalDate.now().minusDays(FIRST_SYNC_DAYS - 1L)
+                val charts = runCatching { dao.saveCharts(reader.chartHeart, reader.chartOxygen, cutoff.toString()) }
+                    .onFailure { AppLog.e("sync", "Journal samples could not be saved", it) }
                 runCatching { dao.pruneBle(bleCutoff) }
                     .onFailure { AppLog.e("sync", "Live heart rate prune failed", it) }
-                dao.setStatus(st("IDLE", null, System.currentTimeMillis()))
+                if (charts.isSuccess) dao.setStatus(st("IDLE", null, System.currentTimeMillis()))
+                else dao.setStatus(st("ERROR", "Could not save chart readings"))
             }
             Fetch.Empty -> dao.setStatus(st("HC_EMPTY"))
             Fetch.Unavailable -> dao.setStatus(st("HC_UNAVAILABLE"))

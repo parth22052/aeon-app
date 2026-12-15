@@ -1,11 +1,6 @@
 package app.helio.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -138,20 +133,9 @@ private fun rememberDev(): Dev {
         vendorChars = BleHr.chars(ctx)
         vendorCharsAt = BleHr.charsAt(ctx)
     }
-    val needed = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-    }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.values.all { it }) BleHrService.scan(ctx) else BleHr.set(BleHrState.NoPermission)
-    }
-    val scan = {
-        val ok = needed.all { ctx.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-        if (ok) BleHrService.scan(ctx) else ask.launch(needed)
-        Unit
-    }
-    val connect = { last?.let { BleHrService.connect(ctx, it) } ?: scan() }
+    val request = rememberStrapRequest()
+    val scan = { request(null) }
+    val connect = { request(last) }
     val forget = {
         BleHrService.stop(ctx)
         BleHr.forgetDevice(ctx)

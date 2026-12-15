@@ -39,6 +39,8 @@ data class DailyMetrics(
     val activeKcalSrc: String? = null,
     val totalKcalSrc: String? = null,
     val skinTempSrc: String? = null,
+    @field:TypeConverters(SleepTimelineConverter::class)
+    val sleepTimeline: SleepTimeline? = null,
 )
 
 /** One Health Connect exercise session. typeId is the Health Connect exercise type, unresolved. */
@@ -76,18 +78,35 @@ data class SyncStatus(
 )
 
 @Dao interface MetricsDao {
+    @Query("SELECT sleepTimeline FROM daily_metrics WHERE day = :day")
+    @TypeConverters(SleepTimelineConverter::class)
+    suspend fun timeline(day: String): SleepTimeline?
     @Query("SELECT * FROM daily_metrics ORDER BY day DESC LIMIT :n") fun recent(n: Int): Flow<List<DailyMetrics>>
     @Query("SELECT * FROM daily_metrics ORDER BY day DESC LIMIT :n") suspend fun recentOnce(n: Int): List<DailyMetrics>
     @Upsert suspend fun upsert(rows: List<DailyMetrics>)
     @Query("SELECT * FROM exercise_sessions ORDER BY startMs DESC LIMIT :n") fun recentSessions(n: Int): Flow<List<ExerciseSession>>
     @Upsert suspend fun upsertSessions(rows: List<ExerciseSession>)
     @Query("DELETE FROM exercise_sessions") suspend fun clearSessions()
-    @Query("SELECT * FROM hr_samples ORDER BY day DESC, minute ASC LIMIT 1200") fun recentHr(): Flow<List<HrSample>>
-    @Query("DELETE FROM hr_samples") suspend fun clearHr()
+    @Query("SELECT * FROM hr_samples WHERE day = :day ORDER BY minute")
+    fun heartOn(day: String): Flow<List<HrSample>>
+    @Query("DELETE FROM hr_samples WHERE day IN (:days) OR day < :cutoff")
+    suspend fun clearHr(days: List<String>, cutoff: String)
     @Upsert suspend fun upsertHr(rows: List<HrSample>)
-    @Query("SELECT * FROM spo2_samples ORDER BY day DESC, minute ASC LIMIT 1200") fun recentSpo2(): Flow<List<Spo2Sample>>
-    @Query("DELETE FROM spo2_samples") suspend fun clearSpo2()
+    @Query("SELECT * FROM spo2_samples WHERE day = :day ORDER BY minute")
+    fun oxygenOn(day: String): Flow<List<Spo2Sample>>
+    @Query("DELETE FROM spo2_samples WHERE day IN (:days) OR day < :cutoff")
+    suspend fun clearSpo2(days: List<String>, cutoff: String)
     @Upsert suspend fun upsertSpo2(rows: List<Spo2Sample>)
+
+    // Replace only dates that came back. A missed read must not erase previously saved days.
+    @Transaction
+    suspend fun saveCharts(heart: List<HrSample>, oxygen: List<Spo2Sample>, cutoff: String) {
+        clearHr(heart.map { it.day }.distinct(), cutoff)
+        upsertHr(heart)
+        clearSpo2(oxygen.map { it.day }.distinct(), cutoff)
+        upsertSpo2(oxygen)
+    }
+
     @Query("SELECT * FROM ble_hr_minutes WHERE epochMinute >= :from") suspend fun bleSince(from: Long): List<BleHrMinute>
     @Upsert suspend fun upsertBle(rows: List<BleHrMinute>)
     @Query("DELETE FROM ble_hr_minutes WHERE epochMinute < :before") suspend fun pruneBle(before: Long)
@@ -96,13 +115,29 @@ data class SyncStatus(
     @Upsert suspend fun setStatus(s: SyncStatus)
 }
 
-@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class, BleHrMinute::class], version = 10, exportSchema = false)
+@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class, BleHrMinute::class, MovementCorrection::class], version = 12, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): MetricsDao
     companion object {
+        // The previous cache counted the whole session, including reported awake time.
+        // Preserve the existing days and BLE history until the next sync fills the timeline.
+        internal val sleepMigration = object : androidx.room.migration.Migration(10, 11) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE daily_metrics ADD COLUMN sleepTimeline TEXT")
+                db.execSQL("UPDATE daily_metrics SET sleepMinutes = MAX(0, sleepMinutes - awakeMin) " +
+                    "WHERE sleepMinutes IS NOT NULL AND awakeMin > 0")
+            }
+        }
+        internal val movementMigration = object : androidx.room.migration.Migration(11, 12) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS movement_corrections (" +
+                    "day TEXT NOT NULL, metric TEXT NOT NULL, units INTEGER NOT NULL, PRIMARY KEY(day, metric))")
+            }
+        }
         @Volatile private var inst: AppDb? = null
         fun get(c: Context): AppDb = inst ?: synchronized(this) {
-            inst ?: Room.databaseBuilder(c.applicationContext, AppDb::class.java, "helio.db").fallbackToDestructiveMigration().build().also { inst = it }
+            inst ?: Room.databaseBuilder(c.applicationContext, AppDb::class.java, "helio.db")
+                .addMigrations(sleepMigration, movementMigration).fallbackToDestructiveMigration().build().also { inst = it }
         }
     }
 }

@@ -109,6 +109,9 @@ class HealthConnectReader(
             val r = runCatching {
                 hc.readRecords(ReadRecordsRequest(recordType = cls, timeRangeFilter = range, pageToken = tok))
             }.getOrElse { e ->
+                // Do not save a partial page of movement data over a previously complete day.
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (tok != null && (cls == StepsRecord::class || cls == DistanceRecord::class)) throw e
                 if (out.isEmpty()) AppLog.i("hc", "Read of ${cls.java.simpleName} skipped: ${e.javaClass.simpleName}")
                 return out
             }
@@ -158,6 +161,13 @@ class HealthConnectReader(
     var skinTempUnsupported: Boolean = false
         private set
 
+    // The worker owns one reader per sync. Reuse the same provider and interval data for
+    // the journal instead of making two additional paginated Health Connect requests.
+    internal var chartHeart: List<HrSample> = emptyList()
+        private set
+    internal var chartOxygen: List<Spo2Sample> = emptyList()
+        private set
+
     suspend fun readDays(days: Int, zone: ZoneId = ZoneId.systemDefault(), profile: app.helio.domain.Profile = app.helio.domain.Profile()): List<DailyMetrics> {
         val hc = HealthConnectClient.getOrCreate(ctx)
         val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
@@ -184,13 +194,14 @@ class HealthConnectReader(
         // Sleep is attributed to the day the session ends.
         val sleepDay = byDayThenOrigin(all(hc, SleepSessionRecord::class, range)) { it.endTime.atZone(zone).toLocalDate() }
             .mapValues { oneSource(it.value) }
-        val stepsDay = byDayThenOrigin(all(hc, StepsRecord::class, range)) { it.startTime.atZone(zone).toLocalDate() }
-            .mapValues { oneSource(it.value) }
-        // Distance and energy are summed from the records rather than aggregated, because each record
-        // carries the app that wrote it: an aggregate over every origin would add the phone's number
-        // to the strap's. Summed within one origin, they are that origin's total.
-        val distanceDay = byDayThenOrigin(all(hc, DistanceRecord::class, range)) { it.startTime.atZone(zone).toLocalDate() }
-            .mapValues { oneSource(it.value) }
+        val stepsDay = dailyMovement(
+            all(hc, StepsRecord::class, range).map { it.asMovementInterval() }, start, end, zone,
+        ) { app -> movementTotals(hc, MovementMetric.Steps, app, start, end) }
+        val distanceDay = dailyMovement(
+            all(hc, DistanceRecord::class, range).map { it.asMovementInterval() }, start, end, zone,
+            preferred = stepsDay.mapValues { it.value.first },
+        ) { app -> movementTotals(hc, MovementMetric.Distance, app, start, end) }
+        // Energy is summed within one origin to avoid combining phone and strap readings.
         val activeDay = byDayThenOrigin(all(hc, ActiveCaloriesBurnedRecord::class, range)) { it.startTime.atZone(zone).toLocalDate() }
             .mapValues { oneSource(it.value) }
         val totalDay = byDayThenOrigin(all(hc, TotalCaloriesBurnedRecord::class, range)) { it.startTime.atZone(zone).toLocalDate() }
@@ -212,11 +223,28 @@ class HealthConnectReader(
         val dayResting = recentRhr.takeIf { it.isNotEmpty() }?.let { app.helio.domain.Stats.median(it) }
         val maxHr = profile.maxHrOrEstimate()
 
-        return (0 until days).map { i ->
+        val heart = mutableListOf<HrSample>()
+        val oxygen = mutableListOf<Spo2Sample>()
+        val rows = (0 until days).map { i ->
             val d = start.plusDays(i.toLong())
             val sleep = sleepDay[d]
-            val sessions = sleep?.second.orEmpty()
-            val main = sessions.maxByOrNull { Duration.between(it.startTime, it.endTime).toMinutes() }
+            // Match the headline, bed/wake times, scores and stage breakdown to the same night.
+            val main = sleep?.second?.maxByOrNull { Duration.between(it.startTime, it.endTime) }
+            val night = main?.let { session ->
+                val timeline = SleepTimeline.from(session)
+                if (timeline.intervals.isEmpty() || d.isBefore(end.minusDays(6))) timeline
+                else {
+                    // A night can span two calendar days. Only use samples from the sleep provider.
+                    val dates = listOf(session.startTime.atZone(zone).toLocalDate(), d).distinct()
+                    val pulse = dates.mapNotNull { hrDay[it] }.filter { it.first == sleep.first }
+                        .flatMap { it.second }.filter { it.time >= session.startTime && it.time < session.endTime }
+                        .map { it.time.toEpochMilli() to it.beatsPerMinute.toDouble() }
+                    val breathing = dates.mapNotNull { respDay[it] }.filter { it.first == sleep.first }
+                        .flatMap { it.second }.filter { it.time >= session.startTime && it.time < session.endTime }
+                        .map { it.time.toEpochMilli() to it.rate }
+                    timeline.withVitals(pulse, breathing)
+                }
+            }
             // Strain from one app's samples only: a minute is that app's reading, not the mean of two.
             // A minute the live strap measured replaces the Health Connect minute outright.
             val hcMinuteHr = hrDay[d]?.second
@@ -225,6 +253,17 @@ class HealthConnectReader(
                 .orEmpty()
             val bleToday = bleByDay[d].orEmpty()
             val minuteHr = HrMinutes.merge(hcMinuteHr, bleToday)
+            for ((minute, bpm) in minuteHr) {
+                val local = Instant.ofEpochSecond(minute * 60).atZone(zone)
+                val origin = if (minute in bleToday) Origins.BLE else hrDay[d]?.first
+                heart += HrSample(d.toString(), local.hour * 60 + local.minute, bpm, origin)
+            }
+            spo2Day[d]?.let { (origin, samples) ->
+                for (sample in samples) {
+                    val local = sample.time.atZone(zone)
+                    oxygen += Spo2Sample(d.toString(), local.hour * 60 + local.minute, sample.percentage.value, origin)
+                }
+            }
             val ownRhr = rhrDay[d]?.second?.map { r -> r.beatsPerMinute }?.average()
             val strainToday = if (dayResting == null || ownRhr == null) null
             else minuteHr.takeIf { it.isNotEmpty() }
@@ -247,8 +286,9 @@ class HealthConnectReader(
                 day = d.toString(),
                 restingHr = rhrDay[d]?.second?.map { it.beatsPerMinute }?.average()?.toInt(),
                 hrvMs = hrvDay[d]?.second?.map { it.heartRateVariabilityMillis }?.average(),
-                sleepMinutes = sleep?.let { p -> p.second.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }.toInt() },
-                steps = stepsDay[d]?.second?.sumOf { it.count }?.toInt(),
+                sleepMinutes = night?.asleepMinutes,
+                sleepTimeline = night,
+                steps = stepsDay[d]?.second?.toInt(),
                 spo2Pct = spo2Day[d]?.second?.map { it.percentage.value }?.average(),
                 skinTempDeltaC = skinDay[d]?.second?.flatMap { it.deltas }?.map { it.delta.inCelsius }
                     ?.takeIf { it.isNotEmpty() }?.average(),
@@ -256,14 +296,14 @@ class HealthConnectReader(
                 strain = strainToday,
                 bedMinute = main?.let { s -> s.startTime.atZone(zone).let { z -> z.hour * 60 + z.minute }.let { m -> if (m < 720) m + 1440 else m } },
                 wakeMinute = main?.let { s -> s.endTime.atZone(zone).let { z -> z.hour * 60 + z.minute } },
-                distanceM = distanceDay[d]?.second?.sumOf { it.distance.inMeters },
+                distanceM = distanceDay[d]?.second?.div(1000.0),
                 distanceOrigin = distanceDay[d]?.first,
                 activeKcal = activeKcalToday,
                 totalKcal = if (totalUsable) rawTotalKcal else null,
-                deepMin = stageMin(main, SleepSessionRecord.STAGE_TYPE_DEEP),
-                lightMin = stageMin(main, SleepSessionRecord.STAGE_TYPE_LIGHT),
-                remMin = stageMin(main, SleepSessionRecord.STAGE_TYPE_REM),
-                awakeMin = stageMin(main, SleepSessionRecord.STAGE_TYPE_AWAKE),
+                deepMin = night?.minutes(SleepPhase.Deep),
+                lightMin = night?.minutes(SleepPhase.Light),
+                remMin = night?.minutes(SleepPhase.Rem),
+                awakeMin = night?.minutes(SleepPhase.Awake),
                 restingHrSrc = rhrDay[d]?.first,
                 hrvSrc = hrvDay[d]?.first,
                 sleepSrc = sleep?.first,
@@ -276,65 +316,9 @@ class HealthConnectReader(
                 skinTempSrc = skinDay[d]?.first,
             )
         }
-    }
-
-    /**
-     * Heart rate per minute for the last few days, averaged within each minute and taken from one
-     * app per day. This is what the day chart draws. A day with no samples produces no rows at all,
-     * so the chart can say it has nothing rather than draw a flat line at zero.
-     */
-    suspend fun readHrSamples(days: Int, zone: ZoneId = ZoneId.systemDefault()): List<HrSample> {
-        val hc = HealthConnectClient.getOrCreate(ctx)
-        val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
-        val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
-        val out = LinkedHashMap<Pair<String, Int>, HrSample>()
-        for ((day, byOrigin) in samplesByDayThenOrigin(all(hc, HeartRateRecord::class, range), zone)) {
-            val pick = oneSource(byOrigin) ?: continue
-            pick.second.groupBy { s -> s.time.atZone(zone).let { z -> z.hour * 60 + z.minute } }
-                .forEach { (minute, v) -> out[day.toString() to minute] = HrSample(day.toString(), minute, v.map { it.beatsPerMinute }.average(), pick.first) }
-        }
-        // A minute the live strap measured replaces the Health Connect minute for that minute, and
-        // is marked as the strap's: it carries no marker on screen because it is the same strap.
-        for ((epochMinute, bpm) in bleMinutes) {
-            val z = Instant.ofEpochSecond(epochMinute * 60).atZone(zone)
-            val day = z.toLocalDate().toString()
-            val minute = z.hour * 60 + z.minute
-            out[day to minute] = HrSample(day, minute, bpm, Origins.BLE)
-        }
-        return out.values.sortedWith(compareBy({ it.day }, { it.minute }))
-    }
-
-    /**
-     * Oxygen saturation readings over the last few days, at the minute they were recorded, from one
-     * app per day. A night with no readings produces no rows, so the trend can say it has nothing
-     * instead of drawing a flat line at a number nobody measured.
-     */
-    suspend fun readSpo2Samples(days: Int, zone: ZoneId = ZoneId.systemDefault()): List<Spo2Sample> {
-        val hc = HealthConnectClient.getOrCreate(ctx)
-        val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
-        val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
-        val out = mutableListOf<Spo2Sample>()
-        for ((day, byOrigin) in byDayThenOrigin(all(hc, OxygenSaturationRecord::class, range)) { it.time.atZone(zone).toLocalDate() }) {
-            val pick = oneSource(byOrigin) ?: continue
-            for (r in pick.second) {
-                val z = r.time.atZone(zone)
-                out += Spo2Sample(day.toString(), z.hour * 60 + z.minute, r.percentage.value, pick.first)
-            }
-        }
-        return out.sortedWith(compareBy({ it.day }, { it.minute }))
-    }
-
-    /**
-     * Minutes in one sleep stage for a session, or null when the session carries no stages at all.
-     * Null and zero mean different things here: no stage detail is not a night with no deep sleep,
-     * and the screen must be able to say which.
-     */
-    private fun stageMin(s: SleepSessionRecord?, type: Int): Int? {
-        val stages = s?.stages ?: return null
-        if (stages.isEmpty()) return null
-        val mins = stages.filter { it.stage == type }
-            .sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }
-        return mins.toInt()
+        chartHeart = heart
+        chartOxygen = oxygen
+        return rows
     }
 
     /**

@@ -226,7 +226,8 @@ fun Ring(
             Text(
                 centerText,
                 color = C.Text,
-                fontSize = (d.value * 0.21f).coerceIn(13f, 23f).sp,
+                fontSize = (d.value * (if (centerText.length >= 5) 0.18f else 0.21f) /
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).coerceIn(9f, 23f).sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.8).sp,
                 maxLines = 1,

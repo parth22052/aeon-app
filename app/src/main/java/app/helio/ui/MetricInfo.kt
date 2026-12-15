@@ -28,6 +28,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -122,11 +123,10 @@ object Info {
         ),
         "steps" to MetricInfo(
             title = "Steps",
-            what = "Steps the device that wrote them to Health Connect recorded.",
-            means = "No clinical threshold exists. Your 7-day average is the only comparison worth " +
-                "making. Days with no record stay blank in the week, and a week can be fed by more " +
-                "than one app: this page names the one that wrote today's count when it is not the " +
-                "strap. A day with nothing recorded reads a dash, never zero.",
+            what = "The daily step count shared through Health Connect.",
+            means = "Aeon uses one app per day, preferring the strap. If Zepp shows a different total, " +
+                "sync the strap in Zepp, then sync Aeon. Steps that Zepp has not shared will not appear here. " +
+                "Days without a reading stay blank.",
             perms = listOf("steps"),
             whenEmpty = "No step count was written for today.",
         ),
@@ -149,21 +149,21 @@ object Info {
         ),
         "spo2" to MetricInfo(
             title = "Oxygen saturation",
-            what = "Blood oxygen from your overnight readings.",
+            what = "Average blood oxygen from the readings shared for this day.",
             band = "95 to 100%",
             means = "Below that is worth a doctor's look if it repeats. A wrist sensor is less accurate than a fingertip one.",
             sourceName = MEDLINEPLUS_SPO2, sourceUrl = MEDLINEPLUS_SPO2_URL,
             perms = listOf("oxygen_saturation"),
-            whenEmpty = "No overnight oxygen reading was recorded for today.",
+            whenEmpty = "No blood oxygen reading has been shared for today.",
         ),
         "breathing" to MetricInfo(
             title = "Breathing rate",
-            what = "Breaths per minute, averaged overnight.",
+            what = "Breaths per minute, averaged across the readings shared for this day.",
             band = "12 to 20 per minute",
             means = "Normal for an adult at rest. It is higher when you are awake and active.",
             sourceName = MEDLINEPLUS_RESP, sourceUrl = MEDLINEPLUS_RESP_URL,
             perms = listOf("respiratory_rate"),
-            whenEmpty = "No breathing rate was recorded overnight.",
+            whenEmpty = "No breathing rate has been shared for today.",
         ),
         "skin_temp" to MetricInfo(
             title = "Skin temperature",
@@ -189,10 +189,9 @@ object Info {
         ),
         "distance" to MetricInfo(
             title = "Distance",
-            what = "Distance in the sessions that reached Health Connect.",
-            means = "No daily target exists. A walk no app recorded will not appear here. Distance " +
-                "can come from your phone: the strap has no GPS, so a day of walking around indoors " +
-                "can carry a distance with no steps from the strap behind it.",
+            what = "The distance shared through Health Connect for the selected day.",
+            means = "Aeon uses the same source as steps when available. Distance is recorded separately, " +
+                "so the shared records may cover fewer hours. Compare both values in Settings under Movement diagnostics.",
             perms = listOf("distance"),
             whenEmpty = "No distance was recorded for today.",
         ),
@@ -264,8 +263,8 @@ private data class TodayState(
     val strap: Boolean = true,
 )
 
-private fun todayState(key: String, days: List<DailyMetrics>, profile: Profile): TodayState {
-    val day = days.firstOrNull()
+private fun readingState(key: String, days: List<DailyMetrics>, profile: Profile, date: java.time.LocalDate): TodayState {
+    val day = days.firstOrNull { it.day == date.toString() }
     return when (key) {
     "steps" -> TodayState(true, day?.steps != null, day?.stepsSrc)
     "distance" -> TodayState(true, day?.distanceM != null, day?.distanceOrigin)
@@ -280,7 +279,7 @@ private fun todayState(key: String, days: List<DailyMetrics>, profile: Profile):
         val inputs = listOf(day?.hrvSrc, day?.restingHrSrc, day?.respSrc, day?.sleepSrc)
         TodayState(
             known = true,
-            present = day?.hrvMs != null && day?.restingHr != null,
+            present = day != null && app.helio.domain.ReadinessModel.compute(days, profile) is app.helio.domain.Readiness.Scored,
             src = inputs.firstOrNull { Origins.isMarked(it) },
             strap = false,
         )
@@ -311,6 +310,7 @@ fun InfoPage(
     key: String,
     days: List<DailyMetrics> = emptyList(),
     missing: Set<String> = emptySet(),
+    date: java.time.LocalDate = java.time.LocalDate.now(),
     onClose: () -> Unit,
 ) {
     val p = Info.get(key)
@@ -343,16 +343,18 @@ fun InfoPage(
                 // The card used to carry this as a line under the value, which made the note about a
                 // number as loud as the number. Here it is the answer to the only question a dash or
                 // a foreign number raises, and it costs one tap.
-                val day = days.firstOrNull()
-                val state = todayState(key, days, LocalProfile.current)
+                val day = days.firstOrNull { it.day == date.toString() }
+                val history = remember(days, date) { days.filter { it.day <= date.toString() } }
+                val state = readingState(key, history, LocalProfile.current, date)
                 val refused = p.perms.any { perm -> missing.any { it.replace("_", "") == perm.replace("_", "") } }
                 val note = when {
-                    refused -> "This phone has not given Aeon access to this, so there is nothing to show. " +
-                        "Turn it on in Health Connect, then sync."
+                    refused && !state.present -> "Review access for this metric in Health Connect, then sync."
+                    key == "readiness" && !state.present && day?.hrvMs != null && day.restingHr != null ->
+                        "Aeon needs about seven prior nights of resting heart rate and HRV to establish your baseline."
                     !state.known -> null
-                    !state.present -> p.whenEmpty
-                    Origins.marker(state.src) != null -> "Today's value came ${Origins.marker(state.src)}."
-                    state.strap -> "Today's value came from the strap."
+                    !state.present -> if (date == java.time.LocalDate.now()) p.whenEmpty else "No reading for this date."
+                    Origins.marker(state.src) != null -> "This value came ${Origins.marker(state.src)}."
+                    state.strap -> "This value came from the strap."
                     else -> null
                 }
                 if (note != null) {

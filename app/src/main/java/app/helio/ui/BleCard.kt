@@ -1,13 +1,14 @@
 package app.helio.ui
 
-import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,35 +45,62 @@ import kotlinx.coroutines.delay
  * current heart rate; the card says it has nothing rather than leaving the last number on screen.
  */
 @Composable
-fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
+fun LiveHrCard(onOpenStrap: () -> Unit = {}, onBatteryInfo: (() -> Unit)? = null, summary: Boolean = false) {
     val ctx = LocalContext.current
     val state by BleHr.state.collectAsStateWithLifecycle()
-    val probe by BleHr.probe.collectAsStateWithLifecycle()
+    val latestBattery by BleHr.batteryReadings.collectAsStateWithLifecycle()
+    val savedBattery = remember(ctx) { BleHr.cachedBattery(ctx) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) { now = System.currentTimeMillis(); delay(2_000) }
+    val live = state is BleHrState.Live
+    LaunchedEffect(live) {
+        if (live) {
+            while (true) { now = System.currentTimeMillis(); delay(2_000) }
+        }
     }
 
-    val needed = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-    }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.values.all { it }) BleHrService.scan(ctx) else BleHr.set(BleHrState.NoPermission)
-    }
-    val startScan = {
-        val ok = needed.all { ctx.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-        if (ok) BleHrService.scan(ctx) else ask.launch(needed)
-        Unit
-    }
-    val last = remember { BleHr.lastDevice(ctx) }
+    val request = rememberStrapRequest()
+    val startScan = { request(null) }
+    val last = remember(state is BleHrState.Found, state is BleHrState.Idle) { BleHr.lastDevice(ctx) }
 
-    // The heart rate is the one thing on Health that is happening now, so it owns the screen: the
-    // number is drawn at display scale, and the state, the battery and the button sit under it.
-    AeonCard(tint = C.Teal, hero = true) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    AeonCard(tint = C.Teal, hero = !summary) {
+        if (summary) {
+            val cached = latestBattery ?: savedBattery
+            val pulse = when (val link = state) {
+                is BleHrState.Live -> when {
+                    !BleHr.fresh(link, now) -> "Waiting for a new pulse"
+                    link.contact == Contact.NoContact -> "Check strap contact"
+                    else -> "${link.bpm} bpm · Live"
+                }
+                is BleHrState.Connecting -> "Connecting"
+                is BleHrState.Scanning -> "Searching for strap"
+                is BleHrState.Found -> "Choose a strap"
+                is BleHrState.NoPermission -> "Bluetooth permission needed"
+                is BleHrState.BluetoothOff -> "Bluetooth is off"
+                is BleHrState.Unsupported -> "Bluetooth LE unavailable"
+                is BleHrState.Refused, is BleHrState.Lost -> "Connection interrupted"
+                BleHrState.Idle -> "Live heart rate disconnected"
+            }
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Strap controls") {
+                expanded = !expanded
+            }, verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(app.helio.R.drawable.helio_strap), null, Modifier.size(64.dp))
+                Spacer(Modifier.width(Space.m))
+                Column(Modifier.weight(1f)) {
+                    Text(last?.name ?: "Helio Strap", style = T.headline, color = C.Text)
+                    Text(pulse, style = T.body, color = if (live) C.Teal else C.TextSoft)
+                    Text(cached?.let { "Battery ${it.percent}% · ${batteryWhen(it.atMs)}" } ?: "Battery —",
+                        style = T.caption, color = C.Dim)
+                }
+                Text(if (expanded) "−" else "+", style = T.title, color = C.Teal)
+            }
+            if (!expanded) return@AeonCard
+            Spacer(Modifier.height(Space.l))
+            Hairline()
+            Spacer(Modifier.height(Space.m))
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Label("Heart rate")
+            Label("Live heart rate")
             Spacer(Modifier.weight(1f))
             Text("Bluetooth", style = T.caption, color = C.Dim)
         }
@@ -100,12 +128,6 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
                     Text("The strap is not detecting skin contact, so this reading may be wrong.", style = T.caption, color = C.Amber)
                 }
                 Spacer(Modifier.height(Space.s))
-                // Null means the strap exposed no Battery Service, which is a fact worth printing.
-                Row2(
-                    "Strap battery",
-                    s.battery?.let { "$it%" } ?: "not provided",
-                    valueSlot = { BatteryBar(s.battery) },
-                )
                 Spacer(Modifier.height(Space.m))
                 GlassButton("Stop live heart rate", { BleHrService.stop(ctx) }, primary = false)
 
@@ -125,7 +147,7 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
                     Spacer(Modifier.height(Space.xs))
                     s.devices.forEachIndexed { i, d ->
                         if (i > 0) Hairline()
-                        DeviceRow(d) { BleHr.rememberDevice(ctx, d); BleHrService.connect(ctx, d) }
+                        DeviceRow(d) { BleHr.rememberDevice(ctx, d); request(d) }
                     }
                     Spacer(Modifier.height(Space.m))
                     GlassButton("Look again", { startScan() }, primary = false)
@@ -139,14 +161,14 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
             is BleHrState.Refused -> {
                 Text(s.message, style = T.body, color = C.Amber)
                 Spacer(Modifier.height(Space.m))
-                GlassButton("Try again", { last?.let { BleHrService.connect(ctx, it) } ?: startScan() })
+                GlassButton("Try again", { request(last) })
                 Spacer(Modifier.height(Space.s))
-                GlassButton("Device on You", { onOpenStrap() }, primary = false)
+                GlassButton("Strap settings", { onOpenStrap() }, primary = false)
             }
             is BleHrState.Lost -> {
                 Text(s.message, style = T.body, color = C.Amber)
                 Spacer(Modifier.height(Space.m))
-                GlassButton("Reconnect", { last?.let { BleHrService.connect(ctx, it) } ?: startScan() })
+                GlassButton("Reconnect", { request(last) })
             }
             BleHrState.BluetoothOff -> {
                 Text("Bluetooth is off, so the strap cannot send heart rate.", style = T.body, color = C.TextSoft)
@@ -158,43 +180,35 @@ fun LiveHrCard(onOpenStrap: () -> Unit = {}) {
             BleHrState.NoPermission -> {
                 Text("Aeon needs Bluetooth permission to read the strap directly.", style = T.body, color = C.TextSoft)
                 Spacer(Modifier.height(Space.m))
-                GlassButton("Allow Bluetooth", { ask.launch(needed) })
+                GlassButton("Allow Bluetooth", { request(last) })
             }
             BleHrState.Unsupported -> {
                 Text("This phone has no Bluetooth LE, so the strap's live heart rate cannot be read here. Everything else still comes from Health Connect.", style = T.body, color = C.TextSoft)
             }
             BleHrState.Idle -> {
-                // The same anchor as the live state: a big dash where the number goes. Without it
-                // the card collapses to a paragraph and a button, and the screen loses the one
-                // element it is supposed to be about.
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        "\u2014",
-                        style = T.display.copy(fontSize = 96.sp, lineHeight = 100.sp, letterSpacing = (-3).sp),
-                        color = C.Dim, maxLines = 1,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "not connected", style = T.body, color = C.Dim,
-                        modifier = Modifier.padding(bottom = 14.dp),
-                    )
-                }
-                Spacer(Modifier.height(Space.s))
-                Text(
-                    "The strap can send heart rate straight to Aeon over Bluetooth, without waiting for Zepp to write it. " +
-                        "Heart rate only: sleep, HRV, oxygen, steps and energy stay on Health Connect.",
-                    style = T.caption, color = C.TextSoft,
-                )
+                Text("Strap disconnected", style = T.headline, color = C.Text)
+                Spacer(Modifier.height(Space.xs))
+                Text("Connect to see your pulse as it arrives.", style = T.body, color = C.TextSoft)
                 Spacer(Modifier.height(Space.m))
                 if (last != null) {
-                    GlassButton("Reconnect ${last.name}", { BleHrService.connect(ctx, last) })
+                    GlassButton("Reconnect ${last.name}", { request(last) })
                     Spacer(Modifier.height(Space.s))
-                    GlassButton("Device on You", { onOpenStrap() }, primary = false)
+                    GlassButton("Strap settings", { onOpenStrap() }, primary = false)
                 } else {
                     GlassButton("Find my strap", { onOpenStrap() })
                 }
             }
         }
+        val cached = latestBattery ?: savedBattery
+        val battery = cached?.percent ?: (state as? BleHrState.Live)?.battery
+        Spacer(Modifier.height(Space.m))
+        Hairline()
+        Row2("Strap battery", battery?.let { "$it%" } ?: "—",
+            sub = cached?.let { "Read ${batteryWhen(it.atMs)}" },
+            infoKey = if (onBatteryInfo != null) "battery" else null,
+            onInfo = { onBatteryInfo?.invoke() },
+            valueSlot = { BatteryBar(battery) })
+
     }
 }
 
