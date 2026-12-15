@@ -115,7 +115,7 @@ data class SyncStatus(
     @Upsert suspend fun setStatus(s: SyncStatus)
 }
 
-@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class, BleHrMinute::class], version = 11, exportSchema = false)
+@Database(entities = [DailyMetrics::class, SyncStatus::class, ExerciseSession::class, HrSample::class, Spo2Sample::class, BleHrMinute::class, MovementCorrection::class], version = 12, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): MetricsDao
     companion object {
@@ -128,10 +128,16 @@ abstract class AppDb : RoomDatabase() {
                     "WHERE sleepMinutes IS NOT NULL AND awakeMin > 0")
             }
         }
+        internal val movementMigration = object : androidx.room.migration.Migration(11, 12) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS movement_corrections (" +
+                    "day TEXT NOT NULL, metric TEXT NOT NULL, units INTEGER NOT NULL, PRIMARY KEY(day, metric))")
+            }
+        }
         @Volatile private var inst: AppDb? = null
         fun get(c: Context): AppDb = inst ?: synchronized(this) {
             inst ?: Room.databaseBuilder(c.applicationContext, AppDb::class.java, "helio.db")
-                .addMigrations(sleepMigration).fallbackToDestructiveMigration().build().also { inst = it }
+                .addMigrations(sleepMigration, movementMigration).fallbackToDestructiveMigration().build().also { inst = it }
         }
     }
 }

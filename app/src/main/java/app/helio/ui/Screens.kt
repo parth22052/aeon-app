@@ -866,6 +866,7 @@ fun YouScreen(
         Disclosure("Strap controls", "Bluetooth, connection details and Zepp") {
             DeviceControls(status)
         }
+        StrapProbeCard()
         PracticeJournal()
         Footer(sample)
     }
