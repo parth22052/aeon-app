@@ -1,6 +1,7 @@
 package app.helio.sync
 
 import android.content.Context
+import androidx.room.withTransaction
 import androidx.work.*
 import app.helio.AppLog
 import app.helio.data.*
@@ -19,7 +20,8 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     }
 
     override suspend fun doWork(): Result {
-        val dao = AppDb.get(applicationContext).dao()
+        val db = AppDb.get(applicationContext)
+        val dao = db.dao()
         val prev = dao.statusOnce()
         fun st(state: String, err: String? = null, ok: Long? = prev?.lastGoodSyncMs) =
             SyncStatus(state = state, lastGoodSyncMs = ok, lastError = err, changesToken = prev?.changesToken)
@@ -35,7 +37,24 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
             is Fetch.Found -> {
                 runCatching { reader.permissionReport() }.getOrNull()
                     ?.let { AppLog.i("sync", "Permissions: " + it.joinToString("; ")) }
-                dao.upsert(f.rows)
+                val reads = reader.movementReads
+                // Read the exact dates inside the same transaction. If the cache cannot be
+                // read, abort the write instead of replacing existing movement with nulls.
+                val partial = try {
+                    db.withTransaction {
+                        val saved = if (reads.incomplete) dao.daysForSync(f.rows.map { it.day })
+                            .associateBy { it.day } else emptyMap()
+                        val merged = f.rows.map { reads.merge(it, saved[it.day]) }
+                        dao.upsert(merged)
+                        reads.failed || merged != f.rows
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLog.e("sync", "Could not save daily readings", e)
+                    dao.setStatus(st("ERROR", "Could not save daily readings"))
+                    return Result.failure()
+                }
                 // Sessions are separate records, not daily rows. A failure here must not fail the
                 // day data that already landed, so it is logged and the days stay.
                 runCatching { reader.readSessions(span) }
@@ -46,10 +65,14 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                     .onFailure { AppLog.e("sync", "Journal samples could not be saved", it) }
                 runCatching { dao.pruneBle(bleCutoff) }
                     .onFailure { AppLog.e("sync", "Live heart rate prune failed", it) }
-                if (charts.isSuccess) dao.setStatus(st("IDLE", null, System.currentTimeMillis()))
-                else dao.setStatus(st("ERROR", "Could not save chart readings"))
+                when {
+                    charts.isFailure -> dao.setStatus(st("ERROR", "Could not save chart readings"))
+                    partial -> dao.setStatus(st("PARTIAL", "Movement refresh incomplete"))
+                    else -> dao.setStatus(st("IDLE", null, System.currentTimeMillis()))
+                }
             }
-            Fetch.Empty -> dao.setStatus(st("HC_EMPTY"))
+            Fetch.Empty -> dao.setStatus(if (reader.movementReads.failed)
+                st("ERROR", "Movement refresh failed") else st("HC_EMPTY"))
             Fetch.Unavailable -> dao.setStatus(st("HC_UNAVAILABLE"))
             Fetch.NoPermission -> {
                 // Say which permission is missing, not just that one is. Without this the log said

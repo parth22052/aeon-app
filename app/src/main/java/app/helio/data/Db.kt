@@ -84,6 +84,8 @@ data class SyncStatus(
     @Query("SELECT * FROM daily_metrics ORDER BY day DESC LIMIT :n") fun recent(n: Int): Flow<List<DailyMetrics>>
     @Query("SELECT * FROM daily_metrics ORDER BY day DESC LIMIT :n") suspend fun recentOnce(n: Int): List<DailyMetrics>
     @Upsert suspend fun upsert(rows: List<DailyMetrics>)
+    @Query("SELECT * FROM daily_metrics WHERE day IN (:dates)")
+    suspend fun daysForSync(dates: List<String>): List<DailyMetrics>
     @Query("SELECT * FROM exercise_sessions ORDER BY startMs DESC LIMIT :n") fun recentSessions(n: Int): Flow<List<ExerciseSession>>
     @Upsert suspend fun upsertSessions(rows: List<ExerciseSession>)
     @Query("DELETE FROM exercise_sessions") suspend fun clearSessions()

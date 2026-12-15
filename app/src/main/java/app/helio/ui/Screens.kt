@@ -144,6 +144,7 @@ fun syncLabel(state: String?): String = when (state) {
     "NO_PERMISSION" -> "Access needed"
     "HC_UNAVAILABLE" -> "Health Connect missing"
     "HC_EMPTY" -> "No shared readings"
+    "PARTIAL" -> "Partial sync"
     "ERROR" -> "Last sync failed"
     else -> "Unknown"
 }
@@ -151,7 +152,7 @@ fun syncLabel(state: String?): String = when (state) {
 private fun syncTone(state: String?): Color = when (state) {
     "IDLE" -> C.Teal
     "SYNCING" -> C.Blue
-    "ERROR", "NO_PERMISSION", "HC_UNAVAILABLE" -> C.Amber
+    "PARTIAL", "ERROR", "NO_PERMISSION", "HC_UNAVAILABLE" -> C.Amber
     else -> C.Dim
 }
 
@@ -271,6 +272,7 @@ fun TodayScreen(
             "HC_UNAVAILABLE" -> "Health Connect is unavailable on this phone."
             "NO_PERMISSION" -> "Allow Aeon to read the health data you choose to share."
             "HC_EMPTY" -> "Sync your strap in Zepp, then refresh Health Connect in Aeon."
+            "PARTIAL" -> "Some movement readings couldn’t refresh. Steps or distance may be from an earlier sync. Check access and pull down to retry."
             "ERROR" -> "The last sync failed. Your saved readings are still available."
             else -> null
         }

@@ -99,7 +99,7 @@ class HealthConnectReader(
     suspend fun missingPermissions(): Set<String> = permissions - granted()
 
     /**
-     * Every read goes through here, and a read that is refused comes back empty rather than throwing.
+     * For non-movement types a refused read comes back empty rather than throwing.
      * One ungranted type must cost only its own card: without this a device holding nine of eleven
      * permissions fails the whole sync on the first type it cannot read and shows nothing at all.
      */
@@ -109,9 +109,7 @@ class HealthConnectReader(
             val r = runCatching {
                 hc.readRecords(ReadRecordsRequest(recordType = cls, timeRangeFilter = range, pageToken = tok))
             }.getOrElse { e ->
-                // Do not save a partial page of movement data over a previously complete day.
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                if (tok != null && (cls == StepsRecord::class || cls == DistanceRecord::class)) throw e
                 if (out.isEmpty()) AppLog.i("hc", "Read of ${cls.java.simpleName} skipped: ${e.javaClass.simpleName}")
                 return out
             }
@@ -167,6 +165,15 @@ class HealthConnectReader(
         private set
     internal var chartOxygen: List<Spo2Sample> = emptyList()
         private set
+    internal var movementReads = MovementReads(ReadState.Complete, ReadState.Complete)
+        private set
+
+    private suspend fun <T : Record> movement(
+        hc: HealthConnectClient, cls: kotlin.reflect.KClass<T>, range: TimeRangeFilter,
+    ): MovementRead<T> = readMovementPages { token ->
+        val page = hc.readRecords(ReadRecordsRequest(recordType = cls, timeRangeFilter = range, pageToken = token))
+        MovementPage(page.records, page.pageToken)
+    }
 
     suspend fun readDays(days: Int, zone: ZoneId = ZoneId.systemDefault(), profile: app.helio.domain.Profile = app.helio.domain.Profile()): List<DailyMetrics> {
         val hc = HealthConnectClient.getOrCreate(ctx)
@@ -186,7 +193,7 @@ class HealthConnectReader(
         val skinRead = runCatching {
             byDayThenOrigin(all(hc, SkinTemperatureRecord::class, range)) { it.endTime.atZone(zone).toLocalDate() }
                 .mapValues { oneSource(it.value) }
-        }
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         skinTempUnsupported = skinRead.isFailure
         val skinDay: Map<LocalDate, Pair<String, List<SkinTemperatureRecord>>?> = skinRead.getOrElse { emptyMap() }
         val respDay = byDayThenOrigin(all(hc, RespiratoryRateRecord::class, range)) { it.time.atZone(zone).toLocalDate() }
@@ -194,11 +201,14 @@ class HealthConnectReader(
         // Sleep is attributed to the day the session ends.
         val sleepDay = byDayThenOrigin(all(hc, SleepSessionRecord::class, range)) { it.endTime.atZone(zone).toLocalDate() }
             .mapValues { oneSource(it.value) }
+        val steps = movement(hc, StepsRecord::class, range)
+        val distance = movement(hc, DistanceRecord::class, range)
+        movementReads = MovementReads(steps.state, distance.state)
         val stepsDay = dailyMovement(
-            all(hc, StepsRecord::class, range).map { it.asMovementInterval() }, start, end, zone,
+            steps.records.map { it.asMovementInterval() }, start, end, zone,
         ) { app -> movementTotals(hc, MovementMetric.Steps, app, start, end) }
         val distanceDay = dailyMovement(
-            all(hc, DistanceRecord::class, range).map { it.asMovementInterval() }, start, end, zone,
+            distance.records.map { it.asMovementInterval() }, start, end, zone,
             preferred = stepsDay.mapValues { it.value.first },
         ) { app -> movementTotals(hc, MovementMetric.Distance, app, start, end) }
         // Energy is summed within one origin to avoid combining phone and strap readings.

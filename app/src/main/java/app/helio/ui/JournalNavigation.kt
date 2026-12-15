@@ -36,7 +36,7 @@ internal class JournalDates(val today: LocalDate, recorded: Set<LocalDate>, requ
 }
 
 internal enum class SyncCue(val label: String) {
-    Date(""), Running("Syncing"), Done("Synced"), Empty("No data"), Access("Check access"), Failed("Sync failed")
+    Date(""), Running("Syncing"), Done("Synced"), Partial("Partial sync"), Empty("No data"), Access("Check access"), Failed("Sync failed")
 }
 
 /** A cached successful sync on app launch is not a new completion. */
@@ -48,6 +48,7 @@ internal fun syncTransition(previous: SyncStatus?, current: SyncStatus?, pending
     return when (current?.state) {
         "IDLE" -> if (fresh) SyncCue.Done else SyncCue.Date
         "HC_EMPTY" -> SyncCue.Empty
+        "PARTIAL" -> SyncCue.Partial
         "NO_PERMISSION", "HC_UNAVAILABLE" -> SyncCue.Access
         else -> SyncCue.Failed
     }

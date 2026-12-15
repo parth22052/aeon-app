@@ -26,6 +26,8 @@ object SyncRepository {
             if (!src.hasPermissions()) return Fetch.NoPermission
             val rows = src.readDays(days).filter(::hasAnyMetric)
             if (rows.isEmpty()) Fetch.Empty else Fetch.Found(rows)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) { Fetch.Failed(e) }
     }
 }
