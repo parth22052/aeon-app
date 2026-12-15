@@ -25,7 +25,6 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         val prev = dao.statusOnce()
         fun st(state: String, err: String? = null, ok: Long? = prev?.lastGoodSyncMs) =
             SyncStatus(state = state, lastGoodSyncMs = ok, lastError = err, changesToken = prev?.changesToken)
-        dao.setStatus(st("SYNCING"))
         // Live strap minutes from the Bluetooth link, last three days, merged into the Health Connect
         // history by the reader: one value per minute, the live strap's where it has one.
         val bleCutoff = System.currentTimeMillis() / 60_000 - 3 * 24 * 60
@@ -33,7 +32,8 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
             .getOrElse { AppLog.e("sync", "Live heart rate read failed", it); emptyMap() }
         val reader = HealthConnectReader(applicationContext, bleMinutes)
         val span = if (prev?.lastGoodSyncMs == null) FIRST_SYNC_DAYS else 14
-        when (val f = SyncRepository.fetch(HcSource(reader, ProfileStore(applicationContext).load()), span)) {
+        val source = HcSource(reader, ProfileStore(applicationContext).load())
+        when (val f = SyncRepository.fetchForSync(source, span, st("SYNCING"), dao::setStatus)) {
             is Fetch.Found -> {
                 runCatching { reader.permissionReport() }.getOrNull()
                     ?.let { AppLog.i("sync", "Permissions: " + it.joinToString("; ")) }
@@ -42,11 +42,7 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                 // read, abort the write instead of replacing existing movement with nulls.
                 val partial = try {
                     db.withTransaction {
-                        val saved = if (reads.incomplete) dao.daysForSync(f.rows.map { it.day })
-                            .associateBy { it.day } else emptyMap()
-                        val merged = f.rows.map { reads.merge(it, saved[it.day]) }
-                        dao.upsert(merged)
-                        reads.failed || merged != f.rows
+                        reads.save(f.rows, dao::daysForSync, dao::upsert)
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -67,7 +63,7 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                     .onFailure { AppLog.e("sync", "Live heart rate prune failed", it) }
                 when {
                     charts.isFailure -> dao.setStatus(st("ERROR", "Could not save chart readings"))
-                    partial -> dao.setStatus(st("PARTIAL", "Movement refresh incomplete"))
+                    partial != null -> dao.setStatus(st("PARTIAL", partial))
                     else -> dao.setStatus(st("IDLE", null, System.currentTimeMillis()))
                 }
             }

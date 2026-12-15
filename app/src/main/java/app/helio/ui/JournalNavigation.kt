@@ -48,6 +48,7 @@ internal fun syncTransition(previous: SyncStatus?, current: SyncStatus?, pending
     return when (current?.state) {
         "IDLE" -> if (fresh) SyncCue.Done else SyncCue.Date
         "HC_EMPTY" -> SyncCue.Empty
+        "CANCELLED" -> SyncCue.Date
         "PARTIAL" -> SyncCue.Partial
         "NO_PERMISSION", "HC_UNAVAILABLE" -> SyncCue.Access
         else -> SyncCue.Failed

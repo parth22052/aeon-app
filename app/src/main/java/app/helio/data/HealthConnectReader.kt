@@ -170,9 +170,10 @@ class HealthConnectReader(
 
     private suspend fun <T : Record> movement(
         hc: HealthConnectClient, cls: kotlin.reflect.KClass<T>, range: TimeRangeFilter,
-    ): MovementRead<T> = readMovementPages { token ->
+        interval: (T) -> MovementInterval,
+    ): MovementRead<MovementInterval> = readMovementPages { token ->
         val page = hc.readRecords(ReadRecordsRequest(recordType = cls, timeRangeFilter = range, pageToken = token))
-        MovementPage(page.records, page.pageToken)
+        MovementPage(page.records.map(interval), page.pageToken)
     }
 
     suspend fun readDays(days: Int, zone: ZoneId = ZoneId.systemDefault(), profile: app.helio.domain.Profile = app.helio.domain.Profile()): List<DailyMetrics> {
@@ -201,16 +202,14 @@ class HealthConnectReader(
         // Sleep is attributed to the day the session ends.
         val sleepDay = byDayThenOrigin(all(hc, SleepSessionRecord::class, range)) { it.endTime.atZone(zone).toLocalDate() }
             .mapValues { oneSource(it.value) }
-        val steps = movement(hc, StepsRecord::class, range)
-        val distance = movement(hc, DistanceRecord::class, range)
-        movementReads = MovementReads(steps.state, distance.state)
-        val stepsDay = dailyMovement(
-            steps.records.map { it.asMovementInterval() }, start, end, zone,
-        ) { app -> movementTotals(hc, MovementMetric.Steps, app, start, end) }
-        val distanceDay = dailyMovement(
-            distance.records.map { it.asMovementInterval() }, start, end, zone,
-            preferred = stepsDay.mapValues { it.value.first },
-        ) { app -> movementTotals(hc, MovementMetric.Distance, app, start, end) }
+        val movement = movementDays(
+            movement(hc, StepsRecord::class, range) { it.asMovementInterval() },
+            movement(hc, DistanceRecord::class, range) { it.asMovementInterval() },
+            start, end, zone,
+        ) { metric, app -> movementTotals(hc, metric, app, start, end) }
+        movementReads = movement.reads
+        val stepsDay = movement.steps
+        val distanceDay = movement.distance
         // Energy is summed within one origin to avoid combining phone and strap readings.
         val activeDay = byDayThenOrigin(all(hc, ActiveCaloriesBurnedRecord::class, range)) { it.startTime.atZone(zone).toLocalDate() }
             .mapValues { oneSource(it.value) }

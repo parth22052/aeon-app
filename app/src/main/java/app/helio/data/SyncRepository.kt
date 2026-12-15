@@ -1,5 +1,9 @@
 package app.helio.data
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+
 /** What the sync needs from a data source. Health Connect in the app, a fake in tests. */
 interface DaysSource {
     fun available(): Boolean
@@ -17,6 +21,24 @@ sealed interface Fetch {
 }
 
 object SyncRepository {
+    internal suspend fun fetchForSync(
+        src: DaysSource, days: Int, running: SyncStatus, setStatus: suspend (SyncStatus) -> Unit,
+    ): Fetch {
+        setStatus(running)
+        return try {
+            fetch(src, days)
+        } catch (cancel: CancellationException) {
+            // A cancelled page never reaches the daily upsert. Clear the running indicator
+            // even if WorkManager has cancelled this coroutine, keeping the last good time.
+            try {
+                withContext(NonCancellable) { setStatus(running.copy(state = "CANCELLED")) }
+            } catch (statusFailure: Exception) {
+                cancel.addSuppressed(statusFailure)
+            }
+            throw cancel
+        }
+    }
+
     fun hasAnyMetric(d: DailyMetrics) = listOf<Any?>(d.restingHr, d.hrvMs, d.sleepMinutes, d.steps, d.spo2Pct, d.skinTempDeltaC, d.respRate, d.strain, d.distanceM, d.activeKcal, d.totalKcal).any { it != null }
 
     /** Reads from the source. Rows with no metric at all are dropped, so an empty read cannot overwrite stored days. */
@@ -26,7 +48,7 @@ object SyncRepository {
             if (!src.hasPermissions()) return Fetch.NoPermission
             val rows = src.readDays(days).filter(::hasAnyMetric)
             if (rows.isEmpty()) Fetch.Empty else Fetch.Found(rows)
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) { Fetch.Failed(e) }
     }
