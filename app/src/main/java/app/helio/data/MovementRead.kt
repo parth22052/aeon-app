@@ -74,7 +74,9 @@ internal data class MovementReads(val steps: ReadState, val distance: ReadState)
     }
 
     /** Keep each failed value together with its origin. If steps failed, the preferred distance
-     * provider is unknown. Don't silently switch an existing distance to another app. */
+     * provider is unknown. Don't silently switch an existing distance to another app.
+     * A complete empty distance read spans all providers before selection, so it still
+     * clears the old distance and origin when another metric makes the day writable. */
     fun merge(fresh: DailyMetrics, stored: DailyMetrics?): DailyMetrics {
         if (stored == null || !incomplete) return fresh
         require(fresh.day == stored.day)

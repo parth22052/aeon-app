@@ -20,8 +20,10 @@ import java.time.*
  * number neither app measured. Which app a value came from is stored with it, so the screen can
  * say when something is not the strap's.
  */
-class HealthConnectReader(
-    private val ctx: Context,
+class HealthConnectReader internal constructor(
+    private val client: () -> HealthConnectClient,
+    private val sdkAvailable: () -> Boolean,
+    private val declared: () -> Set<String>,
     /**
      * Live strap minutes from the Bluetooth heart rate link, epoch minute to bpm. Empty when the link
      * has not been used. Health Connect stays the history store; this only fills the minutes the strap
@@ -29,6 +31,19 @@ class HealthConnectReader(
      */
     private val bleMinutes: Map<Long, Double> = emptyMap(),
 ) {
+    // Keep Android lookups lazy. The reader can also run against a synthetic client on the JVM.
+    constructor(ctx: Context, bleMinutes: Map<Long, Double> = emptyMap()) : this(
+        client = { HealthConnectClient.getOrCreate(ctx) },
+        sdkAvailable = { HealthConnectClient.getSdkStatus(ctx) == HealthConnectClient.SDK_AVAILABLE },
+        declared = {
+            kotlin.runCatching {
+                ctx.packageManager.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
+                    .requestedPermissions?.toSet().orEmpty()
+            }.getOrDefault(emptySet())
+        },
+        bleMinutes = bleMinutes,
+    )
+
     /** Every read permission Aeon would like, before asking the device what it knows about. */
     private val wantedReadPermissions = setOf(
         HeartRateRecord::class, HeartRateVariabilityRmssdRecord::class, RestingHeartRateRecord::class,
@@ -50,12 +65,6 @@ class HealthConnectReader(
      * appears in the granted set, so it is the granted set that decides, not the ask.
      */
     val permissions: Set<String> = wantedReadPermissions.toSet()
-
-    /** What the manifest declares, which is not the same thing as what the app asks for. */
-    private fun declared(): Set<String> = runCatching {
-        ctx.packageManager.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
-            .requestedPermissions?.toSet().orEmpty()
-    }.getOrDefault(emptySet())
 
     /**
      * One line per permission with the four stages that can each fail on their own: declared in the
@@ -79,7 +88,7 @@ class HealthConnectReader(
             if (unreachable.isEmpty()) "" else " unreachable=" + unreachable.map(label).sorted().joinToString(","))
     }
 
-    fun available() = HealthConnectClient.getSdkStatus(ctx) == HealthConnectClient.SDK_AVAILABLE
+    fun available() = sdkAvailable()
 
     /**
      * True once Aeon holds any of the permissions it asks for. A device that can grant nine of eleven
@@ -89,7 +98,7 @@ class HealthConnectReader(
     suspend fun hasPermissions(): Boolean = (granted() intersect permissions).isNotEmpty()
 
     suspend fun granted(): Set<String> =
-        HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions()
+        client().permissionController.getGrantedPermissions()
 
     /**
      * The permissions Aeon asks for that this device has not granted. Naming them is the difference
@@ -177,7 +186,7 @@ class HealthConnectReader(
     }
 
     suspend fun readDays(days: Int, zone: ZoneId = ZoneId.systemDefault(), profile: app.helio.domain.Profile = app.helio.domain.Profile()): List<DailyMetrics> {
-        val hc = HealthConnectClient.getOrCreate(ctx)
+        val hc = client()
         val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
         val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
 
@@ -339,7 +348,7 @@ class HealthConnectReader(
      * wrote it is kept so the screen can name it.
      */
     suspend fun readSessions(days: Int, zone: ZoneId = ZoneId.systemDefault()): List<ExerciseSession> {
-        val hc = HealthConnectClient.getOrCreate(ctx)
+        val hc = client()
         val end = LocalDate.now(zone); val start = end.minusDays(days - 1L)
         val range = TimeRangeFilter.between(start.atStartOfDay(), end.plusDays(1).atStartOfDay())
         return all(hc, ExerciseSessionRecord::class, range)
