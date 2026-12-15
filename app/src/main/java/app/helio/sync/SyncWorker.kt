@@ -1,6 +1,7 @@
 package app.helio.sync
 
 import android.content.Context
+import androidx.room.withTransaction
 import androidx.work.*
 import app.helio.AppLog
 import app.helio.data.*
@@ -19,11 +20,11 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     }
 
     override suspend fun doWork(): Result {
-        val dao = AppDb.get(applicationContext).dao()
+        val db = AppDb.get(applicationContext)
+        val dao = db.dao()
         val prev = dao.statusOnce()
         fun st(state: String, err: String? = null, ok: Long? = prev?.lastGoodSyncMs) =
             SyncStatus(state = state, lastGoodSyncMs = ok, lastError = err, changesToken = prev?.changesToken)
-        dao.setStatus(st("SYNCING"))
         // Live strap minutes from the Bluetooth link, last three days, merged into the Health Connect
         // history by the reader: one value per minute, the live strap's where it has one.
         val bleCutoff = System.currentTimeMillis() / 60_000 - 3 * 24 * 60
@@ -31,11 +32,25 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
             .getOrElse { AppLog.e("sync", "Live heart rate read failed", it); emptyMap() }
         val reader = HealthConnectReader(applicationContext, bleMinutes)
         val span = if (prev?.lastGoodSyncMs == null) FIRST_SYNC_DAYS else 14
-        when (val f = SyncRepository.fetch(HcSource(reader, ProfileStore(applicationContext).load()), span)) {
+        val source = HcSource(reader, ProfileStore(applicationContext).load())
+        when (val f = SyncRepository.fetchForSync(source, span, st("SYNCING"), dao::setStatus)) {
             is Fetch.Found -> {
                 runCatching { reader.permissionReport() }.getOrNull()
                     ?.let { AppLog.i("sync", "Permissions: " + it.joinToString("; ")) }
-                dao.upsert(f.rows)
+                val reads = reader.movementReads
+                // Read the exact dates inside the same transaction. If the cache cannot be
+                // read, abort the write instead of replacing existing movement with nulls.
+                val partial = try {
+                    db.withTransaction {
+                        reads.save(f.rows, dao::daysForSync, dao::upsert)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLog.e("sync", "Could not save daily readings", e)
+                    dao.setStatus(st("ERROR", "Could not save daily readings"))
+                    return Result.failure()
+                }
                 // Sessions are separate records, not daily rows. A failure here must not fail the
                 // day data that already landed, so it is logged and the days stay.
                 runCatching { reader.readSessions(span) }
@@ -46,10 +61,14 @@ class SyncWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                     .onFailure { AppLog.e("sync", "Journal samples could not be saved", it) }
                 runCatching { dao.pruneBle(bleCutoff) }
                     .onFailure { AppLog.e("sync", "Live heart rate prune failed", it) }
-                if (charts.isSuccess) dao.setStatus(st("IDLE", null, System.currentTimeMillis()))
-                else dao.setStatus(st("ERROR", "Could not save chart readings"))
+                when {
+                    charts.isFailure -> dao.setStatus(st("ERROR", "Could not save chart readings"))
+                    partial != null -> dao.setStatus(st("PARTIAL", partial))
+                    else -> dao.setStatus(st("IDLE", null, System.currentTimeMillis()))
+                }
             }
-            Fetch.Empty -> dao.setStatus(st("HC_EMPTY"))
+            Fetch.Empty -> dao.setStatus(if (reader.movementReads.failed)
+                st("ERROR", "Movement refresh failed") else st("HC_EMPTY"))
             Fetch.Unavailable -> dao.setStatus(st("HC_UNAVAILABLE"))
             Fetch.NoPermission -> {
                 // Say which permission is missing, not just that one is. Without this the log said
