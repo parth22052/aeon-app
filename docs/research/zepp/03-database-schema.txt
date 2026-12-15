@@ -1,0 +1,1457 @@
+AchievementChallenge
+    rowId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    challengeId INTEGER NOT NULL
+    contents TEXT NOT NULL
+    assets TEXT NOT NULL
+    sportType INTEGER NOT NULL
+    rules TEXT NOT NULL
+    unit INTEGER NOT NULL
+    startTime TEXT NOT NULL
+    endTime TEXT NOT NULL
+    status INTEGER NOT NULL
+    progress REAL
+    isTop INTEGER NOT NULL
+    updateTime INTEGER NOT NULL
+    showPredict TEXT
+    engineVersion INTEGER NOT NULL
+    joinedTime INTEGER
+    joinedTimeZone TEXT
+    leaderboardEnable INTEGER
+    leaderboard TEXT
+    hyrox TEXT)"
+    wc40Var
+AchievementEarnedInstances
+    rowId INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT
+    uuid TEXT NOT NULL
+    badgeId INTEGER NOT NULL
+    earnedDate INTEGER NOT NULL
+    earnedTimezone TEXT NOT NULL
+    cloudSynchronized INTEGER NOT NULL
+    isRead INTEGER NOT NULL
+    metaData TEXT
+    wc40Var
+AchievementTemplates
+    rowId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    badgeId INTEGER NOT NULL
+    parentId INTEGER
+    contents TEXT NOT NULL
+    assets TEXT NOT NULL
+    predictExpression TEXT
+    status INTEGER NOT NULL
+    category INTEGER NOT NULL
+    progressExpression TEXT
+    goalExpression TEXT
+    showPredict TEXT
+    level INTEGER
+    difficulty INTEGER
+    availabilityStartTime TEXT
+    availabilityEndTime TEXT
+    isRepeatable INTEGER NOT NULL
+    repeatPeriod INTEGER
+    mark INTEGER NOT NULL
+    actionType INTEGER NOT NULL
+    visibilityStartTime TEXT
+    visibilityEndTime TEXT
+    unit INTEGER NOT NULL
+    updateTime INTEGER NOT NULL
+    valueExpression TEXT
+    engineVersion INTEGER NOT NULL
+    failPredicate TEXT)"
+    wc40Var
+BinarySamples
+    dataId INTEGER NOT NULL
+    payload BLOB NOT NULL
+    wc40Var
+BloodPressureDbVo
+    measureTime INTEGER NOT NULL
+    sbp INTEGER NOT NULL
+    dbp INTEGER NOT NULL
+    bpm INTEGER
+    timeZone INTEGER
+    userId TEXT NOT NULL
+    eventType TEXT NOT NULL
+    subType TEXT NOT NULL
+    isUpload INTEGER NOT NULL
+    dateStr TEXT NOT NULL
+    dataSource INTEGER NOT NULL
+    extra1 TEXT
+    extra2 TEXT
+    measureTime))"
+    wc40Var
+CategorySamples
+    dataId INTEGER NOT NULL
+    value INTEGER NOT NULL
+    wc40Var
+CorrelationsSamples
+    rowId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    correlation INTEGER NOT NULL
+    object INTEGER NOT NULL)"
+    wc40Var
+DataSource
+    sourceId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    deviceId TEXT DEFAULT ''
+    deviceSource INTEGER DEFAULT -1
+    deviceSN TEXT DEFAULT ''
+    deviceType INTEGER NOT NULL
+    timeZoneOffset INTEGER DEFAULT -1
+    timeZone TEXT NOT NULL)"
+    wc40Var
+Dependency
+    work_spec_id TEXT NOT NULL
+    prerequisite_id TEXT NOT NULL
+    prerequisite_id
+DeviceSyncTimeBean
+    deviceId TEXT NOT NULL
+    dataType INTEGER NOT NULL
+    syncTime INTEGER NOT NULL
+    localTime INTEGER NOT NULL
+    timeZoneOffset INTEGER NOT NULL
+    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL)"
+    wc40Var
+DeviceSyncTimeBean_new
+    id INTEGER PRIMARY KEY NOT NULL
+    deviceId TEXT NOT NULL
+    dataType INTEGER NOT NULL
+    syncTime INTEGER NOT NULL
+    timeZoneOffset INTEGER NOT NULL
+    localTime INTEGER NOT NULL )"
+ExtraDataKeys
+    keyId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    key TEXT NOT NULL)"
+    wc40Var
+ExtraDataValues
+    rowId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    keyId INTEGER NOT NULL
+    objectId INTEGER NOT NULL
+    valueType INTEGER NOT NULL
+    stringValue TEXT
+    numericalValue REAL
+    dateValue INTEGER
+    dataValue BLOB
+    wc40Var
+HearingHealthEntity
+    timestamp INTEGER NOT NULL
+    userId TEXT NOT NULL
+    eventType TEXT NOT NULL
+    data TEXT NOT NULL
+    status INTEGER NOT NULL
+    userId))"
+    wc40Var
+InstalledProductInfo
+    id INTEGER NOT NULL
+    appId INTEGER NOT NULL
+    userId TEXT NOT NULL
+    deviceSource TEXT NOT NULL
+    macAddress TEXT NOT NULL
+    name TEXT NOT NULL
+    brief_description TEXT
+    image TEXT NOT NULL
+    device_support_version TEXT NOT NULL
+    config TEXT NOT NULL
+    isFree INTEGER NOT NULL
+    download_url TEXT NOT NULL
+    type INTEGER NOT NULL
+    deviceSource
+    macAddress
+    appId))"
+    wc40Var
+LocalCapability
+    deviceId TEXT NOT NULL
+    scope TEXT NOT NULL
+    support INTEGER NOT NULL
+    enable INTEGER NOT NULL
+    hasPermission INTEGER NOT NULL
+    scope))"
+    wc40Var
+MessageCount
+    noticeType TEXT NOT NULL
+    mainType TEXT NOT NULL
+    subType TEXT NOT NULL
+    count INTEGER NOT NULL
+    status TEXT NOT NULL
+    mainType
+    subType))"
+    wc40Var
+NotificationPo
+    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    messageId INTEGER NOT NULL
+    generateTime INTEGER
+    iconUrl TEXT
+    groupExType TEXT
+    status TEXT
+    text TEXT
+    title TEXT
+    subTypeName TEXT
+    typeName TEXT
+    jumpType TEXT
+    url TEXT
+    pushUrl TEXT
+    noticeType TEXT
+    subType TEXT
+    jobKey TEXT)"
+    wc40Var
+OdiEntity
+    id INTEGER PRIMARY KEY AUTOINCREMENT
+    userId TEXT NOT NULL
+    cost INTEGER NOT NULL
+    odi REAL NOT NULL
+    odTimes INTEGER NOT NULL
+    upload INTEGER NOT NULL
+    timeStamp INTEGER NOT NULL
+    deviceSource INTEGER NOT NULL
+    deviceId TEXT NOT NULL
+    sn TEXT NOT NULL
+    valid INTEGER NOT NULL
+    dateStr TEXT NOT NULL)"
+    wc40Var
+OsaEventEntity
+    id INTEGER PRIMARY KEY AUTOINCREMENT
+    userId TEXT NOT NULL
+    timeStamp INTEGER NOT NULL
+    deviceSource INTEGER NOT NULL
+    deviceId TEXT NOT NULL
+    sn TEXT NOT NULL
+    dateStr TEXT NOT NULL
+    spo2Decrease INTEGER NOT NULL
+    spo2 TEXT NOT NULL
+    hr TEXT NOT NULL
+    upload INTEGER NOT NULL)"
+    wc40Var
+OsaProcessEntity
+    id INTEGER PRIMARY KEY AUTOINCREMENT
+    userId TEXT NOT NULL
+    timeStamp INTEGER NOT NULL
+    spo2 INTEGER NOT NULL
+    duration INTEGER NOT NULL
+    upload INTEGER NOT NULL
+    deviceSource INTEGER NOT NULL
+    deviceId TEXT NOT NULL
+    sn TEXT NOT NULL)"
+    wc40Var
+PSpo2Entity
+    id INTEGER PRIMARY KEY AUTOINCREMENT
+    userId TEXT NOT NULL
+    timeStamp INTEGER NOT NULL
+    spo2 INTEGER NOT NULL
+    upload INTEGER NOT NULL
+    dateStr TEXT NOT NULL
+    deviceSource INTEGER NOT NULL
+    deviceId TEXT NOT NULL
+    sn TEXT NOT NULL)"
+    wc40Var
+PortraitData
+    timestamp INTEGER NOT NULL
+    deviceId TEXT NOT NULL
+    frontPicPath TEXT NOT NULL
+    frontClippedPicPath TEXT NOT NULL
+    backPicPath TEXT NOT NULL
+    backClippedPicPath TEXT NOT NULL
+    fontPosition INTEGER NOT NULL
+    binarizationColorPath TEXT NOT NULL
+    scaledMatrix TEXT
+    clippedChangeTime INTEGER NOT NULL
+    deviceId))"
+    wc40Var
+Preference
+    key TEXT NOT NULL
+    long_value INTEGER
+PrivateMessagePo
+    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    messageId INTEGER NOT NULL
+    userId TEXT
+    avatar TEXT
+    nickName TEXT
+    count INTEGER
+    messageStatus TEXT
+    content TEXT
+    generateTime INTEGER
+    nextIndex TEXT)"
+    wc40Var
+PublisherInfo
+    id INTEGER NOT NULL
+    name TEXT
+    icon TEXT
+    description TEXT
+    wc40Var
+QuantitySamples
+    dataId INTEGER NOT NULL
+    quantity REAL NOT NULL
+    wc40Var
+Samples
+    dataId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    dataSourceId INTEGER NOT NULL
+    sampleType INTEGER NOT NULL
+    startDate INTEGER NOT NULL
+    endDate INTEGER NOT NULL
+    updateDate INTEGER NOT NULL
+    cloudSynchronized INTEGER NOT NULL DEFAULT false
+    tobeDelete INTEGER NOT NULL DEFAULT false
+    uuid TEXT NOT NULL DEFAULT ''
+    wc40Var
+Spo2DataSyncLogEntity
+    id INTEGER PRIMARY KEY AUTOINCREMENT
+    nextTime INTEGER)"
+    wc40Var
+Statistics
+    rowId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    dataSourceId INTEGER NOT NULL
+    sampleType INTEGER NOT NULL
+    startDate INTEGER NOT NULL
+    endDate INTEGER NOT NULL
+    updateDate INTEGER NOT NULL
+    count INTEGER
+    min REAL
+    max REAL
+    average REAL
+    sum REAL
+    extraData TEXT
+    cloudSynchronized INTEGER NOT NULL DEFAULT false
+    rangeType INTEGER NOT NULL
+    wc40Var
+SubMessagePo
+    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    messageId INTEGER NOT NULL
+    count INTEGER
+    dataType TEXT
+    day TEXT
+    description TEXT
+    followeeId TEXT
+    from TEXT
+    fromFirstCommentId TEXT
+    fromPostId TEXT
+    fromSecondCommentId TEXT
+    fromTopicId TEXT
+    generateTime INTEGER
+    generatedTime INTEGER
+    hrvType TEXT
+    iconUrl TEXT
+    memberId TEXT
+    messageSubType TEXT
+    nickName TEXT
+    noticeType TEXT
+    status TEXT
+    subType TEXT
+    text TEXT
+    subText TEXT
+    title TEXT
+    type TEXT
+    resource TEXT
+    resourceType TEXT
+    followStatus TEXT)"
+    wc40Var
+SyncLogEntity
+    id INTEGER PRIMARY KEY AUTOINCREMENT
+    userId TEXT
+    startTime INTEGER
+    finishTime INTEGER
+    dataSize INTEGER
+    isFinished INTEGER NOT NULL
+    nextTime INTEGER)"
+    wc40Var
+SystemIdInfo
+    work_spec_id TEXT NOT NULL
+    generation INTEGER NOT NULL DEFAULT 0
+    system_id INTEGER NOT NULL
+    generation
+TrainingDaily
+    rowId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    templateId INTEGER NOT NULL
+    cloudTemplateId INTEGER
+    uuid TEXT NOT NULL
+    cloudUuid TEXT
+    parentUuid TEXT
+    timeZoneID TEXT NOT NULL
+    startTime TEXT NOT NULL
+    endTime TEXT NOT NULL
+    interval INTEGER NOT NULL
+    frequency INTEGER NOT NULL
+    days TEXT
+    startDate TEXT NOT NULL
+    endDate TEXT
+    excludedDates TEXT NOT NULL
+    cloudSynchronized INTEGER NOT NULL
+    title TEXT
+    note TEXT
+    allDay INTEGER NOT NULL
+    months TEXT
+    tobeDelete INTEGER NOT NULL DEFAULT false
+    lastChangeSource TEXT
+    dataVersion INTEGER
+    creationSource INTEGER
+    createSourceType INTEGER
+    createAgent TEXT
+    updateSourceType INTEGER
+    updateAgent TEXT
+    wc40Var
+TrainingPlanCorrelation
+    rowId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    planId INTEGER NOT NULL
+    cloudPlanId INTEGER
+    templateId INTEGER NOT NULL
+    tobeDelete INTEGER NOT NULL DEFAULT false
+    wc40Var
+TrainingTemplate
+    rowId INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    templateId INTEGER NOT NULL
+    cloudTemplateId INTEGER
+    trainingTypeId INTEGER NOT NULL
+    templateType INTEGER
+    subTrainingType INTEGER
+    name TEXT NOT NULL
+    comment TEXT
+    flagSource INTEGER NOT NULL
+    sourceName TEXT
+    trainingTypeName TEXT
+    createdAt INTEGER
+    updatedAt INTEGER
+    workoutDay TEXT
+    dataSource TEXT NOT NULL
+    metadata TEXT
+    officialId INTEGER
+    target TEXT
+    difficulty TEXT
+    heat INTEGER
+    cloudSynchronized INTEGER NOT NULL
+    modalities TEXT
+    blockWorkout TEXT
+    totalTime INTEGER NOT NULL
+    tobeDelete INTEGER NOT NULL DEFAULT false
+    lastChangeSource TEXT
+    dataVersion INTEGER
+    creationSource INTEGER
+    createSourceType INTEGER
+    createAgent TEXT
+    updateSourceType INTEGER
+    updateAgent TEXT)"
+    wc40Var
+UserDataEntity
+    id INTEGER PRIMARY KEY AUTOINCREMENT
+    userId TEXT NOT NULL
+    type TEXT
+    uploadTime INTEGER
+    lastUpdateTime INTEGER
+    eventValue TEXT
+    extValue TEXT
+    dateStr TEXT
+    dataSourceType INTEGER
+    isPendingUpload INTEGER NOT NULL DEFAULT 0)"
+    wc40Var
+WatchFaceInfo
+    id INTEGER NOT NULL
+    name TEXT NOT NULL
+    description TEXT
+    rating REAL NOT NULL
+    price INTEGER NOT NULL
+    customizable INTEGER NOT NULL
+    is_free INTEGER NOT NULL
+    thumbnail_image_path TEXT
+    dial_path TEXT NOT NULL
+    transparent_background_path TEXT
+    gif_img_path TEXT
+    device_id TEXT NOT NULL
+    minimum_firmware_version TEXT NOT NULL
+    size INTEGER NOT NULL
+    create_time INTEGER NOT NULL
+    bg_path TEXT
+    color INTEGER
+    publisher_id INTEGER
+    version TEXT NOT NULL
+    real_price REAL NOT NULL
+    customizable_type TEXT
+    device_id))"
+    wc40Var
+WatchFaceInfoNew
+    id INTEGER NOT NULL
+    name TEXT NOT NULL
+    description TEXT
+    rating REAL NOT NULL
+    price INTEGER NOT NULL
+    customizable INTEGER NOT NULL
+    is_free INTEGER NOT NULL
+    thumbnail_image_path TEXT
+    dial_path TEXT NOT NULL
+    transparent_background_path TEXT
+    gif_img_path TEXT
+    device_id TEXT NOT NULL
+    minimum_firmware_version TEXT NOT NULL
+    size INTEGER NOT NULL
+    create_time INTEGER NOT NULL
+    bg_path TEXT
+    color INTEGER
+    device_id))"
+WorkName
+    name TEXT NOT NULL
+    work_spec_id TEXT NOT NULL
+    work_spec_id
+WorkProgress
+    work_spec_id TEXT NOT NULL
+    progress BLOB NOT NULL
+WorkSpec
+    id TEXT NOT NULL
+    state INTEGER NOT NULL
+    worker_class_name TEXT NOT NULL
+    input_merger_class_name TEXT NOT NULL
+    input BLOB NOT NULL
+    output BLOB NOT NULL
+    initial_delay INTEGER NOT NULL
+    interval_duration INTEGER NOT NULL
+    flex_duration INTEGER NOT NULL
+    run_attempt_count INTEGER NOT NULL
+    backoff_policy INTEGER NOT NULL
+    backoff_delay_duration INTEGER NOT NULL
+    last_enqueue_time INTEGER NOT NULL DEFAULT -1
+    minimum_retention_duration INTEGER NOT NULL
+    schedule_requested_at INTEGER NOT NULL
+    run_in_foreground INTEGER NOT NULL
+    out_of_quota_policy INTEGER NOT NULL
+    period_count INTEGER NOT NULL DEFAULT 0
+    generation INTEGER NOT NULL DEFAULT 0
+    next_schedule_time_override INTEGER NOT NULL DEFAULT 9223372036854775807
+    next_schedule_time_override_generation INTEGER NOT NULL DEFAULT 0
+    stop_reason INTEGER NOT NULL DEFAULT -256
+    trace_tag TEXT
+    required_network_type INTEGER NOT NULL
+    required_network_request BLOB NOT NULL DEFAULT x''
+    requires_charging INTEGER NOT NULL
+    requires_device_idle INTEGER NOT NULL
+    requires_battery_not_low INTEGER NOT NULL
+    requires_storage_not_low INTEGER NOT NULL
+    trigger_content_update_delay INTEGER NOT NULL
+    trigger_max_content_delay INTEGER NOT NULL
+    content_uri_triggers BLOB NOT NULL
+WorkTag
+    tag TEXT NOT NULL
+    work_spec_id TEXT NOT NULL
+    work_spec_id
+WorkoutsSamples
+    dataId INTEGER NOT NULL
+    activityType INTEGER NOT NULL
+    duration REAL NOT NULL
+    totalEnergyBurned REAL NOT NULL
+    totalDistance REAL NOT NULL
+    location TEXT NOT NULL
+    wc40Var
+abtest_record
+    userId TEXT NOT NULL
+    sceneName TEXT NOT NULL
+    sceneValue TEXT NOT NULL
+    sync INTEGER NOT NULL
+    sceneName
+    sceneValue))"
+    wc40Var
+afib
+    type TEXT NOT NULL
+    timestamp INTEGER NOT NULL
+    deviceSource INTEGER NOT NULL
+    value INTEGER NOT NULL
+    groupTime INTEGER NOT NULL
+    synced INTEGER NOT NULL
+    userId TEXT NOT NULL
+    sn TEXT NOT NULL
+    deviceId TEXT NOT NULL
+    appName TEXT NOT NULL
+    fwVer TEXT NOT NULL
+    timeZone TEXT NOT NULL
+    date TEXT NOT NULL
+    timestamp
+    date))"
+    wc40Var
+afib_new
+    type TEXT NOT NULL
+    timestamp INTEGER NOT NULL
+    deviceSource INTEGER NOT NULL
+    value INTEGER NOT NULL
+    groupTime INTEGER NOT NULL
+    synced INTEGER NOT NULL
+    userId TEXT NOT NULL
+    sn TEXT NOT NULL
+    deviceId TEXT NOT NULL
+    appName TEXT NOT NULL
+    fwVer TEXT NOT NULL
+    timeZone TEXT NOT NULL
+    date TEXT NOT NULL
+    timestamp
+    deviceSource
+    deviceId))"
+    wc40Var
+app2
+    app_id TEXT NOT NULL
+    first_open_count INTEGER NOT NULL
+    "app_id
+    first_open_count"
+    lqh0.n
+apps
+    app_id TEXT NOT NULL
+    app_instance_id TEXT
+    gmp_app_id TEXT
+    resettable_device_id_hash TEXT
+    last_bundle_index INTEGER NOT NULL
+    last_bundle_end_timestamp INTEGER NOT NULL
+    "app_id
+    app_instance_id
+    gmp_app_id
+    resettable_device_id_hash
+    last_bundle_index
+    last_bundle_end_timestamp"
+    lqh0.i
+audience_filter_values
+    app_id TEXT NOT NULL
+    audience_id INTEGER NOT NULL
+    current_results BLOB
+    audience_id));"
+    "app_id
+    audience_id
+    current_results"
+    (String[]) null
+aura_insight
+    id INTEGER PRIMARY KEY AUTOINCREMENT
+    date_key TEXT NOT NULL
+    meal_type INTEGER
+    content TEXT NOT NULL
+    scene TEXT
+    quick_questions TEXT
+    insight_type_value INTEGER NOT NULL
+    insight_data_original INTEGER NOT NULL
+    updateTimestamp INTEGER
+    feedback INTEGER
+    folded INTEGER
+    language TEXT NOT NULL)"
+    wc40Var
+conditional_properties
+    app_id TEXT NOT NULL
+    origin TEXT NOT NULL
+    name TEXT NOT NULL
+    value BLOB NOT NULL
+    creation_timestamp INTEGER NOT NULL
+    active INTEGER NOT NULL
+    trigger_event_name TEXT
+    trigger_timeout INTEGER NOT NULL
+    timed_out_event BLOB
+    triggered_event BLOB
+    triggered_timestamp INTEGER NOT NULL
+    time_to_live INTEGER NOT NULL
+    expired_event BLOB
+    name)) ;"
+    "app_id
+    origin
+    name
+    value
+    active
+    trigger_event_name
+    trigger_timeout
+    creation_timestamp
+    timed_out_event
+    triggered_event
+    triggered_timestamp
+    time_to_live
+    expired_event"
+    (String[]) null
+consent_settings
+    app_id TEXT NOT NULL
+    consent_state TEXT NOT NULL
+    "app_id
+    consent_state"
+    lqh0.o
+default_event_params
+    app_id TEXT NOT NULL
+    parameters BLOB NOT NULL
+    "app_id
+    parameters"
+    (String[]) null
+download_task_cache
+    deviceId TEXT NOT NULL
+    taskId INTEGER NOT NULL
+    taskType INTEGER NOT NULL
+    name TEXT
+    status TEXT NOT NULL
+    taskSource TEXT NOT NULL
+    progress INTEGER NOT NULL
+    fileSize INTEGER
+    createdAt INTEGER NOT NULL
+    version TEXT NOT NULL
+    remoteVersion TEXT
+    completedAt INTEGER
+    metadata TEXT
+    boxLeft REAL
+    boxTop REAL
+    boxRight REAL
+    boxBottom REAL
+    mapType INTEGER NOT NULL
+    upgradeCheckedAt INTEGER
+    taskId))"
+    wc40Var
+ecg_data
+    generatedTime INTEGER NOT NULL
+    timeZone TEXT NOT NULL
+    deviceSource INTEGER NOT NULL DEFAULT 4
+    type TEXT NOT NULL DEFAULT 'HEART'
+    groupId INTEGER NOT NULL DEFAULT -1
+    bioIdMatchType TEXT NOT NULL DEFAULT 'MATCHED'
+    bioIdFeedback TEXT
+    diagnosis TEXT
+    measureState TEXT NOT NULL
+    online INTEGER NOT NULL DEFAULT 0
+    isAttention INTEGER NOT NULL DEFAULT 0
+    isContainPPG INTEGER NOT NULL DEFAULT 0
+    posture TEXT NOT NULL DEFAULT 'INDOOR_STAND'
+    wearPosition TEXT NOT NULL DEFAULT 'LEFT_HAND'
+    ecgSamplingRate INTEGER NOT NULL DEFAULT 250
+    measureSeconds INTEGER NOT NULL DEFAULT 30
+    resultData TEXT NOT NULL
+    rawDataURI TEXT NOT NULL DEFAULT ''
+    updateTime INTEGER NOT NULL DEFAULT -1
+    errorCause INTEGER NOT NULL DEFAULT 0
+    diseaseType TEXT
+    generateAppName TEXT NOT NULL
+    ext_none_bioid_self INTEGER NOT NULL
+    ext_fatigue INTEGER NOT NULL
+    ext_bpsys INTEGER NOT NULL
+    ext_bpdias INTEGER NOT NULL
+    thumbnailPath TEXT NOT NULL
+    filter INTEGER NOT NULL
+    localUpdatedTime INTEGER NOT NULL
+    rawLocalPath TEXT NOT NULL
+    rawLocalPathPPG TEXT NOT NULL
+    userId TEXT NOT NULL DEFAULT ''
+    deviceId TEXT NOT NULL DEFAULT ''
+    sn TEXT NOT NULL DEFAULT ''
+    extraStatus TEXT
+    wc40Var
+ecg_sync_time
+    userId TEXT NOT NULL DEFAULT ''
+    cacheStartDay INTEGER NOT NULL
+    cacheEndDay INTEGER NOT NULL
+    wc40Var
+ecg_tag
+    ecg_id INTEGER NOT NULL
+    synced INTEGER NOT NULL DEFAULT 0
+    stringTags TEXT
+    customTag TEXT DEFAULT ''
+    voiceTag TEXT DEFAULT ''
+    voiceUpdateTime INTEGER
+    wc40Var
+evaluationState
+    userId TEXT NOT NULL
+    value INTEGER NOT NULL
+    createdAt INTEGER NOT NULL
+    createdAt))"
+    wc40Var
+event_filters
+    app_id TEXT NOT NULL
+    audience_id INTEGER NOT NULL
+    filter_id INTEGER NOT NULL
+    event_name TEXT NOT NULL
+    data BLOB NOT NULL
+    event_name
+    audience_id
+    filter_id));"
+    "app_id
+    audience_id
+    filter_id
+    event_name
+    data"
+    lqh0.l
+event_metadata
+    _id INTEGER PRIMARY KEY
+    event_id INTEGER NOT NULL
+    name TEXT NOT NULL
+    value TEXT NOT NULL
+event_payloads
+    sequence_num INTEGER NOT NULL
+    event_id INTEGER NOT NULL
+    bytes BLOB NOT NULL
+    event_id))"
+events
+    app_id TEXT NOT NULL
+    name TEXT NOT NULL
+    lifetime_count INTEGER NOT NULL
+    current_bundle_count INTEGER NOT NULL
+    last_fire_timestamp INTEGER NOT NULL
+    name)) ;"
+    "app_id
+    name
+    lifetime_count
+    current_bundle_count
+    last_fire_timestamp"
+    lqh0.f
+events_snapshot
+    app_id TEXT NOT NULL
+    name TEXT NOT NULL
+    lifetime_count INTEGER NOT NULL
+    current_bundle_count INTEGER NOT NULL
+    last_fire_timestamp INTEGER NOT NULL
+    last_bundled_timestamp INTEGER
+    last_bundled_day INTEGER
+    last_sampled_complex_event_id INTEGER
+    last_sampling_rate INTEGER
+    last_exempt_from_sampling INTEGER
+    current_session_count INTEGER
+    name)) ;"
+    "app_id
+    name
+    lifetime_count
+    current_bundle_count
+    last_fire_timestamp
+    last_bundled_timestamp
+    last_bundled_day
+    last_sampled_complex_event_id
+    last_sampling_rate
+    last_exempt_from_sampling
+    current_session_count"
+    (String[]) null
+exertion_daily_algo_result
+    timestamp INTEGER NOT NULL
+    timezoneOffset INTEGER NOT NULL
+    lastUpdateTime INTEGER NOT NULL
+    targetScore INTEGER NOT NULL
+    totalScore INTEGER NOT NULL
+    completionPercent INTEGER NOT NULL
+    activityScore INTEGER NOT NULL
+    exerciseScore INTEGER NOT NULL
+    atl REAL NOT NULL
+    ctl REAL NOT NULL
+    tsb REAL NOT NULL
+    atlTotal REAL NOT NULL
+    ctlTotal REAL NOT NULL
+    tsbTTotal REAL NOT NULL
+    activities TEXT NOT NULL
+    recoveryFactor TEXT NOT NULL
+    recoveryFactorID INTEGER NOT NULL
+    exercisePlan TEXT NOT NULL
+    insightState INTEGER NOT NULL
+    synced INTEGER NOT NULL
+    wc40Var
+exertion_insight
+    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    timestamp INTEGER NOT NULL
+    timezoneOffset INTEGER NOT NULL
+    insightState INTEGER NOT NULL
+    insightID INTEGER NOT NULL
+    questionIDs TEXT NOT NULL
+    synced INTEGER NOT NULL)"
+    wc40Var
+global_log_event_state
+    last_metrics_upload_ms BIGINT PRIMARY KEY)"
+heartRate
+    userId TEXT NOT NULL
+    time INTEGER NOT NULL
+    value INTEGER NOT NULL
+    time))"
+    wc40Var
+hr_events
+    userID TEXT NOT NULL
+    eventType TEXT NOT NULL
+    subType TEXT NOT NULL
+    timestamp INTEGER NOT NULL
+    timeZone TEXT NOT NULL
+    duration INTEGER NOT NULL
+    highHR INTEGER NOT NULL
+    lowHR INTEGER NOT NULL
+    deviceSource INTEGER NOT NULL
+    diagnosis TEXT NOT NULL
+    deviceID TEXT NOT NULL
+    sn TEXT NOT NULL
+    fwVer TEXT NOT NULL
+    synced INTEGER NOT NULL
+    date TEXT NOT NULL
+    timestamp
+    date))"
+    wc40Var
+hr_events_new
+    userID TEXT NOT NULL
+    eventType TEXT NOT NULL
+    subType TEXT NOT NULL
+    timestamp INTEGER NOT NULL
+    timeZone TEXT NOT NULL
+    duration INTEGER NOT NULL
+    highHR INTEGER NOT NULL
+    lowHR INTEGER NOT NULL
+    deviceSource INTEGER NOT NULL
+    diagnosis TEXT NOT NULL
+    deviceID TEXT NOT NULL
+    sn TEXT NOT NULL
+    fwVer TEXT NOT NULL
+    synced INTEGER NOT NULL
+    date TEXT NOT NULL
+    timestamp
+    deviceSource
+    deviceID))"
+    wc40Var
+log_event_dropped
+    log_source VARCHAR(45) NOT NULL
+    reason INTEGER NOT NULL
+    events_dropped_count BIGINT NOT NULL
+    reason))"
+main_event_params
+    app_id TEXT NOT NULL
+    event_id TEXT NOT NULL
+    children_to_process INTEGER NOT NULL
+    main_event BLOB NOT NULL
+    "app_id
+    event_id
+    children_to_process
+    main_event"
+    (String[]) null
+manual_insight
+    raw_id INTEGER NOT NULL
+    image_url TEXT NOT NULL
+    title TEXT NOT NULL
+    content TEXT NOT NULL
+    detail_alert TEXT NOT NULL
+    start_time TEXT NOT NULL
+    end_time TEXT NOT NULL
+    expression_content TEXT NOT NULL
+    route_url TEXT NOT NULL
+    route_ids TEXT NOT NULL
+    route_mode INTEGER NOT NULL
+    route_name TEXT NOT NULL
+    create_timestamp INTEGER NOT NULL
+    update_timestamp INTEGER
+    show_date TEXT
+    wc40Var
+max_heart_rate
+    userId TEXT NOT NULL
+    date TEXT NOT NULL
+    heartRate INTEGER NOT NULL
+    timestamp INTEGER NOT NULL
+    date))"
+musicTag
+    userId TEXT NOT NULL
+    sleepStartTime INTEGER NOT NULL
+    tags TEXT NOT NULL
+    relaxations TEXT NOT NULL
+    daysOfContinuous TEXT
+    startTime INTEGER NOT NULL
+    endTime INTEGER NOT NULL
+    sleepStartTime))"
+    wc40Var
+music_entity
+    time INTEGER NOT NULL
+    animationUrl TEXT NOT NULL
+    tags TEXT NOT NULL
+    recommendVersion INTEGER NOT NULL
+    fadeInOut INTEGER NOT NULL
+    mixer TEXT
+    clipId TEXT NOT NULL
+    url TEXT NOT NULL
+    wc40Var
+new_aura_insight
+    id INTEGER PRIMARY KEY AUTOINCREMENT
+    unique_sign TEXT NOT NULL
+    data_belong_timestamp INTEGER NOT NULL
+    card_type_value INTEGER NOT NULL
+    data_original_type INTEGER NOT NULL
+    card_title TEXT NOT NULL
+    card_content TEXT NOT NULL
+    feedback INTEGER
+    chart_scene TEXT
+    daily_ask_tag_clicked_info TEXT
+    seen_card INTEGER NOT NULL
+    quick_questions TEXT
+    knowledge_img_url TEXT
+    knowledge_article_id INTEGER
+    knowledge_h5_url TEXT
+    knowledge_user_tags TEXT
+    tail_arrow_jump_text TEXT
+    manual_insight_land_type TEXT
+    manual_insight_land_ids TEXT
+    manual_insight_land_jump_mode INTEGER
+    insight_ai_type TEXT NOT NULL DEFAULT 'NORMAL'
+    language TEXT NOT NULL)"
+    wc40Var
+no_data_mode_events
+    app_id TEXT NOT NULL
+    name TEXT NOT NULL
+    data BLOB NOT NULL
+    timestamp_millis INTEGER NOT NULL);"
+    "app_id
+    name
+    data
+    timestamp_millis"
+    (String[]) null
+notification
+    userId TEXT NOT NULL
+    messageId INTEGER NOT NULL
+    generateTime INTEGER NOT NULL
+    iconUrl TEXT
+    subType TEXT NOT NULL
+    jumpType TEXT NOT NULL
+    title TEXT
+    text TEXT NOT NULL
+    pushUrl TEXT NOT NULL
+    status TEXT NOT NULL
+    messageId))"
+    wc40Var
+phn_daily_ana_result
+    timestamp INTEGER NOT NULL
+    timezoneOffset INTEGER NOT NULL
+    phnPlanId INTEGER NOT NULL
+    result TEXT NOT NULL
+    synced INTEGER NOT NULL
+    wc40Var
+phn_daily_running_plan
+    timestamp INTEGER NOT NULL
+    timezoneOffset INTEGER NOT NULL
+    phnPlanId INTEGER NOT NULL
+    plan TEXT NOT NULL
+    synced INTEGER NOT NULL
+    wc40Var
+phn_daily_smart_plan
+    timestamp INTEGER NOT NULL
+    timezoneOffset INTEGER NOT NULL
+    phnPlanId INTEGER NOT NULL
+    trimpDailyRecommended REAL NOT NULL
+    dayCompletion INTEGER NOT NULL
+    weekCompletion INTEGER NOT NULL
+    recommendState INTEGER NOT NULL
+    intensity INTEGER NOT NULL
+    hrStart INTEGER NOT NULL
+    hrEnd INTEGER NOT NULL
+    duration INTEGER NOT NULL
+    synced INTEGER NOT NULL
+    wc40Var
+phn_project
+    timestamp INTEGER NOT NULL
+    version TEXT NOT NULL
+    setting TEXT NOT NULL
+    result TEXT
+    source INTEGER NOT NULL
+    deviceID TEXT NOT NULL
+    synced INTEGER NOT NULL
+    wc40Var
+phn_summary_record
+    timestamp INTEGER NOT NULL
+    type INTEGER NOT NULL
+    phnPlanId INTEGER NOT NULL
+    record TEXT
+    synced INTEGER NOT NULL
+    wc40Var
+phn_version_device_info
+    source INTEGER NOT NULL
+    deviceID TEXT NOT NULL
+    protocolVersion INTEGER NOT NULL
+    algoVersion TEXT NOT NULL
+    supported INTEGER NOT NULL
+    useForTrain INTEGER NOT NULL
+    deviceID))"
+    wc40Var
+place
+    place_id INTEGER NOT NULL
+    value_json TEXT NOT NULL
+    name TEXT NOT NULL
+    type INTEGER NOT NULL
+    latitude REAL NOT NULL
+    longitude REAL NOT NULL
+    altitude REAL NOT NULL
+    address TEXT NOT NULL
+    city TEXT NOT NULL
+    created_at INTEGER NOT NULL
+    updated_at INTEGER NOT NULL
+    deleted_at INTEGER NOT NULL
+    revision INTEGER NOT NULL
+    source_type TEXT NOT NULL
+    source_device_id TEXT NOT NULL
+    schema_version INTEGER NOT NULL
+    last_remote_synced_at INTEGER NOT NULL
+    is_dirty INTEGER NOT NULL
+    wc40Var
+place_device_snapshot
+    device_id TEXT NOT NULL
+    place_id INTEGER NOT NULL
+    revision INTEGER NOT NULL
+    deleted_at INTEGER NOT NULL
+    last_ack_at INTEGER NOT NULL
+    sync_result TEXT NOT NULL
+    last_error_code TEXT NOT NULL
+    value_snapshot_json TEXT NOT NULL
+    place_id))"
+    wc40Var
+place_device_sync_state
+    device_id TEXT NOT NULL
+    protocol_version INTEGER NOT NULL
+    max_count INTEGER NOT NULL
+    first_import_completed INTEGER NOT NULL
+    upstream_cursor INTEGER NOT NULL
+    downstream_cursor INTEGER NOT NULL
+    binding_state TEXT NOT NULL
+    last_full_diff_at INTEGER NOT NULL
+    last_success_at INTEGER NOT NULL
+    status TEXT NOT NULL
+    last_error_code TEXT NOT NULL
+    updated_at INTEGER NOT NULL
+    wc40Var
+place_local_change
+    local_change_seq INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    place_id INTEGER NOT NULL
+    change_type TEXT NOT NULL
+    revision INTEGER NOT NULL
+    deleted_at INTEGER NOT NULL
+    value_snapshot_json TEXT NOT NULL
+    origin TEXT NOT NULL
+    reason TEXT NOT NULL
+    source_device_id TEXT NOT NULL
+    created_at INTEGER NOT NULL)"
+    wc40Var
+place_local_change_new
+    local_change_seq INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    place_id INTEGER NOT NULL
+    change_type TEXT NOT NULL
+    revision INTEGER NOT NULL
+    deleted_at INTEGER NOT NULL
+    value_snapshot_json TEXT NOT NULL
+    origin TEXT NOT NULL
+    reason TEXT NOT NULL
+    source_device_id TEXT NOT NULL
+    created_at INTEGER NOT NULL )"
+    wc40Var4
+place_ue_outbox
+    place_id INTEGER NOT NULL
+    value_snapshot_json TEXT NOT NULL
+    status TEXT NOT NULL
+    value_hash TEXT NOT NULL
+    outbox_version INTEGER NOT NULL
+    upload_attempt_id TEXT NOT NULL
+    retry_count INTEGER NOT NULL
+    next_retry_at INTEGER NOT NULL
+    last_error_code TEXT NOT NULL
+    uploaded_at INTEGER NOT NULL
+    change_type TEXT NOT NULL
+    origin TEXT NOT NULL
+    source_device_id TEXT NOT NULL
+    created_at INTEGER NOT NULL
+    updated_at INTEGER NOT NULL
+    wc40Var
+property_filters
+    app_id TEXT NOT NULL
+    audience_id INTEGER NOT NULL
+    filter_id INTEGER NOT NULL
+    property_name TEXT NOT NULL
+    data BLOB NOT NULL
+    property_name
+    audience_id
+    filter_id));"
+    "app_id
+    audience_id
+    filter_id
+    property_name
+    data"
+    lqh0.m
+queue
+    app_id TEXT NOT NULL
+    bundle_end_timestamp INTEGER NOT NULL
+    data BLOB NOT NULL);"
+    "app_id
+    bundle_end_timestamp
+    data"
+    lqh0.k
+raw_events
+    app_id TEXT NOT NULL
+    name TEXT NOT NULL
+    timestamp INTEGER NOT NULL
+    metadata_fingerprint INTEGER NOT NULL
+    data BLOB NOT NULL);"
+    "app_id
+    name
+    timestamp
+    metadata_fingerprint
+    data"
+    lqh0.j
+raw_events_metadata
+    app_id TEXT NOT NULL
+    metadata_fingerprint INTEGER NOT NULL
+    metadata BLOB NOT NULL
+    metadata_fingerprint));"
+    "app_id
+    metadata_fingerprint
+    metadata"
+    (String[]) null
+recovery_hr
+    trackid INTEGER NOT NULL
+    source TEXT NOT NULL
+    hr TEXT NOT NULL
+    needUpload INTEGER NOT NULL
+    synced INTEGER NOT NULL
+    wc40Var
+relaxScore
+    userId TEXT NOT NULL
+    value INTEGER NOT NULL
+    createdAt INTEGER NOT NULL
+    createdAt))"
+    wc40Var
+rest_heart_rate
+    userId TEXT NOT NULL
+    date TEXT NOT NULL
+    heartRate INTEGER NOT NULL
+    timestamp INTEGER NOT NULL
+    deviceType INTEGER NOT NULL
+    date))"
+rrpeak
+    deviceSource INTEGER NOT NULL
+    deviceId TEXT NOT NULL
+    sn TEXT NOT NULL
+    fwVer TEXT NOT NULL
+    userId TEXT NOT NULL
+    dataType INTEGER NOT NULL
+    length INTEGER NOT NULL
+    generatedTime INTEGER NOT NULL
+    lastRrPackageTime INTEGER NOT NULL
+    rrRecordSize INTEGER NOT NULL
+    rawLocalPath TEXT NOT NULL
+    rawDataURI TEXT NOT NULL
+    synced INTEGER NOT NULL
+    afData TEXT NOT NULL
+    afResult INTEGER NOT NULL
+    timeZone TEXT NOT NULL
+    date TEXT NOT NULL
+    userId
+    date
+    dataType))"
+    wc40Var
+rrpeak_new
+    deviceSource INTEGER NOT NULL
+    deviceId TEXT NOT NULL
+    sn TEXT NOT NULL
+    fwVer TEXT NOT NULL
+    userId TEXT NOT NULL
+    dataType INTEGER NOT NULL
+    length INTEGER NOT NULL
+    generatedTime INTEGER NOT NULL
+    lastRrPackageTime INTEGER NOT NULL
+    rrRecordSize INTEGER NOT NULL
+    rawLocalPath TEXT NOT NULL
+    rawDataURI TEXT NOT NULL
+    synced INTEGER NOT NULL
+    afData TEXT NOT NULL
+    afResult INTEGER NOT NULL
+    timeZone TEXT NOT NULL
+    date TEXT NOT NULL
+    userId
+    deviceSource
+    deviceId
+    dataType))"
+    wc40Var
+schedule_event_model
+    id INTEGER NOT NULL
+    event_sync_id TEXT NOT NULL
+    schedule_id INTEGER NOT NULL
+    title TEXT NOT NULL
+    summary TEXT NOT NULL
+    start_time INTEGER NOT NULL
+    stop_time INTEGER NOT NULL
+    repeat_mode INTEGER NOT NULL
+    repeat_stop_time INTEGER NOT NULL
+    alert_time INTEGER NOT NULL
+    is_all_day_event INTEGER NOT NULL
+    address TEXT NOT NULL
+    sync_status INTEGER NOT NULL
+    update_version INTEGER NOT NULL
+    calendar_id INTEGER NOT NULL
+    instance_begin INTEGER NOT NULL
+    instance_end INTEGER NOT NULL
+    rrule TEXT NOT NULL
+    exdate TEXT NOT NULL
+    exrule TEXT NOT NULL
+    rdate TEXT NOT NULL
+    timezoneId TEXT NOT NULL
+    endTimezoneId TEXT NOT NULL
+    originalInstanceTime INTEGER
+    originId INTEGER
+    status INTEGER NOT NULL
+    wc40Var
+schedule_event_sync_status
+    id INTEGER NOT NULL
+    sync_status INTEGER NOT NULL
+    schedule_mode_id INTEGER NOT NULL
+    update_version INTEGER NOT NULL
+    device_id TEXT NOT NULL
+    device_source INTEGER NOT NULL
+    device_id
+    device_source))"
+    wc40Var
+schedule_model
+    id INTEGER NOT NULL
+    title TEXT NOT NULL
+    desc TEXT NOT NULL
+    startTime INTEGER NOT NULL
+    stopTime INTEGER NOT NULL
+    alertTime INTEGER NOT NULL
+    repeatMode INTEGER NOT NULL
+    repeatStopTime INTEGER NOT NULL
+    isAllDayEvent INTEGER NOT NULL
+    imageUrl TEXT NOT NULL
+    source INTEGER NOT NULL
+    updateVersion INTEGER NOT NULL
+    address TEXT NOT NULL
+    syncStatus INTEGER NOT NULL
+    deviceId TEXT NOT NULL
+    deviceSource INTEGER NOT NULL
+    calendarId INTEGER NOT NULL
+    instanceBegin INTEGER NOT NULL
+    instanceEnd INTEGER NOT NULL
+    rrule TEXT NOT NULL
+    exdate TEXT NOT NULL
+    exrule TEXT NOT NULL
+    rdate TEXT NOT NULL
+    timezoneId TEXT NOT NULL
+    endTimezoneId TEXT NOT NULL
+    originScheduleId INTEGER
+    originalInstanceTime INTEGER
+    status INTEGER NOT NULL
+    deviceId
+    deviceSource))"
+    wc40Var
+schedule_model_new
+    id INTEGER NOT NULL
+    title TEXT NOT NULL
+    desc TEXT NOT NULL
+    startTime INTEGER NOT NULL
+    stopTime INTEGER NOT NULL
+    alertTime INTEGER NOT NULL
+    repeatMode INTEGER NOT NULL
+    repeatStopTime INTEGER NOT NULL
+    isAllDayEvent INTEGER NOT NULL
+    imageUrl TEXT NOT NULL
+    source INTEGER NOT NULL
+    updateVersion INTEGER NOT NULL
+    address TEXT NOT NULL
+    syncStatus INTEGER NOT NULL
+    deviceId TEXT NOT NULL DEFAULT ''
+    deviceSource INTEGER NOT NULL DEFAULT -1
+    calendarId INTEGER NOT NULL DEFAULT -1
+    deviceId
+    deviceSource) )"
+science_knowledge_article
+    id INTEGER PRIMARY KEY AUTOINCREMENT
+    date_key TEXT NOT NULL
+    knowledge_article_id INTEGER NOT NULL
+    article_content TEXT NOT NULL
+    knowledge_img_url TEXT
+    knowledge_h5_url TEXT
+    knowledge_user_tags TEXT
+    create_timestamp INTEGER NOT NULL
+    update_timestamp INTEGER
+    language TEXT NOT NULL)"
+    wc40Var
+sleep_daily_ask
+    user_id TEXT NOT NULL
+    date_key TEXT NOT NULL
+    ask_content TEXT NOT NULL
+    scene_sign INTEGER NOT NULL
+    done_zan_cai INTEGER
+    clicked_tag INTEGER NOT NULL
+    folded INTEGER
+    date_key))"
+    wc40Var
+sleep_daily_ask_new
+    user_id TEXT NOT NULL
+    date_key TEXT NOT NULL
+    ask_content TEXT NOT NULL
+    scene_sign INTEGER NOT NULL
+    done_zan_cai INTEGER NULL
+    clicked_tag INTEGER NOT NULL
+    folded INTEGER DEFAULT NULL
+    date_key))"
+sleep_insight
+    user_id TEXT NOT NULL
+    sleep_insight_data TEXT
+    show_sky_entry INTEGER NOT NULL
+    on_bed_behavior TEXT NOT NULL
+    date_key TEXT NOT NULL
+    into_sleep_time INTEGER NOT NULL
+    wakeup_time INTEGER NOT NULL
+    phone_language TEXT
+    wc40Var
+sleep_insight_card
+    date_key TEXT NOT NULL
+    content TEXT NOT NULL
+    scene TEXT
+    quick_questions TEXT
+    feedback INTEGER
+    user_id TEXT NOT NULL
+    insight_type INTEGER NOT NULL
+    folded INTEGER
+    date_key
+    insight_type))"
+    wc40Var
+sleep_insight_card_new
+    date_key TEXT NOT NULL
+    content TEXT NOT NULL
+    scene TEXT
+    quick_questions TEXT
+    feedback INTEGER
+    user_id TEXT NOT NULL
+    insight_type INTEGER NOT NULL DEFAULT 0
+    folded INTEGER
+    date_key
+    insight_type))"
+sleep_peer_compare
+    user_id TEXT NOT NULL
+    peer_big_data TEXT
+    update_timestamp INTEGER NOT NULL
+    wc40Var
+sleep_result_data
+    user_id TEXT NOT NULL
+    belong_date_key TEXT NOT NULL
+    slp TEXT NOT NULL
+    synced_time INTEGER NOT NULL
+    device_source INTEGER NOT NULL
+    belong_date_key))"
+    wc40Var
+sys_calendar
+    id INTEGER NOT NULL
+    accountName TEXT NOT NULL
+    calendarName TEXT NOT NULL
+    ownerName TEXT NOT NULL
+    visible INTEGER NOT NULL
+    accessLevel INTEGER
+    wc40Var
+transport_contexts
+    _id INTEGER PRIMARY KEY
+    backend_name TEXT NOT NULL
+    priority INTEGER NOT NULL
+    next_request_ms INTEGER NOT NULL)"
+trigger_uris
+    app_id TEXT NOT NULL
+    trigger_uri TEXT NOT NULL
+    timestamp_millis INTEGER NOT NULL
+    source INTEGER NOT NULL);"
+    "app_id
+    trigger_uri
+    source
+    timestamp_millis"
+    lqh0.p
+upload_queue
+    app_id TEXT NOT NULL
+    upload_uri TEXT NOT NULL
+    upload_headers TEXT NOT NULL
+    upload_type INTEGER NOT NULL
+    measurement_batch BLOB NOT NULL
+    retry_count INTEGER NOT NULL
+    creation_timestamp INTEGER NOT NULL );"
+    "app_id
+    upload_uri
+    upload_headers
+    upload_type
+    measurement_batch
+    retry_count
+    creation_timestamp"
+    lqh0.g
+user_attributes
+    app_id TEXT NOT NULL
+    name TEXT NOT NULL
+    set_timestamp INTEGER NOT NULL
+    value BLOB NOT NULL
+    name)) ;"
+    "app_id
+    name
+    set_timestamp
+    value"
+    lqh0.h
+vocation_model
+    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL
+    requestTimestampInMs INTEGER NOT NULL
+    code TEXT NOT NULL
+    year TEXT NOT NULL
+    isVocation INTEGER NOT NULL
+    date TEXT NOT NULL)"
+    wc40Var
